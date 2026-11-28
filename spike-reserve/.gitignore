@@ -4,3 +4,5 @@ dev-dist
 .wrangler
 .dev.vars
 test-photos
+.prod.vars
+real-sample/

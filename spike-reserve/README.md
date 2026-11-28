@@ -44,6 +44,15 @@ SEED_URL=https://reserve-spike.pages.dev ADMIN_TOKEN=<le même jeton> npm run ph
 
 Puis sur l'iPhone : ouvrir l'adresse dans Safari → Partager → « Sur l'écran d'accueil ».
 
+Déjà en ligne : **https://reserve-spike.pages.dev** (déployé le 28/11/2026, 2 000 photos synthétiques).
+Le jeton de production est gardé localement dans `.prod.vars` (non versionné) :
+
+```bash
+SEED_URL=https://reserve-spike.pages.dev ADMIN_TOKEN=$(grep ADMIN_TOKEN .prod.vars | cut -d= -f2) npm run photos:seed
+```
+
+⚠️ Le site en ligne est public : **ne jamais y envoyer les vraies photos** tant que la connexion privée (Cloudflare Access) n'est pas en place.
+
 ## Ce qu'on mesure (bouton 📊)
 
 - **Affichage** : temps entre l'action (tap ou swipe) et la photo suivante à l'écran. Objectif : < 100 ms en Wi-Fi, < 300 ms en 4G.
