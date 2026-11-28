@@ -1,0 +1,30 @@
+# Configuration Cloudflare Pages de La Réserve.
+# Production = branche main. Préversions (preview) = toutes les autres branches.
+name = "la-reserve"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "dist"
+
+[vars]
+APP_ENV = "production"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "reserve-db"
+database_id = "be4bceeb-5342-48a9-a27d-75a07071d103"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "reserve-photos"
+
+# --- Préversions : base et photos de test, séparées de la production ---
+[env.preview.vars]
+APP_ENV = "preview"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "reserve-db-test"
+database_id = "53f567a2-1308-4b60-9ad9-ad8c6f4a093c"
+
+[[env.preview.r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "reserve-photos-test"

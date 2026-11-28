@@ -1,0 +1,98 @@
+:root {
+  --bg: #14110f;
+  --surface: #221d19;
+  --text: #f6efe6;
+  --muted: #b9ab9b;
+  --accent: #f2a93b;
+  --ok: #7ee2a8;
+  --ko: #ff8a7a;
+  color-scheme: dark;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.home {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: max(env(safe-area-inset-top), 24px) 16px max(env(safe-area-inset-bottom), 24px);
+  text-align: center;
+}
+
+.logo {
+  font-size: 72px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 36px;
+}
+
+.subtitle {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.status {
+  min-width: 260px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.status ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+
+.status li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.ko {
+  color: var(--ko);
+}
+
+.env {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hint {
+  max-width: 320px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}

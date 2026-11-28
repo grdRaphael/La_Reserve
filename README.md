@@ -8,9 +8,8 @@ Le cadrage, les décisions et le backlog sont suivis dans Notion. Tout le code e
 
 | Dossier | Contenu | État |
 | --- | --- | --- |
-| [`spike-reserve/`](spike-reserve/) | Prototype jetable (ticket n°7) : tester la fluidité d'une PWA sur iPhone avec des photos stockées dans Cloudflare R2 | Testé en local, test iPhone à faire |
-
-La vraie application viendra dans son propre dossier une fois le cadrage terminé.
+| [`app/`](app/) | La vraie application (PWA + API + base de données) | En construction (ticket n°10 : mise en place) |
+| [`spike-reserve/`](spike-reserve/) | Prototype jetable (ticket n°7) : tester la fluidité d'une PWA sur iPhone avec des photos stockées dans Cloudflare R2 | Terminé, validé sur iPhone en Wi-Fi et en 4G |
 
 ## Stack retenue
 
