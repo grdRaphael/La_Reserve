@@ -1,0 +1,23 @@
+# Outils locaux
+.claude/
+.DS_Store
+
+# Dépendances et builds
+node_modules/
+dist/
+dev-dist/
+.wrangler/
+
+# Secrets (jetons, mots de passe) : jamais dans le dépôt
+.dev.vars
+.env
+.env.*
+
+# Photos : jamais dans le dépôt (lourdes, et privées pour les vraies)
+test-photos/
+*.CR2
+*.CR3
+*.NEF
+*.ARW
+*.RAF
+*.DNG
