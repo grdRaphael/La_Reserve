@@ -7,20 +7,19 @@ App web (PWA) pour trier les photos du voyage en Afrique du Sud comme on joue.
 | Rôle            | Techno                                                                                    |
 | --------------- | ----------------------------------------------------------------------------------------- |
 | App             | React + TypeScript (strict) + Vite, PWA (vite-plugin-pwa)                                 |
-| API             | Hono sur Cloudflare Pages Functions (`functions/api/[[route]].ts` → `server/app.ts`)      |
+| API             | Hono dans un Cloudflare Worker (`server/worker.ts` → `server/app.ts`)                     |
 | Base de données | Cloudflare D1 (binding `DB`)                                                              |
 | Photos          | Cloudflare R2, espace privé (binding `PHOTOS`)                                            |
 | Qualité         | Biome (lint + format), Vitest (tests), GitHub Actions (`.github/workflows/app-check.yml`) |
 
 ## Dossiers
 
-| Dossier      | Contenu                                                            |
-| ------------ | ------------------------------------------------------------------ |
-| `src/`       | L'app React                                                        |
-| `server/`    | L'API (Hono) et le type `Env` des ressources Cloudflare            |
-| `functions/` | Point d'entrée Cloudflare Pages Functions, qui délègue à `server/` |
-| `shared/`    | Types partagés entre l'app et l'API                                |
-| `tests/`     | Tests Vitest                                                       |
+| Dossier   | Contenu                                                    |
+| --------- | ---------------------------------------------------------- |
+| `src/`    | L'app React                                                |
+| `server/` | L'API (Hono), le point d'entrée du Worker et le type `Env` |
+| `shared/` | Types partagés entre l'app et l'API                        |
+| `tests/`  | Tests Vitest                                               |
 
 ## Environnements
 
@@ -45,5 +44,21 @@ npm run lint:fix       # corrige le format automatiquement
 
 ## Déploiement
 
-Cloudflare Pages est relié au dépôt GitHub : chaque push sur `main` met la production à jour, chaque autre branche crée une préversion.
-Réglages du projet Pages : dossier racine `app`, commande de build `npm run build`, dossier de sortie `dist`.
+Hébergé sur **Cloudflare Workers** (Worker + fichiers statiques), relié au dépôt GitHub (Workers Builds) :
+
+| Environnement                | Worker               | Adresse                                          | Base D1           | Espace R2             |
+| ---------------------------- | -------------------- | ------------------------------------------------ | ----------------- | --------------------- |
+| Production (branche `main`)  | `la-reserve`         | https://la-reserve.drebin235.workers.dev         | `reserve-db`      | `reserve-photos`      |
+| Préversion (autres branches) | `la-reserve-preview` | https://la-reserve-preview.drebin235.workers.dev | `reserve-db-test` | `reserve-photos-test` |
+
+Réglages du build dans Cloudflare (Workers → la-reserve → Settings → Build) :
+
+| Réglage                              | Valeur                              |
+| ------------------------------------ | ----------------------------------- |
+| Root directory                       | `app`                               |
+| Build command                        | `npm run build`                     |
+| Deploy command                       | `npx wrangler deploy`               |
+| Non-production branch deploy command | `npx wrangler deploy --env preview` |
+| Variable de build                    | `NODE_VERSION` = `22`               |
+
+Déploiement manuel possible : `npm run deploy` (production) ou `npm run deploy:preview` (préversion).

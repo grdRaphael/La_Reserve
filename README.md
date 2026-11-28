@@ -13,7 +13,7 @@ Le cadrage, les décisions et le backlog sont suivis dans Notion. Tout le code e
 
 ## Stack retenue
 
-React + TypeScript + Vite (PWA) · Cloudflare Pages, Workers, D1, R2 et Access · script d'import en Python.
+React + TypeScript + Vite (PWA) · Cloudflare Workers (API + fichiers statiques), D1, R2 et Access · script d'import en Python.
 
 ## Règles du dépôt
 
