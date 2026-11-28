@@ -96,3 +96,14 @@ h1 {
   font-size: 13px;
   color: var(--muted);
 }
+
+.account {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.home a {
+  color: var(--accent);
+}

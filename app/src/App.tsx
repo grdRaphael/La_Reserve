@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { HealthResponse } from '../shared/health'
+import type { MeResponse } from '../shared/me'
+import { ApiError, apiGet, LOGIN_URL, LOGOUT_URL } from './lib/api'
 
-type Status = { state: 'loading' } | { state: 'ready'; health: HealthResponse } | { state: 'error' }
+type Status =
+  | { state: 'loading' }
+  | { state: 'ready'; health: HealthResponse; me: MeResponse }
+  | { state: 'unauthorized' }
+  | { state: 'error' }
 
 const LABELS: Record<keyof HealthResponse['checks'], string> = {
   api: 'API',
@@ -9,15 +15,17 @@ const LABELS: Record<keyof HealthResponse['checks'], string> = {
   photos: 'Espace photos',
 }
 
-/** Page d'accueil provisoire : vérifie que toute la chaîne fonctionne (ticket n°10). */
+/** Page d'accueil provisoire : vérifie que toute la chaîne fonctionne (tickets n°10 et n°11). */
 export function App() {
   const [status, setStatus] = useState<Status>({ state: 'loading' })
 
   useEffect(() => {
-    fetch('/api/health', { cache: 'no-store' })
-      .then((res) => res.json() as Promise<HealthResponse>)
-      .then((health) => setStatus({ state: 'ready', health }))
-      .catch(() => setStatus({ state: 'error' }))
+    Promise.all([apiGet<HealthResponse>('/api/health', [503]), apiGet<MeResponse>('/api/me')])
+      .then(([health, me]) => setStatus({ state: 'ready', health, me }))
+      .catch((err: unknown) => {
+        const unauthorized = err instanceof ApiError && (err.status === 401 || err.status === 403)
+        setStatus({ state: unauthorized ? 'unauthorized' : 'error' })
+      })
   }, [])
 
   return (
@@ -31,6 +39,11 @@ export function App() {
       <section className="status" aria-live="polite">
         {status.state === 'loading' && <p>Vérification…</p>}
         {status.state === 'error' && <p className="ko">L'API ne répond pas.</p>}
+        {status.state === 'unauthorized' && (
+          <p className="ko">
+            Connexion impossible. <a href={LOGIN_URL}>Réessayer</a>
+          </p>
+        )}
         {status.state === 'ready' && (
           <>
             <ul>
@@ -45,6 +58,14 @@ export function App() {
           </>
         )}
       </section>
+
+      {status.state === 'ready' && (
+        <p className="account">
+          Compte : <strong>{status.me.email}</strong>
+          <br />
+          <a href={LOGOUT_URL}>Se déconnecter</a>
+        </p>
+      )}
 
       <p className="hint">Sur iPhone : Partager → « Sur l'écran d'accueil » pour installer l'app.</p>
     </main>

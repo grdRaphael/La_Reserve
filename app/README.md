@@ -31,6 +31,24 @@ App web (PWA) pour trier les photos du voyage en Afrique du Sud comme on joue.
 
 En local, `.dev.vars` (non versionné) contient `APP_ENV=local`.
 
+## Connexion privée (Cloudflare Access)
+
+L'app et l'API sont protégées par Cloudflare Access : seules les adresses e-mail autorisées
+entrent, avec un code reçu par e-mail. En plus, le Worker vérifie sur chaque appel à `/api`
+le jeton signé qu'Access ajoute (en-tête `Cf-Access-Jwt-Assertion`) : sans réglage valide,
+l'API reste fermée.
+
+| Variable             | Rôle                                                      |
+| -------------------- | --------------------------------------------------------- |
+| `ACCESS_TEAM_DOMAIN` | Adresse de l'équipe, `https://<équipe>.cloudflareaccess.com` |
+| `ACCESS_AUD`         | « Application Audience (AUD) tag » de l'application Access |
+
+En local (`APP_ENV=local` sans ces variables), la vérification est sautée et l'API répond
+avec le compte `dev@localhost`.
+
+Quand la session expire, l'API renvoie une redirection vers Access : l'app envoie alors la
+page sur `/api/login`, qui passe par l'écran de connexion puis revient à l'accueil.
+
 ## Commandes
 
 ```bash

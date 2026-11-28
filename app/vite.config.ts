@@ -23,8 +23,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // L'API ne doit jamais être servie depuis le cache de l'app.
-        navigateFallbackDenylist: [/^\/api\//],
+        // L'API et les pages de Cloudflare (connexion, déconnexion) ne passent jamais par le cache.
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
       },
     }),
   ],
