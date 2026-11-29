@@ -99,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--essai", type=Path, metavar="DOSSIER", help="tout préparer dans DOSSIER, sans rien envoyer")
     parser.add_argument("--oui", action="store_true", help="ne pas demander de confirmation")
     parser.add_argument("--processus", type=int, help="nombre de photos préparées en parallèle")
+    parser.add_argument(
+        "--reglages", type=Path, default=CONFIG_FILE, metavar="FICHIER", help="fichier de réglages à utiliser"
+    )
     args = parser.parse_args(argv)
 
     root = args.dossier or pick_folder()
@@ -116,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         known: dict[str, dict] = {}
         print(f"Mode essai : rien n'est envoyé, tout est écrit dans {args.essai}.")
     else:
-        client = ApiClient(load_config())
+        client = ApiClient(load_config(args.reglages))
         try:
             subjects = client.update_catalog()
             known = client.known_photos()

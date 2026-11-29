@@ -135,3 +135,12 @@ def test_echantillon_reel_y_compris_un_cr3_sans_jpg():
     assert report.errors == []
     assert all(r["takenAt"] and r["width"] and r["height"] for r in uploader.records)
     assert any(r["sourceFormat"] == "CR3" for r in uploader.records)
+
+
+def test_on_peut_choisir_le_fichier_de_reglages(tmp_path: Path):
+    from reserve_import.cli import load_config
+
+    settings = tmp_path / "test.ini"
+    settings.write_text("[serveur]\nadresse = https://test.exemple/\ncle = abc\n", encoding="utf-8")
+    config = load_config(settings)
+    assert (config.url, config.token, config.access_client_id) == ("https://test.exemple/", "abc", None)
