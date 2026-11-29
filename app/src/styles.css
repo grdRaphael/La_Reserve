@@ -598,3 +598,115 @@ h1 {
   background: var(--accent);
   color: var(--bg);
 }
+
+.create-tag {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border: 1px dashed var(--accent);
+  border-radius: 14px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ── Mes tags ──────────────────────────────────────────────────────── */
+
+.tags-screen {
+  min-height: 100dvh;
+  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 24px);
+}
+
+.tags-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tags-top h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.tags-error {
+  margin: 12px 0;
+  color: var(--ko);
+}
+
+.tags-empty {
+  color: var(--muted);
+}
+
+.tags-section h2 {
+  margin: 24px 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.tags-section ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.tag-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.tag-row.hidden {
+  opacity: 0.55;
+}
+
+.tag-dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tag-color) 70%, transparent);
+  font-size: 16px;
+}
+
+.tag-name {
+  display: grid;
+  font-weight: 600;
+}
+
+.tag-name small {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.tag-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-actions button,
+.tag-actions select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.tag-actions .danger {
+  color: var(--ko);
+}

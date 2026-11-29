@@ -50,6 +50,9 @@ export type TagDto = {
   emoji: string | null
   isCustom: boolean
   sortOrder: number
+  hidden: boolean
+  /** Nombre de photos qui portent ce tag. */
+  photoCount: number
 }
 
 export type TagsResponse = { tags: TagDto[] }
@@ -66,6 +69,22 @@ export const createTagBody = z.object({
   emoji: z.string().max(16).nullable().default(null),
 })
 export type CreateTagBody = z.input<typeof createTagBody>
+
+/** Modifier un tag (écran « Mes tags ») : renommer, changer son type, sa couleur, le masquer. */
+export const updateTagBody = z
+  .object({
+    label: z.string().trim().min(1).max(40),
+    kind: z.enum(TAG_KINDS),
+    color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    emoji: z.string().max(16).nullable(),
+    hidden: z.boolean(),
+  })
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, 'Rien à modifier')
+export type UpdateTagBody = z.input<typeof updateTagBody>
+
+/** Fusionner un tag dans un autre (« Grillage » → « Barrière ») : ses photos passent à l'autre. */
+export const mergeTagBody = z.object({ into: z.string().min(1) })
 
 // ── Gestes du tri (journal) ─────────────────────────────────────────────────
 
@@ -142,6 +161,9 @@ export type EventsResponse = {
   progress: SubjectProgress[]
   tokens: number
 }
+
+/** Photos écartées (corbeille, ticket n°24), des plus récentes aux plus anciennes. */
+export type RejectedPhotosResponse = { photos: PhotoCard[]; total: number }
 
 export type ProgressResponse = {
   total: number

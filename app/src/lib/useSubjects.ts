@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ProgressResponse, TagsResponse } from '../../shared/api'
-import { apiGet } from './api'
+import type { ProgressResponse, TagDto } from '../../shared/api'
+import { apiGet, getTags } from './api'
 import type { SubjectOption } from './subjectSuggestions'
 
 const RECENT_KEY = 'reserve:recent-subjects'
@@ -26,7 +26,7 @@ export function useSubjects() {
   const bursts = useRef(new Map<string, string[]>())
 
   useEffect(() => {
-    apiGet<TagsResponse>('/api/tags')
+    getTags()
       .then(({ tags }) => setSubjects(tags.filter((tag) => tag.kind === 'subject')))
       .catch(() => setSubjects([]))
     apiGet<ProgressResponse>('/api/progress')
@@ -59,5 +59,10 @@ export function useSubjects() {
     [],
   )
 
-  return { subjects, counts, recent, remember, subjectsOfBurst }
+  /** Un sujet créé pendant le tri rejoint aussitôt la liste. */
+  const addSubject = useCallback((created: TagDto) => {
+    setSubjects((previous) => (previous.some((s) => s.id === created.id) ? previous : [...previous, created]))
+  }, [])
+
+  return { subjects, counts, recent, remember, subjectsOfBurst, addSubject }
 }

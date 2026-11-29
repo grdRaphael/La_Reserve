@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PhotoCard } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
+import { createTag } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, fireworkColors } from '../lib/fireworks'
 import {
@@ -45,7 +46,7 @@ type Feedback = { key: number; emoji: string; text: string; color: string }
 export function SortScreen({ onClose }: { onClose: () => void }) {
   const { queue, state } = usePhotoQueue()
   const sync = useSyncExternalStore(outbox.subscribe, outbox.getState)
-  const { subjects, counts, recent, remember, subjectsOfBurst } = useSubjects()
+  const { subjects, counts, recent, remember, subjectsOfBurst, addSubject } = useSubjects()
   const [metrics] = useState(() => new DisplayMetrics())
   const [stats, setStats] = useState<DisplayStats | null>(null)
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
@@ -135,6 +136,21 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       setDraft(toggleSubject(draft, { id: subject.id, via }))
     },
     [draft, cheer],
+  )
+
+  /** « Autre… » ne trouve pas le sujet : on le crée dans la catégorie choisie, et on le pose. */
+  const createSubject = useCallback(
+    async (label: string) => {
+      if (!draft?.category) return
+      try {
+        const { tag } = await createTag({ label, kind: 'subject', category: draft.category })
+        addSubject(tag)
+        toggle(tag, 'search', null)
+      } catch {
+        window.alert('Impossible de créer ce sujet pour le moment. Vérifie la connexion.')
+      }
+    },
+    [draft, addSubject, toggle],
   )
 
   const nextFromSubjects = useCallback(() => {
@@ -306,6 +322,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             allSubjects={subjects}
             chosen={draft.subjects}
             onToggle={toggle}
+            onCreate={createSubject}
             onNext={nextFromSubjects}
             onBack={back}
           />

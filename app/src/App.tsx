@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Home } from './screens/Home'
 import { SortScreen } from './screens/SortScreen'
+import { TagsScreen } from './screens/TagsScreen'
 
-type Screen = 'home' | 'sort'
+type Screen = 'home' | 'sort' | 'tags'
 
-const PATHS: Record<Screen, string> = { home: '/', sort: '/tri' }
+const PATHS: Record<Screen, string> = { home: '/', sort: '/tri', tags: '/tags' }
 
 function screenFromPath(path: string): Screen {
   // « /defile » : ancienne adresse de l'écran (ticket n°15), redirigée vers le tri.
+  if (path === PATHS.tags) return 'tags'
   return path === PATHS.sort || path === '/defile' ? 'sort' : 'home'
 }
 
@@ -27,5 +29,6 @@ export function App() {
   }, [])
 
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} />
-  return <Home onStart={() => go('sort')} />
+  if (screen === 'tags') return <TagsScreen onClose={() => go('home')} />
+  return <Home onStart={() => go('sort')} onOpenTags={() => go('tags')} />
 }

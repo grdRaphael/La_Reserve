@@ -16,6 +16,7 @@ export function SubjectStep({
   allSubjects,
   chosen,
   onToggle,
+  onCreate,
   onNext,
   onBack,
 }: {
@@ -23,6 +24,8 @@ export function SubjectStep({
   allSubjects: SubjectOption[]
   chosen: ChosenSubject[]
   onToggle: (subject: SubjectOption, via: ChosenSubject['via'], button: HTMLElement | null) => void
+  /** Crée un sujet qui n'existe pas encore (ticket n°21) et le choisit. */
+  onCreate: (label: string) => Promise<void>
   onNext: () => void
   onBack: () => void
 }) {
@@ -85,6 +88,7 @@ export function SubjectStep({
           subjects={allSubjects}
           chosenIds={chosenIds}
           onToggle={(subject) => onToggle(subject, 'search', null)}
+          onCreate={onCreate}
           onClose={() => setSearching(false)}
         />
       )}
@@ -122,14 +126,19 @@ function SubjectSearch({
   subjects,
   chosenIds,
   onToggle,
+  onCreate,
   onClose,
 }: {
   subjects: SubjectOption[]
   chosenIds: Set<string>
   onToggle: (subject: SubjectOption) => void
+  onCreate: (label: string) => Promise<void>
   onClose: () => void
 }) {
   const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false)
+  const label = query.trim()
+  const exists = subjects.some((subject) => normalize(subject.label) === normalize(label))
   const input = useRef<HTMLInputElement>(null)
   const results = searchSubjects(subjects, query)
 
@@ -175,7 +184,25 @@ function SubjectSearch({
             </section>
           )
         })}
-        {results.length === 0 && <p className="subject-search-empty">Aucun sujet « {normalize(query)} ».</p>}
+        {results.length === 0 && <p className="subject-search-empty">Aucun sujet « {label} ».</p>}
+        {label && !exists && (
+          <button
+            type="button"
+            className="create-tag"
+            disabled={creating}
+            onClick={async () => {
+              setCreating(true)
+              try {
+                await onCreate(label)
+                setQuery('')
+              } finally {
+                setCreating(false)
+              }
+            }}
+          >
+            ＋ Créer le sujet « {label} »
+          </button>
+        )}
       </div>
     </div>
   )

@@ -1,4 +1,11 @@
-import type { EventsResponse, NextPhotosResponse } from '../../shared/api'
+import type {
+  CreateTagBody,
+  EventsResponse,
+  NextPhotosResponse,
+  TagDto,
+  TagsResponse,
+  UpdateTagBody,
+} from '../../shared/api'
 import type { SendEvents } from './outbox'
 import type { FetchBatch } from './photoQueue'
 
@@ -36,3 +43,30 @@ export const postEvents: SendEvents = async (events) => {
   if (!res.ok) throw new ApiError(res.status)
   return (await res.json()) as EventsResponse
 }
+
+/** Envoie du JSON à l'API et lit la réponse (erreur si le serveur refuse). */
+async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) throw new ApiError(res.status)
+  return (await res.json()) as T
+}
+
+// ── Tags (ticket n°21) ──────────────────────────────────────────────────────
+
+export const getTags = (all = false) => apiGet<TagsResponse>(all ? '/api/tags?tous=1' : '/api/tags')
+
+export const createTag = (body: CreateTagBody) =>
+  apiSend<{ tag: TagDto; created: boolean }>('POST', '/api/tags', body)
+
+export const updateTag = (id: string, changes: UpdateTagBody) =>
+  apiSend<{ tag: TagDto }>('PATCH', `/api/tags/${encodeURIComponent(id)}`, changes)
+
+export const mergeTag = (id: string, into: string) =>
+  apiSend<{ tag: TagDto }>('POST', `/api/tags/${encodeURIComponent(id)}/merge`, { into })
+
+export const deleteTag = (id: string) =>
+  apiSend<{ deleted: string; photos: number }>('DELETE', `/api/tags/${encodeURIComponent(id)}`)
