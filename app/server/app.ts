@@ -4,7 +4,7 @@ import type { Env } from './env'
 
 /**
  * API de La Réserve. Toutes les routes vivent sous /api.
- * Servie par Cloudflare Pages Functions (voir functions/api/[[route]].ts).
+ * Servie par le Worker (voir worker.ts).
  */
 export const app = new Hono<{ Bindings: Env }>().basePath('/api')
 

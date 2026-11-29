@@ -19,6 +19,7 @@ APP_ENV = "production"
 binding = "DB"
 database_name = "reserve-db"
 database_id = "be4bceeb-5342-48a9-a27d-75a07071d103"
+migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "PHOTOS"
@@ -35,6 +36,7 @@ APP_ENV = "preview"
 binding = "DB"
 database_name = "reserve-db-test"
 database_id = "53f567a2-1308-4b60-9ad9-ad8c6f4a093c"
+migrations_dir = "migrations"
 
 [[env.preview.r2_buckets]]
 binding = "PHOTOS"

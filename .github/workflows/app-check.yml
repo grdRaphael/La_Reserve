@@ -27,5 +27,7 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npm run test
+      - name: Database migrations match the schema
+        run: npm run db:check
       - name: Build
         run: npx vite build

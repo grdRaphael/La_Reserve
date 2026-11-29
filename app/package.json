@@ -15,10 +15,16 @@
     "lint:fix": "biome check --write .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit generate && git diff --exit-code -- migrations && test -z \"$(git status --porcelain -- migrations)\"",
+    "db:migrate:local": "wrangler d1 migrations apply reserve-db --local",
+    "db:migrate:preview": "wrangler d1 migrations apply reserve-db-test --remote --env preview",
+    "db:migrate:prod": "wrangler d1 migrations apply reserve-db --remote",
     "deploy": "npm run build && wrangler deploy",
     "deploy:preview": "npm run build && wrangler deploy --env preview"
   },
   "dependencies": {
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -26,9 +32,11 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@cloudflare/workers-types": "^5.20261128.1",
+    "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0",

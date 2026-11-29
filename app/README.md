@@ -31,6 +31,30 @@ App web (PWA) pour trier les photos du voyage en Afrique du Sud comme on joue.
 
 En local, `.dev.vars` (non versionné) contient `APP_ENV=local`.
 
+## Base de données (D1 + Drizzle)
+
+Le schéma est décrit en TypeScript dans `server/db/schema.ts`. Drizzle en déduit les
+migrations SQL, rangées et versionnées dans `migrations/`. Wrangler les applique sur D1.
+
+| Table              | Contenu                                                                    |
+| ------------------ | -------------------------------------------------------------------------- |
+| `photo`            | Une photo : fichiers R2, date, GPS, netteté, rang tiré au hasard, état du tri, catégorie, coup de cœur |
+| `tag`              | Sujets (lion…), défauts (flou, barrière…), ambiances et tags libres        |
+| `photo_tag`        | Les tags posés sur chaque photo                                            |
+| `photo_suggestion` | Les sujets proposés (nom de dossier, IA), jamais posés d'office           |
+| `photo_usage`      | Expo, Insta, Archive : proposé par les règles ou forcé à la main          |
+| `progress`         | Dernier palier fêté par sujet (le nombre de photos se calcule)            |
+| `game_state`       | Les tokens (une seule ligne)                                              |
+| `event`            | Le journal de chaque geste : annuler, statistiques, envois hors connexion |
+
+Pour changer la base :
+
+1. Modifier `server/db/schema.ts`.
+2. `npm run db:generate` écrit la nouvelle migration (ne jamais modifier une migration déjà appliquée).
+3. `npm run db:migrate:local`, puis `db:migrate:preview` et `db:migrate:prod` **avant** de déployer le code qui s'en sert.
+
+La vérification GitHub (`npm run db:check`) échoue si le schéma a changé sans migration.
+
 ## Commandes
 
 ```bash

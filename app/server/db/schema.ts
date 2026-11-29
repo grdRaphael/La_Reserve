@@ -1,0 +1,225 @@
+/**
+ * Schéma de la base D1 (SQLite), décrit avec Drizzle.
+ * Toute modification se fait ici, puis `npm run db:generate` écrit la migration SQL
+ * correspondante dans migrations/. Ne jamais modifier une migration déjà appliquée.
+ */
+import { sql } from 'drizzle-orm'
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
+
+/** Date d'écriture côté base, en millisecondes depuis 1970 (précision à la seconde). */
+const nowMs = sql`(unixepoch() * 1000)`
+
+const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
+const updatedAt = () => integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
+
+export const PHOTO_STATUSES = ['to_sort', 'sorted', 'rejected'] as const
+export const TAG_KINDS = ['subject', 'defect', 'mood', 'free'] as const
+export const SUGGESTION_SOURCES = ['folder', 'ai'] as const
+export const USAGES = ['expo', 'insta', 'archive'] as const
+
+/** Une photo du voyage (une paire CR3 + JPG compte pour une seule photo). */
+export const photo = sqliteTable(
+  'photo',
+  {
+    /** Identifiant stable, calculé par le script d'import à partir du chemin d'origine. */
+    id: text('id').primaryKey(),
+    /** Chemin sur le disque dur, sans extension (ex. « 2024/2024_10_15_EC Lions Zebra/IMG_1234 »). */
+    sourcePath: text('source_path').notNull().unique(),
+    /** Fichiers d'origine : « CR3+JPG », « CR3 » ou « JPG ». */
+    sourceFormat: text('source_format').notNull(),
+    /** Nom du dossier : date, lieu et animaux de la sortie. */
+    folder: text('folder').notNull(),
+    /** Heure de prise de vue, heure locale de l'appareil (ISO 8601 sans fuseau). */
+    takenAt: text('taken_at'),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    latitude: real('latitude'),
+    longitude: real('longitude'),
+
+    /** Clés des fichiers dans R2. La version HD n'existe que pour les candidates à l'expo. */
+    thumbKey: text('thumb_key').notNull(),
+    displayKey: text('display_key').notNull(),
+    hdKey: text('hd_key'),
+
+    /** Netteté mesurée par le script sur l'original (ticket n°42). */
+    sharpnessScore: real('sharpness_score'),
+    /** Empreinte visuelle, pour repérer rafales, doublons et photos jumelles. */
+    visualHash: text('visual_hash'),
+    /** Photos prises dans la même rafale (ticket n°33). */
+    burstId: text('burst_id'),
+
+    /** Rang tiré au hasard à l'import : l'ordre de passage au tri (ticket n°16). */
+    shuffleRank: integer('shuffle_rank').notNull(),
+    status: text('status', { enum: PHOTO_STATUSES }).notNull().default('to_sort'),
+    /** Catégorie choisie à l'étape 1 (une seule par photo, ticket n°17). */
+    category: text('category'),
+    /** Coup de cœur à l'étape 3 : 1 Nulle, 2 Bof, 3 Belle, 4 Waouh. */
+    love: integer('love'),
+    /** Netteté jugée à l'étape 3 : 1 Floue, 2 Légèrement floue, 3 Nette. */
+    sharpness: integer('sharpness'),
+    sortedAt: integer('sorted_at', { mode: 'timestamp_ms' }),
+
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // La file du tri : « la prochaine photo à trier » est une simple lecture d'index.
+    index('photo_queue_idx').on(t.status, t.shuffleRank),
+    index('photo_burst_idx').on(t.burstId),
+    index('photo_taken_at_idx').on(t.takenAt),
+    check('photo_status_check', sql`${t.status} in ('to_sort', 'sorted', 'rejected')`),
+    check('photo_love_check', sql`${t.love} between 1 and 4`),
+    check('photo_sharpness_check', sql`${t.sharpness} between 1 and 3`),
+  ],
+)
+
+/** Un tag : sujet (lion, savane…), défaut (flou, barrière…), ambiance ou tag libre. */
+export const tag = sqliteTable(
+  'tag',
+  {
+    /** Identifiant lisible pour les tags de la liste (« lion »), aléatoire pour ceux créés dans l'app. */
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: TAG_KINDS }).notNull(),
+    /** Pour un sujet : sa catégorie (animaux, paysages…). */
+    category: text('category'),
+    label: text('label').notNull(),
+    /** Couleur du feu d'artifice (#RRGGBB) et emoji. */
+    color: text('color'),
+    emoji: text('emoji'),
+    /** Créé pendant le tri (ticket n°21) plutôt que venu de la liste de départ. */
+    isCustom: integer('is_custom', { mode: 'boolean' }).notNull().default(false),
+    /** Masqué plutôt que supprimé, pour ne jamais perdre de tri. */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tag_label_unique').on(t.kind, sql`lower(${t.label})`),
+    check('tag_kind_check', sql`${t.kind} in ('subject', 'defect', 'mood', 'free')`),
+  ],
+)
+
+/** Les tags posés sur une photo. */
+export const photoTag = sqliteTable(
+  'photo_tag',
+  {
+    photoId: text('photo_id')
+      .notNull()
+      .references(() => photo.id, { onDelete: 'cascade' }),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => tag.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.photoId, t.tagId] }), index('photo_tag_tag_idx').on(t.tagId)],
+)
+
+/** Sujets suggérés (nom de dossier, IA) : jamais posés d'office, seulement proposés. */
+export const photoSuggestion = sqliteTable(
+  'photo_suggestion',
+  {
+    photoId: text('photo_id')
+      .notNull()
+      .references(() => photo.id, { onDelete: 'cascade' }),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => tag.id, { onDelete: 'cascade' }),
+    source: text('source', { enum: SUGGESTION_SOURCES }).notNull(),
+    /** Confiance de l'IA entre 0 et 1 (vide pour les noms de dossier). */
+    score: real('score'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.photoId, t.tagId, t.source] }),
+    check('photo_suggestion_source_check', sql`${t.source} in ('folder', 'ai')`),
+  ],
+)
+
+/** Usages d'une photo : Expo, Insta, Archive (ticket n°20). */
+export const photoUsage = sqliteTable(
+  'photo_usage',
+  {
+    photoId: text('photo_id')
+      .notNull()
+      .references(() => photo.id, { onDelete: 'cascade' }),
+    usage: text('usage', { enum: USAGES }).notNull(),
+    /** Faux = usage retiré : la règle automatique ne le remettra pas. */
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    /** Vrai = choisi à la main plutôt que proposé par les règles. */
+    forced: integer('forced', { mode: 'boolean' }).notNull().default(false),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.photoId, t.usage] }),
+    index('photo_usage_usage_idx').on(t.usage, t.enabled),
+    check('photo_usage_usage_check', sql`${t.usage} in ('expo', 'insta', 'archive')`),
+  ],
+)
+
+/**
+ * Progression d'un sujet dans la Réserve. Le nombre de photos se calcule depuis photo_tag ;
+ * on ne garde ici que le dernier palier déjà fêté, pour ne jamais fêter deux fois le même.
+ */
+export const progress = sqliteTable(
+  'progress',
+  {
+    tagId: text('tag_id')
+      .primaryKey()
+      .references(() => tag.id, { onDelete: 'cascade' }),
+    /** Dernier palier fêté : 1 = 10 photos, 2 = 20 photos… */
+    level: integer('level').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('progress_level_check', sql`${t.level} >= 0`)],
+)
+
+/** État global du jeu : une seule ligne (id = 1). */
+export const gameState = sqliteTable(
+  'game_state',
+  {
+    id: integer('id').primaryKey(),
+    tokens: integer('tokens').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('game_state_single_row', sql`${t.id} = 1`),
+    check('game_state_tokens_check', sql`${t.tokens} >= 0`),
+  ],
+)
+
+/**
+ * Journal de toutes les actions (tag posé, photo écartée, duel…). Sert à annuler,
+ * aux statistiques, et à ne rien perdre hors connexion : l'app crée l'identifiant,
+ * donc une action renvoyée deux fois au retour du réseau n'est enregistrée qu'une fois.
+ */
+export const event = sqliteTable(
+  'event',
+  {
+    /** UUID créé par l'app au moment du geste. */
+    id: text('id').primaryKey(),
+    type: text('type').notNull(),
+    photoId: text('photo_id').references(() => photo.id, { onDelete: 'set null' }),
+    payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>(),
+    /** Heure du geste sur le téléphone. */
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    /** Heure de réception par le serveur. */
+    receivedAt: integer('received_at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
+    undoneAt: integer('undone_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('event_photo_idx').on(t.photoId), index('event_created_at_idx').on(t.createdAt)],
+)
+
+export type Photo = typeof photo.$inferSelect
+export type NewPhoto = typeof photo.$inferInsert
+export type Tag = typeof tag.$inferSelect
+export type NewTag = typeof tag.$inferInsert
+export type Event = typeof event.$inferSelect
+export type NewEvent = typeof event.$inferInsert

@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/dev-dist", "!**/.wrangler", "!**/node_modules"]
+    "includes": ["**", "!**/dist", "!**/dev-dist", "!**/.wrangler", "!**/node_modules", "!**/migrations/meta"]
   },
   "formatter": {
     "enabled": true,
