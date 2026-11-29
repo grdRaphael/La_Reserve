@@ -12,6 +12,7 @@ function card(rank: number, exp = Date.now() + 10 * 24 * HOUR): PhotoCard {
     takenAt: null,
     width: 6000,
     height: 4000,
+    burstId: null,
     thumbUrl: `/api/img/thumb/p${rank}.webp?exp=${exp}&sig=x`,
     displayUrl: `/api/img/display/p${rank}.webp?exp=${exp}&sig=x`,
     suggestions: [],
@@ -135,5 +136,75 @@ describe('file des photos', () => {
     await Promise.all([queue.start(), queue.start()])
     expect(calls).toHaveLength(1)
     expect(queue.getState().current?.id).toBe('p1')
+  })
+
+  it('ne montre jamais deux photos de la même rafale à la suite', async () => {
+    // Rangs 1 à 4 : une rafale de 3 photos d'affilée, puis des photos seules.
+    const bursts: Record<number, string> = { 1: 'r1', 2: 'r1', 3: 'r1', 6: 'r2', 7: 'r2' }
+    const fetchBatch: FetchBatch = async ({ after, limit }) => {
+      const photos = Array.from({ length: 12 }, (_, i) => ({
+        ...card(i + 1),
+        burstId: bursts[i + 1] ?? null,
+      }))
+        .filter((p) => after === undefined || p.rank > after)
+        .slice(0, limit)
+      return { photos, remaining: 12 }
+    }
+    const queue = new PhotoQueue({ fetchBatch, preload: async () => {} })
+    await queue.start()
+    const order: PhotoCard[] = []
+    for (let i = 0; i < 12; i++) {
+      const current = queue.getState().current
+      if (current) order.push(current)
+      queue.complete()
+      await flush()
+    }
+    expect(order).toHaveLength(12)
+    for (let i = 1; i < order.length; i++) {
+      const [a, b] = [order[i - 1], order[i]]
+      if (a?.burstId) expect(b?.burstId).not.toBe(a.burstId)
+    }
+  })
+
+  it('une photo traitée quitte la file pour de bon et le compteur baisse', async () => {
+    const { fetchBatch } = fakeServer(3)
+    // Comme dans l'app : le geste attend dans la boîte d'envoi tant que le serveur ne l'a pas reçu.
+    const outbox = new Set<string>()
+    const queue = new PhotoQueue({
+      fetchBatch,
+      preload: async () => {},
+      isPending: (id) => outbox.has(id),
+      pendingCount: () => outbox.size,
+    })
+    await queue.start()
+    outbox.add('p1')
+    queue.complete() // p1 traitée
+    await flush()
+    expect(queue.getState().remaining).toBe(2)
+    queue.advance() // p2 passée sans décision : elle reviendra au tour suivant
+    queue.advance()
+    await flush()
+    await flush()
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) {
+      seen.push(queue.getState().current?.id ?? 'vide')
+      queue.advance()
+      await flush()
+    }
+    expect(seen).not.toContain('p1')
+  })
+
+  it('ne redonne pas une photo dont le geste attend encore dans la boîte d’envoi', async () => {
+    const { fetchBatch } = fakeServer(5)
+    const pending = new Set(['p1', 'p2'])
+    const queue = new PhotoQueue({
+      fetchBatch,
+      preload: async () => {},
+      isPending: (id) => pending.has(id),
+      pendingCount: () => pending.size,
+    })
+    await queue.start()
+    expect(queue.getState().current?.id).toBe('p3')
+    expect(queue.getState().remaining).toBe(3)
   })
 })

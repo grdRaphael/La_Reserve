@@ -16,6 +16,10 @@ export type QueueOptions = {
   batchSize?: number
   /** Marge avant l'expiration d'un lien signé : en dessous, on redemande des liens neufs. */
   renewMarginMs?: number
+  /** Photos déjà traitées dont le geste n'est pas encore arrivé au serveur (boîte d'envoi). */
+  isPending?: (photoId: string) => boolean
+  /** Nombre de ces gestes en attente : le compteur « reste X photos » en tient compte. */
+  pendingCount?: () => number
 }
 
 export type QueueState = {
@@ -47,9 +51,13 @@ export class PhotoQueue {
   private readonly refillBelow: number
   private readonly batchSize: number
   private readonly renewMarginMs: number
+  private readonly isPending: (photoId: string) => boolean
+  private readonly pendingCount: () => number
 
   private buffer: PhotoCard[] = []
   private shown = new Set<string>()
+  /** Photos triées ou écartées pendant cette session : elles ne reviennent jamais. */
+  private handled = new Set<string>()
   private ready = new Set<string>()
   private preloading = new Set<string>()
   private cursor: number | undefined
@@ -67,6 +75,8 @@ export class PhotoQueue {
     this.refillBelow = options.refillBelow ?? 10
     this.batchSize = options.batchSize ?? 20
     this.renewMarginMs = options.renewMarginMs ?? 60 * 60 * 1000
+    this.isPending = options.isPending ?? (() => false)
+    this.pendingCount = options.pendingCount ?? (() => 0)
   }
 
   /** Pour React (useSyncExternalStore). */
@@ -88,10 +98,23 @@ export class PhotoQueue {
     return this.starting
   }
 
-  /** Passe à la photo suivante. */
+  /** Passe à la photo suivante, sans rien décider pour la photo actuelle (elle reviendra). */
   advance(): PhotoCard | null {
     this.promote()
     return this.state.current
+  }
+
+  /**
+   * La photo actuelle est traitée (gardée ou écartée) : elle quitte la file pour de bon,
+   * le compteur baisse d'une photo, et on passe à la suivante.
+   */
+  complete(): PhotoCard | null {
+    const current = this.state.current
+    if (current) {
+      this.handled.add(current.id)
+      this.update({ remaining: Math.max(0, this.state.remaining - 1) })
+    }
+    return this.advance()
   }
 
   /** À appeler quand l'app revient au premier plan : renouvelle les liens bientôt expirés. */
@@ -120,8 +143,10 @@ export class PhotoQueue {
   }
 
   private promote() {
+    this.arrange(this.state.current)
     const current = this.buffer.shift() ?? null
     if (current) this.shown.add(current.id)
+    this.arrange(current)
     this.update({ current, next: this.buffer[0] ?? null })
     this.preloadAheadOfTime()
     if (this.buffer.length < this.refillBelow) void this.refill().then(() => this.afterBackgroundRefill())
@@ -134,6 +159,7 @@ export class PhotoQueue {
       this.promote()
       return
     }
+    this.arrange(this.state.current)
     this.update({ next: this.buffer[0] ?? null })
     this.preloadAheadOfTime()
   }
@@ -159,7 +185,7 @@ export class PhotoQueue {
         }
         if (batch.photos.length > 0) this.cursor = Math.max(...batch.photos.map((photo) => photo.rank))
         this.buffer.push(...fresh)
-        this.update({ remaining: batch.remaining, error: null })
+        this.update({ remaining: Math.max(0, batch.remaining - this.pendingCount()), error: null })
       } catch (err) {
         this.update({ error: err instanceof Error ? err.message : String(err) })
       } finally {
@@ -170,10 +196,35 @@ export class PhotoQueue {
     return this.refilling
   }
 
-  /** Photos du lot qui ne sont ni déjà en réserve, ni déjà montrées pendant cette session. */
+  /** Photos du lot ni déjà en réserve, ni déjà montrées, ni déjà traitées. */
   private newPhotos(photos: PhotoCard[]): PhotoCard[] {
     const queued = new Set(this.buffer.map((photo) => photo.id))
-    return photos.filter((photo) => !queued.has(photo.id) && !this.shown.has(photo.id))
+    return photos.filter(
+      (photo) =>
+        !queued.has(photo.id) &&
+        !this.shown.has(photo.id) &&
+        !this.handled.has(photo.id) &&
+        !this.isPending(photo.id),
+    )
+  }
+
+  /**
+   * Range la réserve pour ne jamais montrer deux photos de la même rafale à la suite :
+   * si la photo qui vient appartient à la même rafale que la précédente, on fait passer
+   * devant la première photo d'une autre rafale (s'il y en a une).
+   */
+  private arrange(previous: PhotoCard | null) {
+    for (let i = 0; i < this.buffer.length; i++) {
+      const before = i === 0 ? previous : this.buffer[i - 1]
+      const photo = this.buffer[i]
+      if (!before?.burstId || photo?.burstId !== before.burstId) continue
+      const swap = this.buffer.findIndex((other, j) => j > i && other.burstId !== before.burstId)
+      if (swap === -1) return
+      const other = this.buffer[swap]
+      if (!other || !photo) return
+      this.buffer[i] = other
+      this.buffer[swap] = photo
+    }
   }
 
   private preloadAheadOfTime() {

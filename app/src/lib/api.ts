@@ -1,4 +1,5 @@
-import type { NextPhotosResponse } from '../../shared/api'
+import type { EventsResponse, NextPhotosResponse } from '../../shared/api'
+import type { SendEvents } from './outbox'
 import type { FetchBatch } from './photoQueue'
 
 /** Erreur renvoyée par l'API (404, 500…). */
@@ -23,4 +24,15 @@ export const fetchPhotoBatch: FetchBatch = ({ after, limit }) => {
   const params = new URLSearchParams({ limit: String(limit) })
   if (after !== undefined) params.set('after', String(after))
   return apiGet<NextPhotosResponse>(`/api/photos/next?${params}`)
+}
+
+/** Envoie des gestes du tri (pour la boîte d'envoi, voir outbox.ts). */
+export const postEvents: SendEvents = async (events) => {
+  const res = await fetch('/api/events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events }),
+  })
+  if (!res.ok) throw new ApiError(res.status)
+  return (await res.json()) as EventsResponse
 }

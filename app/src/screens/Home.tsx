@@ -10,8 +10,8 @@ const LABELS: Record<keyof HealthResponse['checks'], string> = {
   photos: 'Espace photos',
 }
 
-/** Accueil provisoire : état de l'app et accès au défilé des photos (la Réserve viendra plus tard). */
-export function Home({ onOpenStream }: { onOpenStream: () => void }) {
+/** Accueil provisoire : état de l'app et accès au tri (la Réserve viendra plus tard). */
+export function Home({ onStart }: { onStart: () => void }) {
   const [status, setStatus] = useState<Status>({ state: 'loading' })
 
   useEffect(() => {
@@ -28,8 +28,8 @@ export function Home({ onOpenStream }: { onOpenStream: () => void }) {
       <h1>La Réserve</h1>
       <p className="subtitle">Trier ses photos de voyage comme on joue</p>
 
-      <button type="button" className="primary" onClick={onOpenStream}>
-        Voir défiler les photos
+      <button type="button" className="primary" onClick={onStart}>
+        Commencer le tri
       </button>
 
       <section className="status" aria-live="polite">

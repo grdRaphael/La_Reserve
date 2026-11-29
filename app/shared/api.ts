@@ -25,6 +25,8 @@ export type PhotoCard = {
   takenAt: string | null
   width: number
   height: number
+  /** Rafale dont fait partie la photo (pour ne jamais en montrer deux à la suite). */
+  burstId: string | null
   /** Liens signés, valables au moins 24 h. */
   thumbUrl: string
   displayUrl: string

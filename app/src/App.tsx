@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Home } from './screens/Home'
-import { PhotoStream } from './screens/PhotoStream'
+import { SortScreen } from './screens/SortScreen'
 
-type Screen = 'home' | 'stream'
+type Screen = 'home' | 'sort'
 
-const PATHS: Record<Screen, string> = { home: '/', stream: '/defile' }
+const PATHS: Record<Screen, string> = { home: '/', sort: '/tri' }
 
 function screenFromPath(path: string): Screen {
-  return path === PATHS.stream ? 'stream' : 'home'
+  // « /defile » : ancienne adresse de l'écran (ticket n°15), redirigée vers le tri.
+  return path === PATHS.sort || path === '/defile' ? 'sort' : 'home'
 }
 
 /** Navigation simple entre les écrans, avec le bouton retour du navigateur. */
@@ -25,6 +26,6 @@ export function App() {
     setScreen(target)
   }, [])
 
-  if (screen === 'stream') return <PhotoStream onClose={() => go('home')} />
-  return <Home onOpenStream={() => go('stream')} />
+  if (screen === 'sort') return <SortScreen onClose={() => go('home')} />
+  return <Home onStart={() => go('sort')} />
 }

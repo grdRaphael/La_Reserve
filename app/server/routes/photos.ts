@@ -27,6 +27,7 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
         takenAt: photo.takenAt,
         width: photo.width,
         height: photo.height,
+        burstId: photo.burstId,
         thumbKey: photo.thumbKey,
         displayKey: photo.displayKey,
       })
