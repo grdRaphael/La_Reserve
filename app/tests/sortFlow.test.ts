@@ -4,28 +4,40 @@ import {
   CHEERS,
   type Draft,
   gesturesForDraft,
+  isRated,
+  LOVE_LEVELS,
   newDraft,
   nextCheer,
   nextStep,
   previousStep,
   rejectGestures,
+  SHARPNESS_LEVELS,
   stepsFor,
   toggleSubject,
 } from '../src/lib/sortFlow'
 
 describe('les étapes d’une photo', () => {
-  it('passe de la catégorie au sujet, puis termine', () => {
+  it('enchaîne catégorie, sujet, appréciation, puis termine', () => {
     expect(nextStep('category', 'animals')).toBe('subject')
-    expect(nextStep('subject', 'animals')).toBe('done')
-    expect(previousStep('subject', 'animals')).toBe('category')
+    expect(nextStep('subject', 'animals')).toBe('rating')
+    expect(nextStep('rating', 'animals')).toBe('done')
+    expect(previousStep('rating', 'animals')).toBe('subject')
     expect(previousStep('category', 'animals')).toBeNull()
   })
 
   it('saute l’étape du sujet pour les catégories sans sujets', () => {
-    expect(stepsFor('details')).toEqual(['category'])
-    expect(stepsFor('other')).toEqual(['category'])
-    expect(nextStep('category', 'details')).toBe('done')
-    expect(stepsFor('landscapes')).toEqual(['category', 'subject'])
+    expect(stepsFor('details')).toEqual(['category', 'rating'])
+    expect(stepsFor('other')).toEqual(['category', 'rating'])
+    expect(nextStep('category', 'details')).toBe('rating')
+    expect(previousStep('rating', 'details')).toBe('category')
+    expect(stepsFor('landscapes')).toEqual(['category', 'subject', 'rating'])
+  })
+
+  it('l’appréciation est complète quand les deux axes sont choisis, dans n’importe quel ordre', () => {
+    const draft = newDraft('p1')
+    expect(isRated({ ...draft, love: 4 })).toBe(false)
+    expect(isRated({ ...draft, sharpness: 2 })).toBe(false)
+    expect(isRated({ ...draft, sharpness: 2, love: 1 })).toBe(true)
   })
 
   it('accepte plusieurs sujets, et un second tap retire le sujet', () => {
@@ -37,21 +49,29 @@ describe('les étapes d’une photo', () => {
     expect(draft.subjects.map((s) => s.id)).toEqual(['zebre'])
   })
 
-  it('enregistre catégorie, sujets (avec leur origine) puis la fin de la photo', () => {
-    const draft = {
+  it('enregistre catégorie, sujets (avec leur origine), appréciation puis la fin de la photo', () => {
+    const draft: Draft = {
       ...newDraft('p1'),
-      category: 'animals' as const,
+      category: 'animals',
       subjects: [
-        { id: 'lion', via: 'suggestion' as const },
-        { id: 'zebre', via: 'search' as const },
+        { id: 'lion', via: 'suggestion' },
+        { id: 'zebre', via: 'search' },
       ],
+      love: 4,
+      sharpness: 2,
     }
     expect(gesturesForDraft(draft)).toEqual([
       { type: 'photo.categorize', photoId: 'p1', category: 'animals' },
       { type: 'photo.tag', photoId: 'p1', tagId: 'lion', via: 'suggestion' },
       { type: 'photo.tag', photoId: 'p1', tagId: 'zebre', via: 'search' },
+      { type: 'photo.rate', photoId: 'p1', love: 4, sharpness: 2 },
       { type: 'photo.complete', photoId: 'p1' },
     ])
+  })
+
+  it('propose 4 niveaux de coup de cœur et 3 de netteté, comme dans la base', () => {
+    expect(LOVE_LEVELS.map((l) => l.value)).toEqual([4, 3, 2, 1])
+    expect(SHARPNESS_LEVELS.map((l) => l.value)).toEqual([3, 2, 1])
   })
 
   it('écarter une photo ne lui donne ni catégorie ni sujet', () => {

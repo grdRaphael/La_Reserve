@@ -7,6 +7,7 @@ import {
   type ChosenSubject,
   type Draft,
   gesturesForDraft,
+  isRated,
   newDraft,
   nextCheer,
   nextStep,
@@ -21,7 +22,9 @@ import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
+import { RatingStep } from './sort/RatingStep'
 import { SubjectStep } from './sort/SubjectStep'
+import { ZoomView } from './sort/ZoomView'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
@@ -30,7 +33,7 @@ type Feedback = { key: number; emoji: string; text: string; color: string }
 /**
  * Écran de tri. Les photos arrivent dans l'ordre tiré au hasard à l'import, jamais deux
  * fois, jamais deux photos d'une même rafale à la suite (ticket n°16). Pour chaque photo,
- * les étapes s'enchaînent : catégorie (n°17), sujet (n°18). Rien n'est enregistré avant
+ * les étapes s'enchaînent : catégorie (n°17), sujet (n°18), appréciation (n°19). Rien n'est enregistré avant
  * la fin de la photo ; tout part alors dans la boîte d'envoi, même sans réseau.
  *
  * Pile de cartes (leçon du spike) : la photo suivante est déjà affichée sous la photo
@@ -46,12 +49,15 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [step, setStep] = useState<Step>('category')
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [zooming, setZooming] = useState(false)
+  const finishing = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const current = state.current
   // Nouvelle photo : on repart de l'étape 1 avec une fiche vierge.
   if (current && draft?.photoId !== current.id) {
     setDraft(newDraft(current.id))
     setStep('category')
+    setZooming(false)
   }
 
   const cheer = useCallback((emoji: string, color: string) => {
@@ -132,6 +138,36 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     if (draft) advance(draft)
   }, [draft, advance])
 
+  /** Un axe de l'appréciation choisi ; les deux choisis, la photo est terminée. */
+  const rate = useCallback(
+    (patch: Pick<Partial<Draft>, 'love' | 'sharpness'>) => {
+      if (!draft) return
+      unlockAudio()
+      playPop(0.9 + Math.random() * 0.2)
+      vibrate()
+      const updated = { ...draft, ...patch }
+      setDraft(updated)
+      if (finishing.current) clearTimeout(finishing.current)
+      finishing.current = null
+      if (isRated(updated)) {
+        if ((patch.love ?? 0) === 4) cheer('😍', '#FF8FAB')
+        // Un court instant pour voir son choix, puis photo suivante.
+        finishing.current = setTimeout(() => {
+          finishing.current = null
+          finish(updated)
+        }, 250)
+      }
+    },
+    [draft, finish, cheer],
+  )
+
+  useEffect(
+    () => () => {
+      if (finishing.current) clearTimeout(finishing.current)
+    },
+    [],
+  )
+
   const back = useCallback(() => {
     const previous = previousStep(step, draft?.category ?? null)
     if (previous) setStep(previous)
@@ -168,6 +204,14 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (step === 'category' && category && /^[1-9]$/.test(event.key)) {
         event.preventDefault()
         pickCategory(category.id, null)
+      } else if (step === 'rating' && /^[1-4]$/.test(event.key)) {
+        // 1 à 4 : Waouh, Belle, Bof, Nulle.
+        event.preventDefault()
+        rate({ love: 5 - Number(event.key) })
+      } else if (step === 'rating' && /^[7-9]$/.test(event.key)) {
+        // 7 à 9 : Nette, Légèrement floue, Floue.
+        event.preventDefault()
+        rate({ sharpness: 10 - Number(event.key) })
       } else if (step === 'subject' && event.key === 'Enter') {
         event.preventDefault()
         nextFromSubjects()
@@ -180,7 +224,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [step, pickCategory, nextFromSubjects, reject, onClose])
+  }, [step, pickCategory, nextFromSubjects, rate, reject, onClose])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
@@ -263,7 +307,19 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             onBack={back}
           />
         )}
+        {step === 'rating' && draft && (
+          <RatingStep
+            love={draft.love}
+            sharpness={draft.sharpness}
+            onLove={(love) => rate({ love })}
+            onSharpness={(sharpness) => rate({ sharpness })}
+            onZoom={() => setZooming(true)}
+            onBack={back}
+            backLabel={previousStep('rating', draft.category) === 'subject' ? 'Sujet' : 'Catégorie'}
+          />
+        )}
       </footer>
+      {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}
     </main>
   )
 }
