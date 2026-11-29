@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { PhotoCard, RejectedPhotosResponse } from '../../shared/api'
 import { apiGet } from '../lib/api'
 import { record } from '../lib/sortSession'
+import { useHistory } from '../lib/useHistory'
 
 /**
  * Corbeille (ticket n°24) : les photos écartées, consultables et récupérables. Rien
@@ -13,6 +14,7 @@ export function TrashScreen({ onClose }: { onClose: () => void }) {
   const [nextBefore, setNextBefore] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<PhotoCard | null>(null)
+  const { remove: removeFromHistory } = useHistory()
 
   const load = useCallback(async (before?: number) => {
     try {
@@ -34,6 +36,8 @@ export function TrashScreen({ onClose }: { onClose: () => void }) {
 
   const restore = (photo: PhotoCard) => {
     record({ type: 'photo.restore', photoId: photo.id })
+    // Restaurée : elle n'a plus rien à faire dans l'historique « Écartée ».
+    removeFromHistory(photo.id)
     setPhotos((previous) => previous.filter((item) => item.id !== photo.id))
     setTotal((value) => (value === null ? value : Math.max(0, value - 1)))
     setViewing(null)
