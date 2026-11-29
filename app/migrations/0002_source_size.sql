@@ -1,0 +1,1 @@
+ALTER TABLE `photo` ADD `source_size` integer;

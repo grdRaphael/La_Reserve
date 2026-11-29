@@ -147,6 +147,7 @@ export const importPhoto = z.object({
     .describe('Identifiant stable calculé à partir du chemin d’origine'),
   sourcePath: z.string().min(1).max(512),
   sourceFormat: z.enum(['CR3+JPG', 'CR3', 'JPG']),
+  sourceSize: z.number().int().positive().nullable().default(null),
   folder: z.string().min(1).max(256),
   takenAt: z.string().max(32).nullable().default(null),
   width: z.number().int().positive(),

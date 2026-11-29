@@ -34,6 +34,11 @@ export const photo = sqliteTable(
     sourcePath: text('source_path').notNull().unique(),
     /** Fichiers d'origine : « CR3+JPG », « CR3 » ou « JPG ». */
     sourceFormat: text('source_format').notNull(),
+    /**
+     * Taille en octets de l'original principal (le .CR3, sinon le .JPG). Avec la date de prise
+     * de vue, c'est l'empreinte qui permet de retrouver l'original s'il a été déplacé (ticket n°48).
+     */
+    sourceSize: integer('source_size'),
     /** Nom du dossier : date, lieu et animaux de la sortie. */
     folder: text('folder').notNull(),
     /** Heure de prise de vue, heure locale de l'appareil (ISO 8601 sans fuseau). */

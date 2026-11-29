@@ -104,6 +104,18 @@ describe('import (script sur l’ordinateur)', () => {
     )
   })
 
+  it("garde l'empreinte de l'original (sa taille), pour le retrouver s'il est déplacé", async () => {
+    await api.json(
+      'POST',
+      '/api/import/photos',
+      { photos: [importPhoto(1, { sourceSize: 26_214_400 })] },
+      api.asImporter,
+    )
+    expect(api.sqlite.prepare("SELECT source_size FROM photo WHERE id = 'photo-0001'").get()).toEqual({
+      source_size: 26_214_400,
+    })
+  })
+
   it('suggère les sujets cités dans le nom du dossier', async () => {
     await seed(1)
     const suggestions = api.sqlite
