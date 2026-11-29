@@ -1,18 +1,24 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PhotoCard } from '../../shared/api'
+import { CATEGORIES, type Category } from '../../shared/catalog'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
+import { type Decision, gesturesFor, nextCheer } from '../lib/sortFlow'
 import { outbox, record } from '../lib/sortSession'
+import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
+type Feedback = { key: number; emoji: string; text: string; color: string }
+
 /**
- * Écran de tri (ticket n°16). Les photos arrivent dans l'ordre tiré au hasard à l'import,
- * jamais deux fois, jamais deux photos d'une même rafale à la suite. Chaque décision part
- * dans la boîte d'envoi : rien n'est perdu, même sans réseau.
+ * Écran de tri (tickets n°16 et n°17). Les photos arrivent dans l'ordre tiré au hasard à
+ * l'import, jamais deux fois, jamais deux photos d'une même rafale à la suite. Chaque
+ * décision part dans la boîte d'envoi : rien n'est perdu, même sans réseau.
  *
- * Les boutons « Écarter » et « Garder » sont provisoires : les étapes catégorie, sujet et
- * appréciation (tickets n°17 à n°19) prendront la place de « Garder ».
+ * Étape 1 : la catégorie, en un tap (6 grosses cibles au pouce), avec un retour immédiat :
+ * petit son, mot d'encouragement, vibration là où elle existe. Les étapes sujet et
+ * appréciation (tickets n°18 et n°19) viendront s'insérer après.
  *
  * Pile de cartes (leçon du spike) : la photo suivante est déjà affichée sous la photo
  * courante. Au passage, l'élément de la suivante devient la photo du dessus, sans recharger.
@@ -23,13 +29,28 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [metrics] = useState(() => new DisplayMetrics())
   const [stats, setStats] = useState<DisplayStats | null>(null)
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
 
-  /** Décision prise pour la photo affichée : on l'enregistre, puis on passe à la suivante. */
+  /** Décision prise pour la photo affichée : retour immédiat, enregistrement, photo suivante. */
   const decide = useCallback(
-    (decision: 'keep' | 'reject') => {
+    (decision: Decision) => {
       const current = queue.getState().current
       if (!current) return
-      record({ type: decision === 'keep' ? 'photo.complete' : 'photo.reject', photoId: current.id })
+      unlockAudio()
+      if (decision.kind === 'category') {
+        const category = CATEGORIES.find((c) => c.id === decision.category)
+        playPop(1 + Math.random() * 0.25)
+        vibrate()
+        setFeedback((previous) => ({
+          key: (previous?.key ?? 0) + 1,
+          emoji: category?.emoji ?? '✨',
+          text: nextCheer(previous?.text ?? null),
+          color: category?.color ?? '#F2A93B',
+        }))
+      } else {
+        playWhoosh()
+      }
+      for (const gesture of gesturesFor(current.id, decision)) record(gesture)
       const upcoming = queue.getState().next
       if (upcoming) {
         pending.current = { id: upcoming.id, startedAt: performance.now(), wasReady: queue.isReady(upcoming) }
@@ -55,12 +76,14 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight' || event.key === 'Enter') {
+      // Au clavier (ordinateur) : 1 à 6 pour la catégorie, ← ou Retour arrière pour écarter.
+      const category = CATEGORIES[Number(event.key) - 1]
+      if (category && /^[1-9]$/.test(event.key)) {
         event.preventDefault()
-        decide('keep')
+        decide({ kind: 'category', category: category.id })
       } else if (event.key === 'ArrowLeft' || event.key === 'Backspace') {
         event.preventDefault()
-        decide('reject')
+        decide({ kind: 'reject' })
       } else if (event.key === 'Escape') {
         onClose()
       }
@@ -99,6 +122,15 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         {cards.map((photo) => (
           <SortImage key={photo.id} photo={photo} onTop={photo.id === state.current?.id} onShown={onShown} />
         ))}
+        {feedback && (
+          <p
+            key={feedback.key}
+            className="sort-cheer"
+            style={{ '--cheer-color': feedback.color } as CSSProperties}
+          >
+            <span aria-hidden="true">{feedback.emoji}</span> {feedback.text}
+          </p>
+        )}
         {!state.current && (
           <p className="sort-message">
             {done
@@ -117,22 +149,26 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </p>
       )}
 
-      <footer className="sort-actions">
+      <footer className="sort-step">
+        <p className="sort-question">Qu'est-ce qu'on voit ?</p>
+        <div className="category-grid">
+          {CATEGORIES.map((category, index) => (
+            <CategoryButton
+              key={category.id}
+              category={category}
+              shortcut={index + 1}
+              disabled={!state.current}
+              onPick={() => decide({ kind: 'category', category: category.id })}
+            />
+          ))}
+        </div>
         <button
           type="button"
-          className="sort-action reject"
-          onClick={() => decide('reject')}
+          className="sort-reject"
+          onClick={() => decide({ kind: 'reject' })}
           disabled={!state.current}
         >
-          Écarter
-        </button>
-        <button
-          type="button"
-          className="sort-action keep"
-          onClick={() => decide('keep')}
-          disabled={!state.current}
-        >
-          Garder
+          Écarter cette photo
         </button>
       </footer>
     </main>
@@ -175,5 +211,33 @@ function SortImage({
       fetchPriority={onTop ? 'high' : 'auto'}
       draggable={false}
     />
+  )
+}
+
+function CategoryButton({
+  category,
+  shortcut,
+  disabled,
+  onPick,
+}: {
+  category: Category
+  shortcut: number
+  disabled: boolean
+  onPick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="category-button"
+      style={{ '--category-color': category.color } as CSSProperties}
+      onClick={onPick}
+      disabled={disabled}
+      aria-keyshortcuts={String(shortcut)}
+    >
+      <span className="category-emoji" aria-hidden="true">
+        {category.emoji}
+      </span>
+      <span className="category-label">{category.label}</span>
+    </button>
   )
 }

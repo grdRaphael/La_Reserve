@@ -13,5 +13,12 @@
     "types": ["@cloudflare/workers-types", "node"],
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo"
   },
-  "include": ["server", "shared", "tests", "src/lib/photoQueue.ts", "src/lib/outbox.ts"]
+  "include": [
+    "server",
+    "shared",
+    "tests",
+    "src/lib/photoQueue.ts",
+    "src/lib/outbox.ts",
+    "src/lib/sortFlow.ts"
+  ]
 }
