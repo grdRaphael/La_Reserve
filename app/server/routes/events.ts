@@ -8,13 +8,15 @@ import { updateMilestones } from '../progress'
 import { validate } from '../validate'
 
 type PhotoState = Pick<typeof photo.$inferSelect, 'status' | 'category' | 'love' | 'sharpness'>
+/** Ce qu'on garde en plus dans le journal pour une annulation : les tags qu'avait la photo. */
+type BeforeExtra = { tags?: string[] }
 
 /**
  * Traduit un geste en écritures dans la base. Le journal est écrit en premier : si le
  * geste a déjà été reçu, la clé primaire refuse l'insertion et tout le lot est annulé.
  * `before` garde l'état d'avant, pour pouvoir annuler le geste (ticket n°22).
  */
-function statementsFor(db: Db, e: SortEvent, before: PhotoState): [Statement, ...Statement[]] {
+function statementsFor(db: Db, e: SortEvent, before: PhotoState & BeforeExtra): [Statement, ...Statement[]] {
   const { id, type, photoId, createdAt, ...details } = e
   const at = new Date(createdAt)
   const now = new Date()
@@ -69,6 +71,24 @@ function statementsFor(db: Db, e: SortEvent, before: PhotoState): [Statement, ..
         journal,
         db.update(photo).set({ status: 'rejected', sortedAt: at, updatedAt: now }).where(thisPhoto),
       ]
+    case 'photo.reset':
+      // Annuler : la photo repart de zéro dans la file (ses gestes restent dans le journal).
+      return [
+        journal,
+        db
+          .update(photo)
+          .set({
+            status: 'to_sort',
+            category: null,
+            love: null,
+            sharpness: null,
+            sortedAt: null,
+            updatedAt: now,
+          })
+          .where(thisPhoto),
+        db.delete(photoTag).where(eq(photoTag.photoId, photoId)),
+        db.delete(photoUsage).where(eq(photoUsage.photoId, photoId)),
+      ]
     case 'photo.restore':
       // Sortie de la corbeille : retour dans la file si elle n'avait pas encore été triée.
       return [
@@ -101,6 +121,8 @@ function nextState(state: PhotoState, e: SortEvent): PhotoState {
       return { ...state, status: 'rejected' }
     case 'photo.restore':
       return state.status !== 'rejected' ? state : { ...state, status: state.category ? 'sorted' : 'to_sort' }
+    case 'photo.reset':
+      return { status: 'to_sort', category: null, love: null, sharpness: null }
     default:
       return state
   }
@@ -143,6 +165,8 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
   const states = new Map<string, PhotoState>(photos.map(({ id, ...state }) => [id, state]))
   const tagKinds = new Map(tags.map((row) => [row.id, row.kind]))
   const touchedPhotos = new Set<string>()
+  /** Sujets dont une photo a été annulée : leur palier peut redescendre (points repris). */
+  const undoneSubjects = new Set<string>()
   const touchedSubjects = new Set<string>()
   const results: EventResult[] = []
 
@@ -167,8 +191,20 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
       continue
     }
 
+    let before: PhotoState & BeforeExtra = state
+    if (e.type === 'photo.reset') {
+      // On note ses tags avant de les retirer : pour le journal, et pour ses paliers.
+      const tags = await db
+        .select({ tagId: photoTag.tagId, kind: tag.kind })
+        .from(photoTag)
+        .innerJoin(tag, eq(tag.id, photoTag.tagId))
+        .where(eq(photoTag.photoId, e.photoId))
+      before = { ...state, tags: tags.map((row) => row.tagId) }
+      for (const row of tags) if (row.kind === 'subject') undoneSubjects.add(row.tagId)
+    }
+
     try {
-      await db.batch(statementsFor(db, e, state))
+      await db.batch(statementsFor(db, e, before))
     } catch (err) {
       // Reçu entre-temps par une autre requête : c'est un doublon, pas une erreur.
       const message = String((err as { cause?: unknown }).cause ?? err)
@@ -198,7 +234,12 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
     for (const row of rows) touchedSubjects.add(row.tagId)
   }
 
-  const { progress, milestones, tokens } = await updateMilestones(db, [...touchedSubjects])
+  for (const subject of undoneSubjects) touchedSubjects.add(subject)
+  const { progress, milestones, tokens } = await updateMilestones(
+    db,
+    [...touchedSubjects],
+    [...undoneSubjects],
+  )
   const body: EventsResponse = { results, milestones, progress, tokens }
   return c.json(body, 200)
 })

@@ -117,6 +117,20 @@ export class PhotoQueue {
     return this.advance()
   }
 
+  /**
+   * Fait revenir une photo déjà traitée (annuler, ticket n°22) : elle redevient la photo
+   * affichée, la photo en cours repasse juste derrière, et le compteur remonte d'une photo.
+   */
+  reopen(photo: PhotoCard): void {
+    this.handled.delete(photo.id)
+    this.shown.add(photo.id)
+    const current = this.state.current
+    this.buffer = this.buffer.filter((queued) => queued.id !== photo.id)
+    if (current && current.id !== photo.id) this.buffer.unshift(current)
+    this.update({ current: photo, next: this.buffer[0] ?? null, remaining: this.state.remaining + 1 })
+    this.preloadAheadOfTime()
+  }
+
   /** À appeler quand l'app revient au premier plan : renouvelle les liens bientôt expirés. */
   async renewIfStale(): Promise<void> {
     const limit = this.now() + this.renewMarginMs

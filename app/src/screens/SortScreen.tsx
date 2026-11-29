@@ -5,12 +5,14 @@ import type { TagKind } from '../../shared/constants'
 import { createTag } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, fireworkColors } from '../lib/fireworks'
+import type { HistoryEntry } from '../lib/history'
 import { rankQuickTags } from '../lib/quickTags'
 import {
   type ChosenSubject,
   type Draft,
   gesturesForDraft,
   isRated,
+  LOVE_LEVELS,
   newDraft,
   nextCheer,
   nextStep,
@@ -25,9 +27,11 @@ import {
 import { outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
+import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
+import { HistorySheet } from './sort/HistorySheet'
 import { QuickTags } from './sort/QuickTags'
 import { RatingStep } from './sort/RatingStep'
 import { SubjectStep } from './sort/SubjectStep'
@@ -69,6 +73,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<Step>('category')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [zooming, setZooming] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const { history, add: addToHistory, remove: removeFromHistory } = useHistory()
   const finishing = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const current = state.current
@@ -107,9 +113,24 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         photo?.burstId ?? null,
       )
       rememberQuick(finished.quickTags.map((tag) => tag.id))
+      if (photo) {
+        const chosen = finished.subjects
+          .map((chosenSubject) => subjects.find((subject) => subject.id === chosenSubject.id))
+          .filter((subject) => subject !== undefined)
+        const category = CATEGORIES.find((c) => c.id === finished.category)
+        const love = LOVE_LEVELS.find((level) => level.value === finished.love)
+        addToHistory({
+          photo,
+          emoji: chosen[0]?.emoji ?? category?.emoji ?? '📷',
+          summary: [chosen.map((subject) => subject.label).join(', ') || category?.label, love?.label]
+            .filter(Boolean)
+            .join(' · '),
+          at: Date.now(),
+        })
+      }
       moveOn()
     },
-    [queue, remember, rememberQuick, moveOn],
+    [queue, remember, rememberQuick, moveOn, subjects, addToHistory],
   )
 
   /** Passe à l'étape suivante, ou termine la photo s'il n'y en a plus. */
@@ -242,8 +263,28 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     unlockAudio()
     playWhoosh()
     for (const gesture of rejectGestures(photo.id)) record(gesture)
+    addToHistory({ photo, emoji: '🗑️', summary: 'Écartée', at: Date.now() })
     moveOn()
-  }, [queue, moveOn])
+  }, [queue, moveOn, addToHistory])
+
+  /** Rouvrir une photo déjà triée ou écartée (ticket n°22) : elle repart de zéro. */
+  const reopen = useCallback(
+    (entry: HistoryEntry) => {
+      unlockAudio()
+      playWhoosh()
+      record({ type: 'photo.reset', photoId: entry.photo.id })
+      removeFromHistory(entry.photo.id)
+      queue.reopen(entry.photo)
+      setShowHistory(false)
+    },
+    [queue, removeFromHistory],
+  )
+
+  /** Annuler : la dernière photo triée ou écartée revient à l'écran. */
+  const undo = useCallback(() => {
+    const last = history[0]
+    if (last) reopen(last)
+  }, [history, reopen])
 
   /** La photo du dessus est visible : on note le temps écoulé depuis le geste. */
   const onShown = useCallback(
@@ -262,6 +303,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        undo()
+        return
+      }
       // Au clavier (ordinateur) : 1 à 6 pour la catégorie, ← ou Retour arrière pour écarter.
       const category = CATEGORIES[Number(event.key) - 1]
       if (step === 'category' && category && /^[1-9]$/.test(event.key)) {
@@ -287,7 +333,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [step, pickCategory, nextFromSubjects, rate, reject, onClose])
+  }, [step, pickCategory, nextFromSubjects, rate, reject, undo, onClose])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
@@ -310,6 +356,25 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         <button type="button" className="sort-back" onClick={onClose} aria-label="Retour à l'accueil">
           ←
         </button>
+        <div className="sort-tools">
+          <button
+            type="button"
+            className="sort-tool"
+            onClick={undo}
+            disabled={history.length === 0}
+            aria-label="Annuler la dernière photo"
+          >
+            ↶ Annuler
+          </button>
+          <button
+            type="button"
+            className="sort-tool"
+            onClick={() => setShowHistory(true)}
+            aria-label="Dernières photos"
+          >
+            🕘
+          </button>
+        </div>
         <p className="sort-count" aria-live="polite">
           {state.remaining} photo{state.remaining > 1 ? 's' : ''} à trier
           {sync.pending > 0 && (
@@ -405,6 +470,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         )}
       </footer>
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}
+      {showHistory && (
+        <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
+      )}
     </main>
   )
 }

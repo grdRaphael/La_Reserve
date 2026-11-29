@@ -850,3 +850,91 @@ h1 {
   justify-content: space-between;
   align-items: center;
 }
+
+/* ── Annuler et historique ─────────────────────────────────────────── */
+
+.sort-tools {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.sort-tool {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.sort-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.history-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 16px);
+  background: var(--bg);
+}
+
+.history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.history-top h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.history-empty,
+.history-hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-grid button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-grid img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.history-grid span {
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

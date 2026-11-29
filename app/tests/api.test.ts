@@ -344,6 +344,56 @@ describe('POST /api/events (gestes du tri)', () => {
   })
 })
 
+describe('annuler une photo (ticket n°22)', () => {
+  it('remet la photo à trier, sans catégorie, tags, appréciation ni usages, et garde le journal', async () => {
+    await seed(2)
+    const photoId = 'photo-0001'
+    await send(
+      sortEvent({ type: 'photo.categorize', photoId, category: 'animals' }),
+      sortEvent({ type: 'photo.tag', photoId, tagId: 'lion' }),
+      sortEvent({ type: 'photo.rate', photoId, love: 4, sharpness: 3 }),
+      sortEvent({ type: 'photo.usage', photoId, usage: 'expo', enabled: true, forced: false }),
+      sortEvent({ type: 'photo.complete', photoId }),
+    )
+    const { results } = await send(sortEvent({ type: 'photo.reset', photoId }))
+    expect(results[0]?.status).toBe('applied')
+    expect(photoRow(photoId)).toEqual({ status: 'to_sort', category: null, love: null, sharpness: null })
+    expect(api.sqlite.prepare('SELECT count(*) AS n FROM photo_tag').get()).toEqual({ n: 0 })
+    expect(api.sqlite.prepare('SELECT count(*) AS n FROM photo_usage').get()).toEqual({ n: 0 })
+    const reset = api.sqlite.prepare("SELECT payload FROM event WHERE type = 'photo.reset'").get()
+    expect(JSON.parse(String(reset?.payload)).before).toMatchObject({
+      category: 'animals',
+      love: 4,
+      tags: ['lion'],
+    })
+    const next = (await (await api.request('/api/photos/next?limit=5')).json()) as NextPhotosResponse
+    expect(next.photos.map((p) => p.id)).toContain(photoId)
+  })
+
+  it('annule aussi un rejet', async () => {
+    await seed(1)
+    await send(sortEvent({ type: 'photo.reject', photoId: 'photo-0001' }))
+    await send(sortEvent({ type: 'photo.reset', photoId: 'photo-0001' }))
+    expect(photoRow('photo-0001')).toMatchObject({ status: 'to_sort' })
+  })
+
+  it('reprend le palier et les points gagnés grâce à la photo annulée', async () => {
+    const photos = await seed(10)
+    await send(...photos.map((p) => sortEvent({ type: 'photo.tag', photoId: p.id, tagId: 'lion' })))
+    expect((await (await api.request('/api/progress')).json()) as ProgressResponse).toMatchObject({
+      tokens: 10,
+    })
+
+    const undo = await send(sortEvent({ type: 'photo.reset', photoId: photos[9]?.id ?? '' }))
+    expect(undo.tokens).toBe(0)
+    expect(undo.progress).toEqual([{ tagId: 'lion', count: 9, level: 0 }])
+
+    // Retaguée : le palier est de nouveau franchi, et fêté.
+    const again = await send(sortEvent({ type: 'photo.tag', photoId: photos[9]?.id ?? '', tagId: 'lion' }))
+    expect(again.milestones).toEqual([{ tagId: 'lion', level: 1, tokens: 10 }])
+  })
+})
+
 describe('progression et paliers', () => {
   it('franchit un palier à 10 photos d’un sujet, une seule fois, et donne des tokens', async () => {
     const photos = await seed(11)

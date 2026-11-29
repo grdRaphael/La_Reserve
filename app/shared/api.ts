@@ -125,6 +125,8 @@ export const sortEvent = z.discriminatedUnion('type', [
   }),
   /** Photo terminée : elle quitte la file du tri. */
   z.object({ ...eventBase, type: z.literal('photo.complete') }),
+  /** Annuler (ticket n°22) : la photo redevient « à trier », sans catégorie, tags ni usages. */
+  z.object({ ...eventBase, type: z.literal('photo.reset') }),
   /** Rejet rapide (corbeille réversible) et sortie de la corbeille. */
   z.object({ ...eventBase, type: z.literal('photo.reject') }),
   z.object({ ...eventBase, type: z.literal('photo.restore') }),

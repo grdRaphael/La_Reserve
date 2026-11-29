@@ -34,17 +34,34 @@ export async function subjectProgress(db: Db, tagIds?: string[]): Promise<Subjec
 
 /**
  * Met à jour les paliers des sujets touchés : un palier tous les 10 photos.
- * Un palier n'est fêté qu'une fois, même si une photo est retirée puis remise.
+ * Un palier n'est fêté qu'une fois, même si une photo est écartée puis remise. Seule une
+ * annulation (`undone`, ticket n°22) fait redescendre le palier et reprend ses points.
  */
 export async function updateMilestones(
   db: Db,
   tagIds: string[],
+  undone: string[] = [],
 ): Promise<{ progress: SubjectProgress[]; milestones: Milestone[]; tokens: number }> {
   const current = await subjectProgress(db, tagIds)
   const milestones: Milestone[] = []
 
   for (const subject of current) {
     const reached = Math.floor(subject.count / PHOTOS_PER_MILESTONE)
+    if (reached < subject.level && undone.includes(subject.tagId)) {
+      const lost = (subject.level - reached) * TOKENS_PER_MILESTONE
+      await db.batch([
+        db
+          .update(progress)
+          .set({ level: reached, updatedAt: new Date() })
+          .where(eq(progress.tagId, subject.tagId)),
+        db
+          .update(gameState)
+          .set({ tokens: sql`max(0, ${gameState.tokens} - ${lost})`, updatedAt: new Date() })
+          .where(eq(gameState.id, 1)),
+      ])
+      subject.level = reached
+      continue
+    }
     if (reached <= subject.level) continue
     const tokens = (reached - subject.level) * TOKENS_PER_MILESTONE
     await db.batch([
