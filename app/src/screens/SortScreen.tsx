@@ -7,9 +7,9 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { PhotoCard, TagDto } from '../../shared/api'
+import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
-import type { TagKind } from '../../shared/constants'
+import { PHOTOS_PER_MILESTONE, type TagKind } from '../../shared/constants'
 import { createTag } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, fireworkColors } from '../lib/fireworks'
@@ -32,7 +32,7 @@ import {
   toggleUsage,
   usagesOf,
 } from '../lib/sortFlow'
-import { outbox, record } from '../lib/sortSession'
+import { onServerResponse, outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { isRejectSwipe, REJECT_DISTANCE, swipeOffset } from '../lib/swipe'
@@ -40,6 +40,7 @@ import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
+import { Celebration } from './sort/Celebration'
 import { HistorySheet } from './sort/HistorySheet'
 import { QuickTags } from './sort/QuickTags'
 import { RatingStep } from './sort/RatingStep'
@@ -74,7 +75,22 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     recentQuick,
     rememberQuick,
     addQuickTag,
+    tokens,
+    applyServer,
   } = useSubjects()
+  /** Paliers franchis à fêter, l'un après l'autre (ticket n°28). */
+  const [celebrations, setCelebrations] = useState<Milestone[]>([])
+  /** Dernier sujet trié : sa jauge « 7/10 » reste affichée (ticket n°28). */
+  const [lastSubject, setLastSubject] = useState<string | null>(null)
+
+  useEffect(
+    () =>
+      onServerResponse((response) => {
+        applyServer(response)
+        if (response.milestones.length > 0) setCelebrations((queued) => [...queued, ...response.milestones])
+      }),
+    [applyServer],
+  )
   const [metrics] = useState(() => new DisplayMetrics())
   const [stats, setStats] = useState<DisplayStats | null>(null)
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
@@ -127,6 +143,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         photo?.burstId ?? null,
       )
       rememberQuick(finished.quickTags.map((tag) => tag.id))
+      if (finished.subjects[0]) setLastSubject(finished.subjects[0].id)
       if (photo) {
         const chosen = finished.subjects
           .map((chosenSubject) => subjects.find((subject) => subject.id === chosenSubject.id))
@@ -421,6 +438,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <p className="sort-count" aria-live="polite">
+          <span className="sort-tokens" title="Tokens gagnés">
+            🪙 {tokens}
+          </span>
           {state.remaining} photo{state.remaining > 1 ? 's' : ''} à trier
           {sync.pending > 0 && (
             <span
@@ -465,6 +485,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             dragging={dragging}
           />
         ))}
+        {lastSubject && (
+          <SubjectGauge
+            subject={subjects.find((s) => s.id === lastSubject)}
+            count={counts[lastSubject] ?? 0}
+          />
+        )}
         {feedback && (
           <p
             key={feedback.key}
@@ -530,6 +556,14 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
       )}
+      {celebrations[0] && (
+        <Celebration
+          key={celebrations.length}
+          milestone={celebrations[0]}
+          subjects={subjects}
+          onClose={() => setCelebrations((queued) => queued.slice(1))}
+        />
+      )}
     </main>
   )
 }
@@ -584,5 +618,16 @@ function SortImage({
       fetchPriority={onTop ? 'high' : 'auto'}
       draggable={false}
     />
+  )
+}
+
+/** Jauge du dernier sujet trié : « 🦁 Lion 7/10 » jusqu'au prochain palier. */
+function SubjectGauge({ subject, count }: { subject: SubjectOption | undefined; count: number }) {
+  if (!subject || count === 0) return null
+  const inLevel = count % PHOTOS_PER_MILESTONE || PHOTOS_PER_MILESTONE
+  return (
+    <p className="subject-gauge" style={{ '--gauge': inLevel / PHOTOS_PER_MILESTONE } as CSSProperties}>
+      {subject.emoji} {subject.label} {inLevel}/{PHOTOS_PER_MILESTONE}
+    </p>
   )
 }

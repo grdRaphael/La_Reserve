@@ -154,7 +154,10 @@ export type SubjectProgress = {
   level: number
 }
 
-export type Milestone = { tagId: string; level: number; tokens: number }
+/** Un palier franchi : celui d'un sujet (10 lions) ou le palier global (50 photos triées). */
+export type Milestone =
+  | { kind: 'subject'; tagId: string; level: number; tokens: number }
+  | { kind: 'global'; level: number; photos: number; tokens: number }
 
 export type EventsResponse = {
   results: EventResult[]
@@ -162,6 +165,8 @@ export type EventsResponse = {
   milestones: Milestone[]
   progress: SubjectProgress[]
   tokens: number
+  /** Photos triées en tout (hors écartées), pour la jauge du palier global. */
+  sortedCount: number
 }
 
 /** Photos écartées (corbeille, ticket n°24), des plus récemment écartées aux plus anciennes. */

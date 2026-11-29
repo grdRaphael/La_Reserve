@@ -167,6 +167,7 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
   const touchedPhotos = new Set<string>()
   /** Sujets dont une photo a été annulée : leur palier peut redescendre (points repris). */
   const undoneSubjects = new Set<string>()
+  let anyUndo = false
   const touchedSubjects = new Set<string>()
   const results: EventResult[] = []
 
@@ -201,6 +202,7 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
         .where(eq(photoTag.photoId, e.photoId))
       before = { ...state, tags: tags.map((row) => row.tagId) }
       for (const row of tags) if (row.kind === 'subject') undoneSubjects.add(row.tagId)
+      anyUndo = true
     }
 
     try {
@@ -235,11 +237,12 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
   }
 
   for (const subject of undoneSubjects) touchedSubjects.add(subject)
-  const { progress, milestones, tokens } = await updateMilestones(
+  const { progress, milestones, tokens, sortedCount } = await updateMilestones(
     db,
     [...touchedSubjects],
     [...undoneSubjects],
+    anyUndo,
   )
-  const body: EventsResponse = { results, milestones, progress, tokens }
+  const body: EventsResponse = { results, milestones, progress, tokens, sortedCount }
   return c.json(body, 200)
 })

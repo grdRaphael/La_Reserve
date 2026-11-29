@@ -190,6 +190,8 @@ export const gameState = sqliteTable(
   {
     id: integer('id').primaryKey(),
     tokens: integer('tokens').notNull().default(0),
+    /** Dernier palier global fêté : 1 = 50 photos triées, 2 = 100… (ticket n°28). */
+    globalLevel: integer('global_level').notNull().default(0),
     updatedAt: updatedAt(),
   },
   (t) => [

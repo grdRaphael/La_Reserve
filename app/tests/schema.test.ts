@@ -36,7 +36,12 @@ function sqlError(query: string): string | null {
 
 describe('migrations', () => {
   it("s'appliquent dans l'ordre et créent toutes les tables", () => {
-    expect(migrationFiles()).toEqual(['0000_init.sql', '0001_seed_game_state.sql', '0002_source_size.sql'])
+    expect(migrationFiles()).toEqual([
+      '0000_init.sql',
+      '0001_seed_game_state.sql',
+      '0002_source_size.sql',
+      '0003_global_level.sql',
+    ])
     const tables = sqlite
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",

@@ -12,5 +12,9 @@ export type Usage = (typeof USAGES)[number]
 
 /** Un palier tous les 10 photos d'un même sujet (ticket n°28). */
 export const PHOTOS_PER_MILESTONE = 10
-/** Tokens gagnés à chaque palier (réglage provisoire, à affiner au ticket n°28). */
+/** Tokens gagnés à chaque palier d'un sujet. */
 export const TOKENS_PER_MILESTONE = 10
+/** Palier global : toutes les 50 photos triées, tous sujets confondus (ticket n°28). */
+export const PHOTOS_PER_GLOBAL_MILESTONE = 50
+/** Tokens gagnés à chaque palier global. */
+export const TOKENS_PER_GLOBAL_MILESTONE = 25

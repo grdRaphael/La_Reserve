@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ProgressResponse, TagDto } from '../../shared/api'
+import type { EventsResponse, ProgressResponse, TagDto } from '../../shared/api'
 import { apiGet, getTags } from './api'
 import type { SubjectOption } from './subjectSuggestions'
 
@@ -37,6 +37,9 @@ export function useSubjects() {
   const [quickTags, setQuickTags] = useState<TagDto[]>([])
   const [recentQuick, setRecentQuick] = useState<string[]>(() => readList(RECENT_QUICK_KEY))
   const [counts, setCounts] = useState<Record<string, number>>({})
+  /** Tokens et photos triées en tout, pour l'en-tête et le palier global (ticket n°28). */
+  const [tokens, setTokens] = useState(0)
+  const [sortedCount, setSortedCount] = useState(0)
   const [recent, setRecent] = useState<string[]>(() => readList(RECENT_KEY))
   const bursts = useRef(new Map<string, string[]>())
 
@@ -48,7 +51,11 @@ export function useSubjects() {
       })
       .catch(() => setSubjects([]))
     apiGet<ProgressResponse>('/api/progress')
-      .then((progress) => setCounts(Object.fromEntries(progress.subjects.map((s) => [s.tagId, s.count]))))
+      .then((progress) => {
+        setCounts(Object.fromEntries(progress.subjects.map((s) => [s.tagId, s.count])))
+        setTokens(progress.tokens)
+        setSortedCount(progress.sorted)
+      })
       .catch(() => setCounts({}))
   }, [])
 
@@ -86,9 +93,24 @@ export function useSubjects() {
     )
   }, [])
 
+  /** Le serveur a répondu : ses chiffres font foi (tokens, photos triées, sujets touchés). */
+  const applyServer = useCallback((response: EventsResponse) => {
+    setTokens(response.tokens)
+    setSortedCount(response.sortedCount)
+    if (response.progress.length > 0) {
+      setCounts((previous) => ({
+        ...previous,
+        ...Object.fromEntries(response.progress.map((s) => [s.tagId, s.count])),
+      }))
+    }
+  }, [])
+
   return {
     subjects,
     counts,
+    tokens,
+    sortedCount,
+    applyServer,
     recent,
     remember,
     subjectsOfBurst,

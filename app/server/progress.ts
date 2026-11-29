@@ -1,6 +1,11 @@
 import { and, count, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { Milestone, SubjectProgress } from '../shared/api'
-import { PHOTOS_PER_MILESTONE, TOKENS_PER_MILESTONE } from '../shared/constants'
+import {
+  PHOTOS_PER_GLOBAL_MILESTONE,
+  PHOTOS_PER_MILESTONE,
+  TOKENS_PER_GLOBAL_MILESTONE,
+  TOKENS_PER_MILESTONE,
+} from '../shared/constants'
 import type { Db } from './db/client'
 import { gameState, photo, photoTag, progress, tag } from './db/schema'
 
@@ -41,7 +46,9 @@ export async function updateMilestones(
   db: Db,
   tagIds: string[],
   undone: string[] = [],
-): Promise<{ progress: SubjectProgress[]; milestones: Milestone[]; tokens: number }> {
+  /** Une photo a été annulée (même sans sujet) : le palier global peut redescendre. */
+  globalUndo = false,
+): Promise<{ progress: SubjectProgress[]; milestones: Milestone[]; tokens: number; sortedCount: number }> {
   const current = await subjectProgress(db, tagIds)
   const milestones: Milestone[] = []
 
@@ -74,11 +81,53 @@ export async function updateMilestones(
         .set({ tokens: sql`${gameState.tokens} + ${tokens}`, updatedAt: new Date() })
         .where(eq(gameState.id, 1)),
     ])
-    milestones.push({ tagId: subject.tagId, level: reached, tokens })
+    milestones.push({ kind: 'subject', tagId: subject.tagId, level: reached, tokens })
     subject.level = reached
   }
 
-  return { progress: current, milestones, tokens: await currentTokens(db) }
+  const global = await updateGlobalMilestone(db, undone.length > 0 || globalUndo)
+  if (global.milestone) milestones.push(global.milestone)
+  return { progress: current, milestones, tokens: await currentTokens(db), sortedCount: global.sortedCount }
+}
+
+/**
+ * Palier global (ticket n°28) : toutes les 50 photos triées, tous sujets confondus.
+ * Fêté une seule fois ; seule une annulation le fait redescendre (et reprend ses points).
+ */
+async function updateGlobalMilestone(
+  db: Db,
+  allowDecrease: boolean,
+): Promise<{ sortedCount: number; milestone: Milestone | null }> {
+  const [[sorted], [state]] = await db.batch([
+    db.select({ total: count() }).from(photo).where(eq(photo.status, 'sorted')),
+    db.select({ level: gameState.globalLevel }).from(gameState).where(eq(gameState.id, 1)),
+  ])
+  const sortedCount = sorted?.total ?? 0
+  const level = state?.level ?? 0
+  const reached = Math.floor(sortedCount / PHOTOS_PER_GLOBAL_MILESTONE)
+  if (reached > level) {
+    const tokens = (reached - level) * TOKENS_PER_GLOBAL_MILESTONE
+    await db
+      .update(gameState)
+      .set({ globalLevel: reached, tokens: sql`${gameState.tokens} + ${tokens}`, updatedAt: new Date() })
+      .where(eq(gameState.id, 1))
+    return {
+      sortedCount,
+      milestone: { kind: 'global', level: reached, photos: reached * PHOTOS_PER_GLOBAL_MILESTONE, tokens },
+    }
+  }
+  if (reached < level && allowDecrease) {
+    const lost = (level - reached) * TOKENS_PER_GLOBAL_MILESTONE
+    await db
+      .update(gameState)
+      .set({
+        globalLevel: reached,
+        tokens: sql`max(0, ${gameState.tokens} - ${lost})`,
+        updatedAt: new Date(),
+      })
+      .where(eq(gameState.id, 1))
+  }
+  return { sortedCount, milestone: null }
 }
 
 export async function currentTokens(db: Db): Promise<number> {

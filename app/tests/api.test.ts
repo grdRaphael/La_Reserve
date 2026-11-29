@@ -422,7 +422,7 @@ describe('annuler une photo (ticket n°22)', () => {
 
     // Retaguée : le palier est de nouveau franchi, et fêté.
     const again = await send(sortEvent({ type: 'photo.tag', photoId: photos[9]?.id ?? '', tagId: 'lion' }))
-    expect(again.milestones).toEqual([{ tagId: 'lion', level: 1, tokens: 10 }])
+    expect(again.milestones).toEqual([{ kind: 'subject', tagId: 'lion', level: 1, tokens: 10 }])
   })
 })
 
@@ -436,7 +436,7 @@ describe('progression et paliers', () => {
     expect(nine.progress).toEqual([{ tagId: 'lion', count: 9, level: 0 }])
 
     const ten = await send(tagLion(photos[9] as ImportPhoto))
-    expect(ten.milestones).toEqual([{ tagId: 'lion', level: 1, tokens: 10 }])
+    expect(ten.milestones).toEqual([{ kind: 'subject', tagId: 'lion', level: 1, tokens: 10 }])
     expect(ten.tokens).toBe(10)
 
     // Une photo écartée puis remise ne refait pas la fête.
@@ -444,6 +444,26 @@ describe('progression et paliers', () => {
     const back = await send(sortEvent({ type: 'photo.restore', photoId: photos[0]?.id ?? '' }))
     expect(back.milestones).toEqual([])
     expect(back.tokens).toBe(10)
+  })
+
+  it('fête le palier global toutes les 50 photos triées (+25 tokens), une seule fois', async () => {
+    const photos = await seed(51)
+    const complete = (p: ImportPhoto) => sortEvent({ type: 'photo.complete', photoId: p.id })
+    const first = await send(...photos.slice(0, 49).map(complete))
+    expect(first.milestones).toEqual([])
+    expect(first.sortedCount).toBe(49)
+
+    const fifty = await send(complete(photos[49] as ImportPhoto))
+    expect(fifty.milestones).toEqual([{ kind: 'global', level: 1, photos: 50, tokens: 25 }])
+    expect(fifty.tokens).toBe(25)
+
+    const more = await send(complete(photos[50] as ImportPhoto))
+    expect(more.milestones).toEqual([])
+
+    // Annuler deux photos fait redescendre sous 50 : le palier et ses points sont repris.
+    await send(sortEvent({ type: 'photo.reset', photoId: photos[50]?.id ?? '' }))
+    const undo = await send(sortEvent({ type: 'photo.reset', photoId: photos[49]?.id ?? '' }))
+    expect(undo.tokens).toBe(0)
   })
 
   it('résume le tri : photos par état, sujets et tokens', async () => {

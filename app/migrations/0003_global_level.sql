@@ -1,0 +1,1 @@
+ALTER TABLE `game_state` ADD `global_level` integer DEFAULT 0 NOT NULL;

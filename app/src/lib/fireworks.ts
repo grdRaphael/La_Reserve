@@ -29,3 +29,22 @@ export function burstFrom(element: HTMLElement | null, colors: string[]) {
     disableForReducedMotion: true,
   })
 }
+
+/** Grande célébration plein écran (palier atteint), aux couleurs données. */
+export function celebrate(colors: string[]) {
+  const end = performance.now() + 1200
+  const frame = () => {
+    void confetti({ particleCount: 7, angle: 60, spread: 70, origin: { x: 0, y: 0.75 }, colors })
+    void confetti({ particleCount: 7, angle: 120, spread: 70, origin: { x: 1, y: 0.75 }, colors })
+    if (performance.now() < end) requestAnimationFrame(frame)
+  }
+  frame()
+  void confetti({
+    particleCount: 160,
+    spread: 110,
+    startVelocity: 55,
+    origin: { y: 0.6 },
+    colors,
+    disableForReducedMotion: true,
+  })
+}

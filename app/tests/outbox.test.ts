@@ -31,6 +31,7 @@ function okServer() {
       milestones: [],
       progress: [],
       tokens: 0,
+      sortedCount: 0,
     }
     return response
   }
@@ -94,6 +95,7 @@ describe('boîte d’envoi des gestes', () => {
       milestones: [],
       progress: [],
       tokens: 0,
+      sortedCount: 0,
     })
     const outbox = new Outbox({ send, storage: memoryStorage() })
     outbox.add(gesture())

@@ -56,3 +56,11 @@ export function playWhoosh() {
 export function vibrate(ms = 12) {
   if ('vibrate' in navigator) navigator.vibrate(ms)
 }
+
+/** Petite fanfare montante : un palier atteint. */
+export function playFanfare() {
+  if (!context) return
+  ;[1, 1.26, 1.5, 2].forEach((ratio, index) => {
+    setTimeout(() => playPop(ratio), index * 90)
+  })
+}

@@ -988,3 +988,75 @@ h1 {
 .backup-actions .sort-link {
   margin: 4px;
 }
+
+/* ── Paliers et tokens (ticket n°28) ───────────────────────────────── */
+
+.sort-tokens {
+  margin-right: 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.subject-gauge {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 3;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--accent) 70%, transparent) calc(var(--gauge) * 100%),
+      transparent 0
+    )
+    rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.75);
+  text-align: center;
+  animation: celebration-in 300ms ease-out;
+}
+
+.celebration h2 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.celebration-emoji {
+  margin: 0;
+  font-size: 88px;
+  line-height: 1;
+  animation: celebration-pop 600ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.celebration-sub {
+  margin: 0 0 16px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@keyframes celebration-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes celebration-pop {
+  from {
+    transform: scale(0.3);
+  }
+}
