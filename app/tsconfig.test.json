@@ -19,6 +19,7 @@
     "tests",
     "src/lib/photoQueue.ts",
     "src/lib/outbox.ts",
-    "src/lib/sortFlow.ts"
+    "src/lib/sortFlow.ts",
+    "src/lib/subjectSuggestions.ts"
   ]
 }

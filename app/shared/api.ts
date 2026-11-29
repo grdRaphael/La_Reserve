@@ -81,7 +81,13 @@ export const sortEvent = z.discriminatedUnion('type', [
   /** Étape 1 : la catégorie (une seule par photo). */
   z.object({ ...eventBase, type: z.literal('photo.categorize'), category: z.enum(CATEGORY_IDS) }),
   /** Étape 2 et tags rapides : poser ou retirer un tag. */
-  z.object({ ...eventBase, type: z.literal('photo.tag'), tagId: z.string().min(1) }),
+  z.object({
+    ...eventBase,
+    type: z.literal('photo.tag'),
+    tagId: z.string().min(1),
+    /** Choisi parmi les 4-5 suggestions, ou par la recherche « Autre… » (mesure du ticket n°18). */
+    via: z.enum(['suggestion', 'search']).optional(),
+  }),
   z.object({ ...eventBase, type: z.literal('photo.untag'), tagId: z.string().min(1) }),
   /** Étape 3 : coup de cœur (1 Nulle → 4 Waouh) et netteté (1 Floue → 3 Nette). */
   z.object({

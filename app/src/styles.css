@@ -203,6 +203,8 @@ h1 {
 }
 
 .sort-step {
+  /* Hauteur stable d'une étape à l'autre : la photo ne saute pas. */
+  min-height: 268px;
   padding: 8px 12px max(env(safe-area-inset-bottom), 12px);
 }
 
@@ -213,13 +215,13 @@ h1 {
   color: var(--muted);
 }
 
-.category-grid {
+.choice-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
-.category-button {
+.choice-button {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -227,40 +229,50 @@ h1 {
   gap: 4px;
   min-height: 72px;
   padding: 8px 4px;
-  border: 2px solid color-mix(in srgb, var(--category-color) 55%, transparent);
+  border: 2px solid color-mix(in srgb, var(--choice-color, #8d99ae) 55%, transparent);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--category-color) 18%, var(--surface));
+  background: color-mix(in srgb, var(--choice-color, #8d99ae) 18%, var(--surface));
   color: var(--text);
   font: inherit;
   cursor: pointer;
   transition:
     transform 120ms ease,
-    background-color 120ms ease;
+    background-color 120ms ease,
+    border-color 120ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 
-.category-button:active:not(:disabled) {
+.choice-button:active:not(:disabled) {
   transform: scale(0.94);
-  background: color-mix(in srgb, var(--category-color) 45%, var(--surface));
 }
 
-.category-button:disabled {
+.choice-button.selected {
+  border-color: var(--choice-color, var(--accent));
+  background: color-mix(in srgb, var(--choice-color, #8d99ae) 55%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--choice-color, #8d99ae) 40%, transparent);
+}
+
+.choice-button.other {
+  border-style: dashed;
+}
+
+.choice-button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.category-emoji {
+.choice-emoji {
   font-size: 26px;
   line-height: 1;
 }
 
-.category-label {
+.choice-label {
   font-size: 13px;
   font-weight: 600;
   text-align: center;
 }
 
-.sort-reject {
+.sort-link {
   display: block;
   margin: 10px auto 0;
   padding: 8px 16px;
@@ -272,9 +284,113 @@ h1 {
   cursor: pointer;
 }
 
-.sort-reject:disabled {
+.sort-link:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.step-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.step-nav .sort-link {
+  margin: 0;
+  padding-left: 4px;
+}
+
+.step-next {
+  position: relative;
+  overflow: hidden;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Barre qui se remplit : l'étape se valide toute seule à la fin. */
+.step-next.counting {
+  background: color-mix(in srgb, var(--accent) 35%, var(--surface));
+}
+
+.step-next.counting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0.55;
+  transform-origin: left;
+  animation: countdown var(--countdown) linear forwards;
+  z-index: 0;
+}
+
+@keyframes countdown {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.subject-search {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--bg);
+}
+
+.subject-search-bar {
+  display: flex;
+  gap: 8px;
+  padding: max(env(safe-area-inset-top), 12px) 12px 12px;
+  border-bottom: 1px solid var(--surface);
+}
+
+.subject-search-bar input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16 px : Safari ne zoome pas sur le champ */
+}
+
+.subject-search-list {
+  overflow-y: auto;
+  padding: 8px 12px max(env(safe-area-inset-bottom), 16px);
+}
+
+.subject-search-list h2 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.subject-search-items {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.subject-search-empty {
+  margin-top: 24px;
+  text-align: center;
+  color: var(--muted);
 }
 
 .sort-cheer {

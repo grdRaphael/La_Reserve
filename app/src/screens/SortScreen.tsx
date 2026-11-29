@@ -1,24 +1,37 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PhotoCard } from '../../shared/api'
-import { CATEGORIES, type Category } from '../../shared/catalog'
+import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
-import { type Decision, gesturesFor, nextCheer } from '../lib/sortFlow'
+import { burstFrom, fireworkColors } from '../lib/fireworks'
+import {
+  type ChosenSubject,
+  type Draft,
+  gesturesForDraft,
+  newDraft,
+  nextCheer,
+  nextStep,
+  previousStep,
+  rejectGestures,
+  type Step,
+  toggleSubject,
+} from '../lib/sortFlow'
 import { outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
+import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
+import { useSubjects } from '../lib/useSubjects'
+import { CategoryStep } from './sort/CategoryStep'
+import { SubjectStep } from './sort/SubjectStep'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
 type Feedback = { key: number; emoji: string; text: string; color: string }
 
 /**
- * Écran de tri (tickets n°16 et n°17). Les photos arrivent dans l'ordre tiré au hasard à
- * l'import, jamais deux fois, jamais deux photos d'une même rafale à la suite. Chaque
- * décision part dans la boîte d'envoi : rien n'est perdu, même sans réseau.
- *
- * Étape 1 : la catégorie, en un tap (6 grosses cibles au pouce), avec un retour immédiat :
- * petit son, mot d'encouragement, vibration là où elle existe. Les étapes sujet et
- * appréciation (tickets n°18 et n°19) viendront s'insérer après.
+ * Écran de tri. Les photos arrivent dans l'ordre tiré au hasard à l'import, jamais deux
+ * fois, jamais deux photos d'une même rafale à la suite (ticket n°16). Pour chaque photo,
+ * les étapes s'enchaînent : catégorie (n°17), sujet (n°18). Rien n'est enregistré avant
+ * la fin de la photo ; tout part alors dans la boîte d'envoi, même sans réseau.
  *
  * Pile de cartes (leçon du spike) : la photo suivante est déjà affichée sous la photo
  * courante. Au passage, l'élément de la suivante devient la photo du dessus, sans recharger.
@@ -26,39 +39,112 @@ type Feedback = { key: number; emoji: string; text: string; color: string }
 export function SortScreen({ onClose }: { onClose: () => void }) {
   const { queue, state } = usePhotoQueue()
   const sync = useSyncExternalStore(outbox.subscribe, outbox.getState)
+  const { subjects, counts, recent, remember, subjectsOfBurst } = useSubjects()
   const [metrics] = useState(() => new DisplayMetrics())
   const [stats, setStats] = useState<DisplayStats | null>(null)
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [step, setStep] = useState<Step>('category')
+  const [draft, setDraft] = useState<Draft | null>(null)
 
-  /** Décision prise pour la photo affichée : retour immédiat, enregistrement, photo suivante. */
-  const decide = useCallback(
-    (decision: Decision) => {
-      const current = queue.getState().current
-      if (!current) return
-      unlockAudio()
-      if (decision.kind === 'category') {
-        const category = CATEGORIES.find((c) => c.id === decision.category)
-        playPop(1 + Math.random() * 0.25)
-        vibrate()
-        setFeedback((previous) => ({
-          key: (previous?.key ?? 0) + 1,
-          emoji: category?.emoji ?? '✨',
-          text: nextCheer(previous?.text ?? null),
-          color: category?.color ?? '#F2A93B',
-        }))
-      } else {
-        playWhoosh()
-      }
-      for (const gesture of gesturesFor(current.id, decision)) record(gesture)
-      const upcoming = queue.getState().next
-      if (upcoming) {
-        pending.current = { id: upcoming.id, startedAt: performance.now(), wasReady: queue.isReady(upcoming) }
-      }
-      queue.complete()
+  const current = state.current
+  // Nouvelle photo : on repart de l'étape 1 avec une fiche vierge.
+  if (current && draft?.photoId !== current.id) {
+    setDraft(newDraft(current.id))
+    setStep('category')
+  }
+
+  const cheer = useCallback((emoji: string, color: string) => {
+    setFeedback((previous) => ({
+      key: (previous?.key ?? 0) + 1,
+      emoji,
+      text: nextCheer(previous?.text ?? null),
+      color,
+    }))
+  }, [])
+
+  /** Photo suivante, en notant le temps d'affichage (avec « ?mesures »). */
+  const moveOn = useCallback(() => {
+    const upcoming = queue.getState().next
+    if (upcoming) {
+      pending.current = { id: upcoming.id, startedAt: performance.now(), wasReady: queue.isReady(upcoming) }
+    }
+    queue.complete()
+  }, [queue])
+
+  /** La photo est entièrement triée : on enregistre tout, puis on passe à la suivante. */
+  const finish = useCallback(
+    (finished: Draft) => {
+      for (const gesture of gesturesForDraft(finished)) record(gesture)
+      const photo = queue.getState().current
+      remember(
+        finished.subjects.map((subject) => subject.id),
+        photo?.burstId ?? null,
+      )
+      moveOn()
     },
-    [queue],
+    [queue, remember, moveOn],
   )
+
+  /** Passe à l'étape suivante, ou termine la photo s'il n'y en a plus. */
+  const advance = useCallback(
+    (updated: Draft) => {
+      const following = nextStep(step, updated.category)
+      if (following === 'done') finish(updated)
+      else setStep(following)
+    },
+    [step, finish],
+  )
+
+  const pickCategory = useCallback(
+    (category: CategoryId, button: HTMLElement | null) => {
+      if (!draft) return
+      unlockAudio()
+      const info = CATEGORIES.find((c) => c.id === category)
+      playPop(1 + Math.random() * 0.25)
+      vibrate()
+      cheer(info?.emoji ?? '✨', info?.color ?? '#F2A93B')
+      button?.blur()
+      const updated = { ...draft, category, subjects: [] }
+      setDraft(updated)
+      advance(updated)
+    },
+    [draft, advance, cheer],
+  )
+
+  const toggle = useCallback(
+    (subject: SubjectOption, via: ChosenSubject['via'], button: HTMLElement | null) => {
+      if (!draft) return
+      unlockAudio()
+      const wasChosen = draft.subjects.some((chosen) => chosen.id === subject.id)
+      if (!wasChosen) {
+        playPop(1.2 + Math.random() * 0.3)
+        vibrate()
+        burstFrom(button, fireworkColors(subject.id, subject.color))
+        cheer(subject.emoji ?? '✨', subject.color ?? '#F2A93B')
+      }
+      setDraft(toggleSubject(draft, { id: subject.id, via }))
+    },
+    [draft, cheer],
+  )
+
+  const nextFromSubjects = useCallback(() => {
+    if (draft) advance(draft)
+  }, [draft, advance])
+
+  const back = useCallback(() => {
+    const previous = previousStep(step, draft?.category ?? null)
+    if (previous) setStep(previous)
+  }, [step, draft])
+
+  const reject = useCallback(() => {
+    const photo = queue.getState().current
+    if (!photo) return
+    unlockAudio()
+    playWhoosh()
+    for (const gesture of rejectGestures(photo.id)) record(gesture)
+    moveOn()
+  }, [queue, moveOn])
 
   /** La photo du dessus est visible : on note le temps écoulé depuis le geste. */
   const onShown = useCallback(
@@ -76,24 +162,40 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement) return
       // Au clavier (ordinateur) : 1 à 6 pour la catégorie, ← ou Retour arrière pour écarter.
       const category = CATEGORIES[Number(event.key) - 1]
-      if (category && /^[1-9]$/.test(event.key)) {
+      if (step === 'category' && category && /^[1-9]$/.test(event.key)) {
         event.preventDefault()
-        decide({ kind: 'category', category: category.id })
+        pickCategory(category.id, null)
+      } else if (step === 'subject' && event.key === 'Enter') {
+        event.preventDefault()
+        nextFromSubjects()
       } else if (event.key === 'ArrowLeft' || event.key === 'Backspace') {
         event.preventDefault()
-        decide({ kind: 'reject' })
+        reject()
       } else if (event.key === 'Escape') {
         onClose()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [decide, onClose])
+  }, [step, pickCategory, nextFromSubjects, reject, onClose])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
+
+  const suggestions =
+    draft?.category && current
+      ? suggestSubjects({
+          category: draft.category,
+          subjects,
+          fromFolder: current.suggestions.map((s) => s.tagId),
+          fromBurst: subjectsOfBurst(current.burstId),
+          recent,
+          counts,
+        })
+      : []
 
   return (
     <main className="sort">
@@ -150,26 +252,17 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       )}
 
       <footer className="sort-step">
-        <p className="sort-question">Qu'est-ce qu'on voit ?</p>
-        <div className="category-grid">
-          {CATEGORIES.map((category, index) => (
-            <CategoryButton
-              key={category.id}
-              category={category}
-              shortcut={index + 1}
-              disabled={!state.current}
-              onPick={() => decide({ kind: 'category', category: category.id })}
-            />
-          ))}
-        </div>
-        <button
-          type="button"
-          className="sort-reject"
-          onClick={() => decide({ kind: 'reject' })}
-          disabled={!state.current}
-        >
-          Écarter cette photo
-        </button>
+        {step === 'category' && <CategoryStep disabled={!current} onPick={pickCategory} onReject={reject} />}
+        {step === 'subject' && draft && (
+          <SubjectStep
+            suggestions={suggestions}
+            allSubjects={subjects}
+            chosen={draft.subjects}
+            onToggle={toggle}
+            onNext={nextFromSubjects}
+            onBack={back}
+          />
+        )}
       </footer>
     </main>
   )
@@ -211,33 +304,5 @@ function SortImage({
       fetchPriority={onTop ? 'high' : 'auto'}
       draggable={false}
     />
-  )
-}
-
-function CategoryButton({
-  category,
-  shortcut,
-  disabled,
-  onPick,
-}: {
-  category: Category
-  shortcut: number
-  disabled: boolean
-  onPick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      className="category-button"
-      style={{ '--category-color': category.color } as CSSProperties}
-      onClick={onPick}
-      disabled={disabled}
-      aria-keyshortcuts={String(shortcut)}
-    >
-      <span className="category-emoji" aria-hidden="true">
-        {category.emoji}
-      </span>
-      <span className="category-label">{category.label}</span>
-    </button>
   )
 }

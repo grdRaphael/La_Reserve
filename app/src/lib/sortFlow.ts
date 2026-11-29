@@ -1,5 +1,5 @@
 import type { SortEvent } from '../../shared/api'
-import type { CategoryId } from '../../shared/catalog'
+import { type CategoryId, SUBJECTS } from '../../shared/catalog'
 
 /** Un geste du tri, sans son identifiant ni son heure (ajoutés à l'enregistrement). */
 export type Gesture = SortEvent extends infer E
@@ -8,20 +8,70 @@ export type Gesture = SortEvent extends infer E
     : never
   : never
 
-/** Ce qu'elle décide pour la photo affichée. */
-export type Decision = { kind: 'category'; category: CategoryId } | { kind: 'reject' }
+/** Les étapes du tri d'une photo. */
+export type Step = 'category' | 'subject'
 
-/**
- * Traduit une décision en gestes à enregistrer.
- * Étape 1 (ticket n°17) : la catégorie. Tant que les étapes 2 et 3 (sujet, appréciation :
- * tickets n°18 et n°19) n'existent pas, choisir la catégorie termine la photo.
- */
-export function gesturesFor(photoId: string, decision: Decision): Gesture[] {
-  if (decision.kind === 'reject') return [{ type: 'photo.reject', photoId }]
-  return [
-    { type: 'photo.categorize', photoId, category: decision.category },
-    { type: 'photo.complete', photoId },
-  ]
+/** Un sujet choisi, et comment : parmi les suggestions ou par la recherche. */
+export type ChosenSubject = { id: string; via: 'suggestion' | 'search' }
+
+/** Ce qui a été décidé jusqu'ici pour la photo affichée. */
+export type Draft = {
+  photoId: string
+  category: CategoryId | null
+  subjects: ChosenSubject[]
+}
+
+export function newDraft(photoId: string): Draft {
+  return { photoId, category: null, subjects: [] }
+}
+
+/** Catégories qui ont des sujets à proposer (pas « Détails et objets » ni « Autre »). */
+const CATEGORIES_WITH_SUBJECTS = new Set<string>(SUBJECTS.map((subject) => subject.category))
+
+/** Les étapes à parcourir pour une photo, selon la catégorie choisie. */
+export function stepsFor(category: CategoryId | null): Step[] {
+  if (category && !CATEGORIES_WITH_SUBJECTS.has(category)) return ['category']
+  return ['category', 'subject']
+}
+
+/** L'étape suivante, ou « done » quand la photo est entièrement triée. */
+export function nextStep(current: Step, category: CategoryId | null): Step | 'done' {
+  const steps = stepsFor(category)
+  return steps[steps.indexOf(current) + 1] ?? 'done'
+}
+
+/** L'étape précédente (pour revenir en arrière sur la même photo). */
+export function previousStep(current: Step, category: CategoryId | null): Step | null {
+  const steps = stepsFor(category)
+  return steps[steps.indexOf(current) - 1] ?? null
+}
+
+/** Ajoute le sujet s'il n'est pas choisi, le retire sinon (plusieurs sujets possibles). */
+export function toggleSubject(draft: Draft, subject: ChosenSubject): Draft {
+  const already = draft.subjects.some((chosen) => chosen.id === subject.id)
+  return {
+    ...draft,
+    subjects: already
+      ? draft.subjects.filter((chosen) => chosen.id !== subject.id)
+      : [...draft.subjects, subject],
+  }
+}
+
+/** Les gestes à enregistrer quand la photo est entièrement triée. */
+export function gesturesForDraft(draft: Draft): Gesture[] {
+  const gestures: Gesture[] = []
+  if (draft.category)
+    gestures.push({ type: 'photo.categorize', photoId: draft.photoId, category: draft.category })
+  for (const subject of draft.subjects) {
+    gestures.push({ type: 'photo.tag', photoId: draft.photoId, tagId: subject.id, via: subject.via })
+  }
+  gestures.push({ type: 'photo.complete', photoId: draft.photoId })
+  return gestures
+}
+
+/** Les gestes pour écarter la photo, quelle que soit l'étape. */
+export function rejectGestures(photoId: string): Gesture[] {
+  return [{ type: 'photo.reject', photoId }]
 }
 
 /** Petits mots d'encouragement (le ticket n°25 en ajoutera d'autres). */
