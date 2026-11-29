@@ -274,6 +274,23 @@ describe('POST /api/events (gestes du tri)', () => {
     })
   })
 
+  it('garde la différence entre un usage proposé par les règles et un usage choisi à la main', async () => {
+    await send(
+      sortEvent({ type: 'photo.usage', photoId: 'photo-0002', usage: 'expo', enabled: true, forced: false }),
+      sortEvent({ type: 'photo.usage', photoId: 'photo-0002', usage: 'insta', enabled: false }),
+    )
+    expect(
+      api.sqlite
+        .prepare(
+          "SELECT usage, enabled, forced FROM photo_usage WHERE photo_id = 'photo-0002' ORDER BY usage",
+        )
+        .all(),
+    ).toEqual([
+      { usage: 'expo', enabled: 1, forced: 0 },
+      { usage: 'insta', enabled: 0, forced: 1 },
+    ])
+  })
+
   it('n’applique qu’une fois un geste renvoyé après une coupure de réseau', async () => {
     const tagLion = sortEvent({ type: 'photo.tag', photoId: 'photo-0001', tagId: 'lion' })
     await send(tagLion)

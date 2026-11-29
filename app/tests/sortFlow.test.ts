@@ -14,6 +14,8 @@ import {
   SHARPNESS_LEVELS,
   stepsFor,
   toggleSubject,
+  toggleUsage,
+  usagesOf,
 } from '../src/lib/sortFlow'
 
 describe('les étapes d’une photo', () => {
@@ -51,7 +53,7 @@ describe('les étapes d’une photo', () => {
 
   it('enregistre catégorie, sujets (avec leur origine), appréciation puis la fin de la photo', () => {
     const draft: Draft = {
-      ...newDraft('p1'),
+      ...newDraft('p1', { width: 6000, height: 4000 }),
       category: 'animals',
       subjects: [
         { id: 'lion', via: 'suggestion' },
@@ -65,8 +67,24 @@ describe('les étapes d’une photo', () => {
       { type: 'photo.tag', photoId: 'p1', tagId: 'lion', via: 'suggestion' },
       { type: 'photo.tag', photoId: 'p1', tagId: 'zebre', via: 'search' },
       { type: 'photo.rate', photoId: 'p1', love: 4, sharpness: 2 },
+      { type: 'photo.usage', photoId: 'p1', usage: 'expo', enabled: false, forced: false },
+      { type: 'photo.usage', photoId: 'p1', usage: 'insta', enabled: true, forced: false },
+      { type: 'photo.usage', photoId: 'p1', usage: 'archive', enabled: true, forced: false },
       { type: 'photo.complete', photoId: 'p1' },
     ])
+  })
+
+  it('un tap sur un usage l’inverse et le garde, même si l’appréciation change ensuite', () => {
+    let draft: Draft = { ...newDraft('p1', { width: 6000, height: 4000 }), love: 2, sharpness: 3 }
+    expect(usagesOf(draft).find((u) => u.usage === 'insta')?.enabled).toBe(false)
+    draft = toggleUsage(draft, 'insta')
+    expect(usagesOf(draft).find((u) => u.usage === 'insta')).toEqual({
+      usage: 'insta',
+      enabled: true,
+      forced: true,
+    })
+    draft = { ...draft, love: 1 }
+    expect(usagesOf(draft).find((u) => u.usage === 'insta')?.enabled).toBe(true)
   })
 
   it('propose 4 niveaux de coup de cœur et 3 de netteté, comme dans la base', () => {

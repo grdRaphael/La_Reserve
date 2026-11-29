@@ -15,6 +15,8 @@ import {
   rejectGestures,
   type Step,
   toggleSubject,
+  toggleUsage,
+  usagesOf,
 } from '../lib/sortFlow'
 import { outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
@@ -24,6 +26,7 @@ import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
 import { RatingStep } from './sort/RatingStep'
 import { SubjectStep } from './sort/SubjectStep'
+import { UsageChips } from './sort/UsageChips'
 import { ZoomView } from './sort/ZoomView'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
@@ -33,7 +36,7 @@ type Feedback = { key: number; emoji: string; text: string; color: string }
 /**
  * Écran de tri. Les photos arrivent dans l'ordre tiré au hasard à l'import, jamais deux
  * fois, jamais deux photos d'une même rafale à la suite (ticket n°16). Pour chaque photo,
- * les étapes s'enchaînent : catégorie (n°17), sujet (n°18), appréciation (n°19). Rien n'est enregistré avant
+ * les étapes s'enchaînent : catégorie (n°17), sujet (n°18), appréciation et usages (n°19, n°20). Rien n'est enregistré avant
  * la fin de la photo ; tout part alors dans la boîte d'envoi, même sans réseau.
  *
  * Pile de cartes (leçon du spike) : la photo suivante est déjà affichée sous la photo
@@ -55,7 +58,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const current = state.current
   // Nouvelle photo : on repart de l'étape 1 avec une fiche vierge.
   if (current && draft?.photoId !== current.id) {
-    setDraft(newDraft(current.id))
+    setDraft(newDraft(current.id, { width: current.width, height: current.height }))
     setStep('category')
     setZooming(false)
   }
@@ -316,7 +319,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             onZoom={() => setZooming(true)}
             onBack={back}
             backLabel={previousStep('rating', draft.category) === 'subject' ? 'Sujet' : 'Catégorie'}
-          />
+          >
+            <UsageChips
+              usages={usagesOf(draft)}
+              onToggle={(usage) => {
+                unlockAudio()
+                playPop(1.4)
+                setDraft(toggleUsage(draft, usage))
+              }}
+            />
+          </RatingStep>
         )}
       </footer>
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}

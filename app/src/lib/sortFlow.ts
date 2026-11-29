@@ -1,5 +1,7 @@
 import type { SortEvent } from '../../shared/api'
 import { type CategoryId, SUBJECTS } from '../../shared/catalog'
+import type { Usage } from '../../shared/constants'
+import { resolveUsages, suggestUsages } from '../../shared/usageRules'
 
 /** Un geste du tri, sans son identifiant ni son heure (ajoutés à l'enregistrement). */
 export type Gesture = SortEvent extends infer E
@@ -36,10 +38,26 @@ export type Draft = {
   subjects: ChosenSubject[]
   love: number | null
   sharpness: number | null
+  /** Dimensions de l'original : les règles d'usage en ont besoin (impression A3, Insta). */
+  width: number
+  height: number
+  /** Usages changés à la main ; les autres suivent les règles (ticket n°20). */
+  usageOverrides: Partial<Record<Usage, boolean>>
 }
 
-export function newDraft(photoId: string): Draft {
-  return { photoId, category: null, subjects: [], love: null, sharpness: null }
+export function newDraft(photoId: string, size = { width: 0, height: 0 }): Draft {
+  return { photoId, category: null, subjects: [], love: null, sharpness: null, ...size, usageOverrides: {} }
+}
+
+/** Usages affichés pour la photo : ceux des règles, sauf ceux qu'elle a changés. */
+export function usagesOf(draft: Draft) {
+  return resolveUsages(suggestUsages(draft), draft.usageOverrides)
+}
+
+/** Un tap sur un usage l'inverse (et le marque comme choisi à la main). */
+export function toggleUsage(draft: Draft, usage: Usage): Draft {
+  const current = usagesOf(draft).find((item) => item.usage === usage)?.enabled ?? false
+  return { ...draft, usageOverrides: { ...draft.usageOverrides, [usage]: !current } }
 }
 
 /** Catégories qui ont des sujets à proposer (pas « Détails et objets » ni « Autre »). */
@@ -94,6 +112,9 @@ export function gesturesForDraft(draft: Draft): Gesture[] {
       ...(draft.love !== null && { love: draft.love }),
       ...(draft.sharpness !== null && { sharpness: draft.sharpness }),
     })
+  }
+  for (const { usage, enabled, forced } of usagesOf(draft)) {
+    gestures.push({ type: 'photo.usage', photoId: draft.photoId, usage, enabled, forced })
   }
   gestures.push({ type: 'photo.complete', photoId: draft.photoId })
   return gestures

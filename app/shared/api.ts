@@ -96,8 +96,14 @@ export const sortEvent = z.discriminatedUnion('type', [
     love: z.number().int().min(1).max(4).nullable().optional(),
     sharpness: z.number().int().min(1).max(3).nullable().optional(),
   }),
-  /** Usages : ajouter ou retirer Expo, Insta, Archive à la main. */
-  z.object({ ...eventBase, type: z.literal('photo.usage'), usage: z.enum(USAGES), enabled: z.boolean() }),
+  /** Usages Expo, Insta, Archive : proposés par les règles, ou choisis à la main (forced). */
+  z.object({
+    ...eventBase,
+    type: z.literal('photo.usage'),
+    usage: z.enum(USAGES),
+    enabled: z.boolean(),
+    forced: z.boolean().default(true),
+  }),
   /** Photo terminée : elle quitte la file du tri. */
   z.object({ ...eventBase, type: z.literal('photo.complete') }),
   /** Rejet rapide (corbeille réversible) et sortie de la corbeille. */

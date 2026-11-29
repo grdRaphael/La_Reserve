@@ -408,6 +408,39 @@ h1 {
   line-height: 1;
 }
 
+.usage-chips {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+.usage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.usage-chip.on {
+  border: 1px solid var(--ok);
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: var(--text);
+}
+
+.usage-forced {
+  font-size: 11px;
+}
+
 .zoom-view {
   position: fixed;
   inset: 0;

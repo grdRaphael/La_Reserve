@@ -50,10 +50,10 @@ function statementsFor(db: Db, e: SortEvent, before: PhotoState): [Statement, ..
         journal,
         db
           .insert(photoUsage)
-          .values({ photoId, usage: e.usage, enabled: e.enabled, forced: true })
+          .values({ photoId, usage: e.usage, enabled: e.enabled, forced: e.forced })
           .onConflictDoUpdate({
             target: [photoUsage.photoId, photoUsage.usage],
-            set: { enabled: e.enabled, forced: true, updatedAt: now },
+            set: { enabled: e.enabled, forced: e.forced, updatedAt: now },
           }),
       ]
     case 'photo.complete':
