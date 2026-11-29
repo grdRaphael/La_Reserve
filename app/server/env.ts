@@ -4,6 +4,12 @@ export interface Env {
   DB: D1Database
   /** Espace R2 privé : miniatures et versions d'affichage des photos. */
   PHOTOS: R2Bucket
-  /** « production », « preview » ou absent en local. */
+  /** « production », « preview », ou « local » sur l'ordinateur (voir .dev.vars). */
   APP_ENV?: string
+  /** Secret qui signe les liens vers les images (secret Cloudflare, jamais dans le dépôt). */
+  IMAGE_SIGNING_KEY?: string
+  /** Secret du script d'import, envoyé en « Authorization: Bearer … » (secret Cloudflare). */
+  IMPORT_TOKEN?: string
 }
+
+export type AppEnv = { Bindings: Env }

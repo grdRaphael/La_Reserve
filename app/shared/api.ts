@@ -1,0 +1,169 @@
+/**
+ * Contrat entre l'app et l'API : formes des requêtes (validées avec Zod côté serveur)
+ * et des réponses. L'app n'importe que les types (`import type`), donc Zod ne pèse
+ * rien dans l'app installée sur le téléphone.
+ */
+import { z } from 'zod'
+import { CATEGORY_IDS } from './catalog'
+import { type SuggestionSource, TAG_KINDS, type TagKind, USAGES } from './constants'
+
+// ── Photos à trier ──────────────────────────────────────────────────────────
+
+export const nextPhotosQuery = z.object({
+  /** Nombre de photos voulues (5 par défaut, 50 au plus). */
+  limit: z.coerce.number().int().min(1).max(50).default(5),
+  /** Rang de la dernière photo déjà reçue : on renvoie les suivantes. */
+  after: z.coerce.number().int().optional(),
+})
+
+export type PhotoSuggestionDto = { tagId: string; source: SuggestionSource; score: number | null }
+
+export type PhotoCard = {
+  id: string
+  rank: number
+  folder: string
+  takenAt: string | null
+  width: number
+  height: number
+  /** Liens signés, valables au moins 24 h. */
+  thumbUrl: string
+  displayUrl: string
+  suggestions: PhotoSuggestionDto[]
+}
+
+export type NextPhotosResponse = {
+  photos: PhotoCard[]
+  /** Photos encore à trier, y compris celles de la réponse. */
+  remaining: number
+}
+
+// ── Tags ────────────────────────────────────────────────────────────────────
+
+export type TagDto = {
+  id: string
+  kind: TagKind
+  category: string | null
+  label: string
+  color: string | null
+  emoji: string | null
+  isCustom: boolean
+  sortOrder: number
+}
+
+export type TagsResponse = { tags: TagDto[] }
+
+export const createTagBody = z.object({
+  label: z.string().trim().min(1).max(40),
+  kind: z.enum(TAG_KINDS).default('free'),
+  category: z.enum(CATEGORY_IDS).nullable().default(null),
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .nullable()
+    .default(null),
+  emoji: z.string().max(16).nullable().default(null),
+})
+export type CreateTagBody = z.input<typeof createTagBody>
+
+// ── Gestes du tri (journal) ─────────────────────────────────────────────────
+
+const eventBase = {
+  /** UUID créé par l'app au moment du geste : un geste renvoyé deux fois compte une fois. */
+  id: z.uuid(),
+  photoId: z.string().min(1).max(64),
+  /** Heure du geste sur le téléphone (ms depuis 1970). */
+  createdAt: z.number().int().positive(),
+}
+
+export const sortEvent = z.discriminatedUnion('type', [
+  /** Étape 1 : la catégorie (une seule par photo). */
+  z.object({ ...eventBase, type: z.literal('photo.categorize'), category: z.enum(CATEGORY_IDS) }),
+  /** Étape 2 et tags rapides : poser ou retirer un tag. */
+  z.object({ ...eventBase, type: z.literal('photo.tag'), tagId: z.string().min(1) }),
+  z.object({ ...eventBase, type: z.literal('photo.untag'), tagId: z.string().min(1) }),
+  /** Étape 3 : coup de cœur (1 Nulle → 4 Waouh) et netteté (1 Floue → 3 Nette). */
+  z.object({
+    ...eventBase,
+    type: z.literal('photo.rate'),
+    love: z.number().int().min(1).max(4).nullable().optional(),
+    sharpness: z.number().int().min(1).max(3).nullable().optional(),
+  }),
+  /** Usages : ajouter ou retirer Expo, Insta, Archive à la main. */
+  z.object({ ...eventBase, type: z.literal('photo.usage'), usage: z.enum(USAGES), enabled: z.boolean() }),
+  /** Photo terminée : elle quitte la file du tri. */
+  z.object({ ...eventBase, type: z.literal('photo.complete') }),
+  /** Rejet rapide (corbeille réversible) et sortie de la corbeille. */
+  z.object({ ...eventBase, type: z.literal('photo.reject') }),
+  z.object({ ...eventBase, type: z.literal('photo.restore') }),
+])
+export type SortEvent = z.infer<typeof sortEvent>
+export type SortEventType = SortEvent['type']
+
+export const eventsBody = z.object({ events: z.array(sortEvent).min(1).max(100) })
+export type EventsBody = z.infer<typeof eventsBody>
+
+export type EventResult = {
+  id: string
+  /** applied = enregistré ; duplicate = déjà reçu ; rejected = refusé (photo ou tag inconnu…). */
+  status: 'applied' | 'duplicate' | 'rejected'
+  error?: string
+}
+
+// ── Progression ─────────────────────────────────────────────────────────────
+
+export type SubjectProgress = {
+  tagId: string
+  /** Photos gardées avec ce sujet. */
+  count: number
+  /** Dernier palier atteint : 1 = 10 photos, 2 = 20 photos… */
+  level: number
+}
+
+export type Milestone = { tagId: string; level: number; tokens: number }
+
+export type EventsResponse = {
+  results: EventResult[]
+  /** Paliers franchis grâce à ces gestes : de quoi lancer la grande célébration. */
+  milestones: Milestone[]
+  progress: SubjectProgress[]
+  tokens: number
+}
+
+export type ProgressResponse = {
+  total: number
+  toSort: number
+  sorted: number
+  rejected: number
+  tokens: number
+  subjects: SubjectProgress[]
+}
+
+// ── Import (script sur l'ordinateur) ────────────────────────────────────────
+
+export const importPhoto = z.object({
+  id: z
+    .string()
+    .regex(/^[a-z0-9-]{8,64}$/)
+    .describe('Identifiant stable calculé à partir du chemin d’origine'),
+  sourcePath: z.string().min(1).max(512),
+  sourceFormat: z.enum(['CR3+JPG', 'CR3', 'JPG']),
+  folder: z.string().min(1).max(256),
+  takenAt: z.string().max(32).nullable().default(null),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  latitude: z.number().min(-90).max(90).nullable().default(null),
+  longitude: z.number().min(-180).max(180).nullable().default(null),
+  thumbKey: z.string().regex(/^thumb\//),
+  displayKey: z.string().regex(/^display\//),
+  hdKey: z.string().regex(/^hd\//).nullable().default(null),
+  sharpnessScore: z.number().nullable().default(null),
+  visualHash: z.string().max(64).nullable().default(null),
+  burstId: z.string().max(64).nullable().default(null),
+})
+export type ImportPhoto = z.input<typeof importPhoto>
+
+export const importPhotosBody = z.object({ photos: z.array(importPhoto).min(1).max(100) })
+
+export type ImportPhotosResponse = { created: number; updated: number }
+
+export type ImportKnownResponse = { photos: { id: string; sourcePath: string; hasHd: boolean }[] }

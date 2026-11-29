@@ -14,6 +14,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
+import { PHOTO_STATUSES, SUGGESTION_SOURCES, TAG_KINDS, USAGES } from '../../shared/constants'
 
 /** Date d'écriture côté base, en millisecondes depuis 1970 (précision à la seconde). */
 const nowMs = sql`(unixepoch() * 1000)`
@@ -21,10 +22,7 @@ const nowMs = sql`(unixepoch() * 1000)`
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
 const updatedAt = () => integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
 
-export const PHOTO_STATUSES = ['to_sort', 'sorted', 'rejected'] as const
-export const TAG_KINDS = ['subject', 'defect', 'mood', 'free'] as const
-export const SUGGESTION_SOURCES = ['folder', 'ai'] as const
-export const USAGES = ['expo', 'insta', 'archive'] as const
+export { PHOTO_STATUSES, SUGGESTION_SOURCES, TAG_KINDS, USAGES }
 
 /** Une photo du voyage (une paire CR3 + JPG compte pour une seule photo). */
 export const photo = sqliteTable(

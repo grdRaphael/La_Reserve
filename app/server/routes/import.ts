@@ -1,0 +1,136 @@
+import { inArray, isNotNull, sql } from 'drizzle-orm'
+import { Hono } from 'hono'
+import { createMiddleware } from 'hono/factory'
+import { type ImportKnownResponse, type ImportPhotosResponse, importPhotosBody } from '../../shared/api'
+import { SUBJECTS, subjectsFromFolder } from '../../shared/catalog'
+import { asBatch, getDb, type Statement } from '../db/client'
+import { photo, photoSuggestion, tag } from '../db/schema'
+import type { AppEnv } from '../env'
+import { isImageKey } from '../images'
+import { validate } from '../validate'
+
+const IMAGE_TYPES = ['image/webp', 'image/avif', 'image/jpeg']
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024
+
+/** Compare deux secrets sans laisser deviner, par le temps de réponse, combien de caractères sont bons. */
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder()
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(a)),
+    crypto.subtle.digest('SHA-256', encoder.encode(b)),
+  ])
+  const bytesA = new Uint8Array(hashA)
+  const bytesB = new Uint8Array(hashB)
+  let diff = 0
+  for (let i = 0; i < bytesA.length; i++) diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0)
+  return diff === 0
+}
+
+/** Seul le script d'import, qui connaît IMPORT_TOKEN, peut envoyer des photos. */
+const requireImportToken = createMiddleware<AppEnv>(async (c, next) => {
+  const token = c.env.IMPORT_TOKEN
+  if (!token) return c.json({ error: 'Import not configured' }, 503)
+  const header = c.req.header('Authorization') ?? ''
+  const given = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : ''
+  if (!given || !(await sameSecret(given, token))) return c.json({ error: 'Unauthorized' }, 401)
+  return next()
+})
+
+/** Rang aléatoire : l'ordre dans lequel la photo passera au tri. */
+function randomRank(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0
+}
+
+export const importRoutes = new Hono<AppEnv>()
+importRoutes.use('*', requireImportToken)
+
+/** Met à jour les sujets de la liste de départ (à appeler au début de chaque import). */
+importRoutes.post('/catalog', async (c) => {
+  const db = getDb(c.env.DB)
+  const statements = SUBJECTS.map((subject, index) =>
+    db
+      .insert(tag)
+      .values({ ...subject, kind: 'subject', sortOrder: index })
+      .onConflictDoUpdate({
+        target: tag.id,
+        set: {
+          category: subject.category,
+          label: subject.label,
+          color: subject.color,
+          emoji: subject.emoji,
+          sortOrder: index,
+        },
+      }),
+  )
+  await db.batch(asBatch(statements))
+  return c.json({ subjects: SUBJECTS.length }, 200)
+})
+
+/** Photos déjà en ligne : le script ne renvoie que les nouvelles. */
+importRoutes.get('/photos', async (c) => {
+  const rows = await getDb(c.env.DB)
+    .select({ id: photo.id, sourcePath: photo.sourcePath, hasHd: isNotNull(photo.hdKey) })
+    .from(photo)
+  const body: ImportKnownResponse = { photos: rows.map((row) => ({ ...row, hasHd: Boolean(row.hasHd) })) }
+  return c.json(body, 200)
+})
+
+/**
+ * Crée ou met à jour les fiches des photos (100 au plus par appel). Une photo déjà
+ * importée garde son rang, son état et tout ce qui a été trié : seules les informations
+ * du fichier sont mises à jour. Les sujets lus dans le nom du dossier deviennent des suggestions.
+ */
+importRoutes.post('/photos', validate('json', importPhotosBody), async (c) => {
+  const { photos } = c.req.valid('json')
+  const db = getDb(c.env.DB)
+
+  const ids = photos.map((p) => p.id)
+  const [existing, knownTags] = await db.batch([
+    db.select({ id: photo.id }).from(photo).where(inArray(photo.id, ids)),
+    db.select({ id: tag.id }).from(tag),
+  ])
+  const existingIds = new Set(existing.map((row) => row.id))
+  const tagIds = new Set(knownTags.map((row) => row.id))
+
+  const statements: Statement[] = []
+  for (const p of photos) {
+    const { id: _id, sourcePath: _sourcePath, ...fileInfo } = p
+    statements.push(
+      db
+        .insert(photo)
+        .values({ ...p, shuffleRank: randomRank() })
+        .onConflictDoUpdate({ target: photo.id, set: { ...fileInfo, updatedAt: sql`(unixepoch() * 1000)` } }),
+    )
+    const suggested = subjectsFromFolder(p.folder).filter((tagId) => tagIds.has(tagId))
+    if (suggested.length > 0) {
+      statements.push(
+        db
+          .insert(photoSuggestion)
+          .values(suggested.map((tagId) => ({ photoId: p.id, tagId, source: 'folder' as const })))
+          .onConflictDoNothing(),
+      )
+    }
+  }
+  await db.batch(asBatch(statements))
+
+  const created = photos.filter((p) => !existingIds.has(p.id)).length
+  const body: ImportPhotosResponse = { created, updated: photos.length - created }
+  return c.json(body, 200)
+})
+
+/** Envoie un fichier image dans R2 (miniature, version d'affichage ou HD). */
+importRoutes.put('/files/*', async (c) => {
+  const key = decodeURIComponent(c.req.path.replace(/^\/api\/import\/files\//, ''))
+  if (!isImageKey(key)) return c.json({ error: 'Invalid key' }, 400)
+
+  const contentType = c.req.header('Content-Type') ?? ''
+  if (!IMAGE_TYPES.includes(contentType)) return c.json({ error: 'Unsupported image type' }, 415)
+
+  const body = await c.req.arrayBuffer()
+  if (body.byteLength === 0 || body.byteLength > MAX_IMAGE_BYTES) {
+    return c.json({ error: 'Invalid image size' }, 413)
+  }
+
+  await c.env.PHOTOS.put(key, body, { httpMetadata: { contentType } })
+  return c.json({ key, size: body.byteLength }, 201)
+})

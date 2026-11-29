@@ -55,6 +55,32 @@ Pour changer la base :
 
 La vérification GitHub (`npm run db:check`) échoue si le schéma a changé sans migration.
 
+## API
+
+Les formes des requêtes et des réponses sont partagées entre l'API et l'app dans
+`shared/api.ts` (validées avec Zod côté serveur). La liste de départ des sujets est dans
+`shared/catalog.ts`.
+
+| Route                      | Rôle                                                                     |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `GET /api/photos/next`     | Prochaines photos à trier (`limit`, `after`), avec liens d'images signés |
+| `GET /api/img/…`           | Une image de R2, seulement avec un lien signé encore valable             |
+| `GET /api/tags`            | Sujets et tags visibles                                                  |
+| `POST /api/tags`           | Créer un tag pendant le tri (renvoie l'existant s'il existe déjà)        |
+| `POST /api/events`         | Gestes du tri ; un geste renvoyé deux fois n'est appliqué qu'une fois    |
+| `GET /api/progress`        | Photos par état, sujets, paliers, tokens                                 |
+| `POST /api/import/catalog` | Script d'import : met à jour la liste des sujets                         |
+| `GET /api/import/photos`   | Script d'import : photos déjà en ligne                                   |
+| `POST /api/import/photos`  | Script d'import : crée ou met à jour 100 fiches au plus                  |
+| `PUT /api/import/files/…`  | Script d'import : envoie une image dans R2                               |
+
+Secrets (dans `.dev.vars` en local, jamais dans le dépôt ; en ligne avec `wrangler secret put`) :
+
+| Secret              | Rôle                                                      |
+| ------------------- | --------------------------------------------------------- |
+| `IMAGE_SIGNING_KEY` | Signe les liens vers les images (sans lui, pas de photos) |
+| `IMPORT_TOKEN`      | Clé du script d'import (`Authorization: Bearer …`)        |
+
 ## Commandes
 
 ```bash

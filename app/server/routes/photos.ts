@@ -1,0 +1,96 @@
+import { and, asc, count, eq, gt, inArray } from 'drizzle-orm'
+import { Hono } from 'hono'
+import { type NextPhotosResponse, nextPhotosQuery, type PhotoCard } from '../../shared/api'
+import { getDb } from '../db/client'
+import { photo, photoSuggestion } from '../db/schema'
+import type { AppEnv } from '../env'
+import { isImageKey, signImageUrl, verifyImageLink } from '../images'
+import { validate } from '../validate'
+
+export const photoRoutes = new Hono<AppEnv>()
+
+/** Les prochaines photos à trier, dans l'ordre tiré au hasard à l'import. */
+photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
+  const secret = c.env.IMAGE_SIGNING_KEY
+  if (!secret) return c.json({ error: 'Images not configured' }, 503)
+
+  const { limit, after } = c.req.valid('query')
+  const db = getDb(c.env.DB)
+  const toSort = eq(photo.status, 'to_sort')
+
+  const [rows, [totals]] = await db.batch([
+    db
+      .select({
+        id: photo.id,
+        rank: photo.shuffleRank,
+        folder: photo.folder,
+        takenAt: photo.takenAt,
+        width: photo.width,
+        height: photo.height,
+        thumbKey: photo.thumbKey,
+        displayKey: photo.displayKey,
+      })
+      .from(photo)
+      .where(after === undefined ? toSort : and(toSort, gt(photo.shuffleRank, after)))
+      .orderBy(asc(photo.shuffleRank))
+      .limit(limit),
+    db.select({ remaining: count() }).from(photo).where(toSort),
+  ])
+
+  const ids = rows.map((row) => row.id)
+  const suggestions =
+    ids.length === 0
+      ? []
+      : await db
+          .select({
+            photoId: photoSuggestion.photoId,
+            tagId: photoSuggestion.tagId,
+            source: photoSuggestion.source,
+            score: photoSuggestion.score,
+          })
+          .from(photoSuggestion)
+          .where(inArray(photoSuggestion.photoId, ids))
+
+  const photos: PhotoCard[] = await Promise.all(
+    rows.map(async ({ thumbKey, displayKey, ...row }) => ({
+      ...row,
+      thumbUrl: await signImageUrl(thumbKey, secret),
+      displayUrl: await signImageUrl(displayKey, secret),
+      suggestions: suggestions
+        .filter((s) => s.photoId === row.id)
+        .map(({ tagId, source, score }) => ({ tagId, source, score })),
+    })),
+  )
+
+  const body: NextPhotosResponse = { photos, remaining: totals?.remaining ?? 0 }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+export const imageRoutes = new Hono<AppEnv>()
+
+/** Sert une image de R2, uniquement avec un lien signé encore valable. */
+imageRoutes.get('/*', async (c) => {
+  const secret = c.env.IMAGE_SIGNING_KEY
+  if (!secret) return c.json({ error: 'Images not configured' }, 503)
+
+  const key = decodeURIComponent(c.req.path.replace(/^\/api\/img\//, ''))
+  if (!isImageKey(key)) return c.json({ error: 'Not found' }, 404)
+
+  const exp = c.req.query('exp')
+  if (!(await verifyImageLink(key, exp, c.req.query('sig'), secret))) {
+    return c.json({ error: 'Forbidden' }, 403)
+  }
+
+  const object = await c.env.PHOTOS.get(key, { onlyIf: c.req.raw.headers })
+  if (!object) return c.json({ error: 'Not found' }, 404)
+
+  const headers = new Headers()
+  object.writeHttpMetadata(headers)
+  headers.set('ETag', object.httpEtag)
+  const maxAge = Math.max(0, Math.floor((Number(exp) - Date.now()) / 1000))
+  headers.set('Cache-Control', `private, max-age=${maxAge}, immutable`)
+
+  // Image déjà en cache sur le téléphone et inchangée : rien à renvoyer.
+  if (!('body' in object)) return new Response(null, { status: 304, headers })
+  return new Response(object.body, { headers })
+})
