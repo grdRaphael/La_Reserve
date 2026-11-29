@@ -1,0 +1,205 @@
+import type { NextPhotosResponse, PhotoCard } from '../../shared/api'
+
+/** Demande un lot de photos à l'API, après le rang `after` (ou depuis le début). */
+export type FetchBatch = (options: { after?: number; limit: number }) => Promise<NextPhotosResponse>
+/** Télécharge et décode une image, pour qu'elle s'affiche sans attendre. */
+export type Preload = (url: string) => Promise<void>
+
+export type QueueOptions = {
+  fetchBatch: FetchBatch
+  preload: Preload
+  now?: () => number
+  /** Photos préchargées à l'avance (5 : leçon du spike, 3 ne suffisaient pas en Wi-Fi). */
+  preloadAhead?: number
+  /** On redemande un lot dès qu'il reste moins de photos que ça en réserve. */
+  refillBelow?: number
+  batchSize?: number
+  /** Marge avant l'expiration d'un lien signé : en dessous, on redemande des liens neufs. */
+  renewMarginMs?: number
+}
+
+export type QueueState = {
+  current: PhotoCard | null
+  next: PhotoCard | null
+  /** Photos encore à trier sur le serveur, à la dernière réponse. */
+  remaining: number
+  loading: boolean
+  error: string | null
+}
+
+/** Date d'expiration d'un lien signé (paramètre `exp`), ou Infinity si absente. */
+export function linkExpiry(url: string): number {
+  const exp = new URL(url, 'https://reserve.local').searchParams.get('exp')
+  return exp ? Number(exp) : Number.POSITIVE_INFINITY
+}
+
+/**
+ * File des photos à trier. Garde une réserve de photos, en précharge les prochaines
+ * (téléchargées et décodées : elles s'affichent instantanément), redemande un lot avant
+ * d'être à court, ne montre jamais deux fois la même photo, et renouvelle les liens
+ * signés avant qu'ils n'expirent (par exemple si l'app reste ouverte toute une nuit).
+ */
+export class PhotoQueue {
+  private readonly fetchBatch: FetchBatch
+  private readonly preload: Preload
+  private readonly now: () => number
+  private readonly preloadAhead: number
+  private readonly refillBelow: number
+  private readonly batchSize: number
+  private readonly renewMarginMs: number
+
+  private buffer: PhotoCard[] = []
+  private shown = new Set<string>()
+  private ready = new Set<string>()
+  private preloading = new Set<string>()
+  private cursor: number | undefined
+  private refilling: Promise<void> | null = null
+  private renewing = false
+  private starting: Promise<void> | null = null
+  private listeners = new Set<() => void>()
+  private state: QueueState = { current: null, next: null, remaining: 0, loading: true, error: null }
+
+  constructor(options: QueueOptions) {
+    this.fetchBatch = options.fetchBatch
+    this.preload = options.preload
+    this.now = options.now ?? Date.now
+    this.preloadAhead = options.preloadAhead ?? 5
+    this.refillBelow = options.refillBelow ?? 10
+    this.batchSize = options.batchSize ?? 20
+    this.renewMarginMs = options.renewMarginMs ?? 60 * 60 * 1000
+  }
+
+  /** Pour React (useSyncExternalStore). */
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  getState = (): QueueState => this.state
+
+  /** La photo est-elle déjà téléchargée et décodée ? */
+  isReady(photo: PhotoCard | null): boolean {
+    return photo !== null && this.ready.has(photo.displayUrl)
+  }
+
+  /** Démarre la file (une seule fois, même si l'écran est monté deux fois). */
+  start(): Promise<void> {
+    this.starting ??= this.refill().then(() => this.promote())
+    return this.starting
+  }
+
+  /** Passe à la photo suivante. */
+  advance(): PhotoCard | null {
+    this.promote()
+    return this.state.current
+  }
+
+  /** À appeler quand l'app revient au premier plan : renouvelle les liens bientôt expirés. */
+  async renewIfStale(): Promise<void> {
+    const limit = this.now() + this.renewMarginMs
+    const stale = this.buffer.some((photo) => linkExpiry(photo.displayUrl) < limit)
+    if (!stale || this.renewing) return
+    this.renewing = true
+    try {
+      await this.renewLinks()
+    } finally {
+      this.renewing = false
+    }
+  }
+
+  private async renewLinks(): Promise<void> {
+    // Un lot en cours de chargement porterait d'anciens liens : on attend qu'il arrive.
+    if (this.refilling) await this.refilling
+    // Les photos de la réserve sont redemandées avec des liens neufs, au même endroit de la file.
+    const first = this.buffer[0]
+    this.buffer = []
+    this.cursor = first ? first.rank - 1 : this.cursor
+    await this.refill()
+    this.update({ next: this.buffer[0] ?? null })
+    this.preloadAheadOfTime()
+  }
+
+  private promote() {
+    const current = this.buffer.shift() ?? null
+    if (current) this.shown.add(current.id)
+    this.update({ current, next: this.buffer[0] ?? null })
+    this.preloadAheadOfTime()
+    if (this.buffer.length < this.refillBelow) void this.refill().then(() => this.afterBackgroundRefill())
+    void this.renewIfStale()
+  }
+
+  private afterBackgroundRefill() {
+    // La file était vide : la première photo du nouveau lot devient la photo affichée.
+    if (!this.state.current && this.buffer.length > 0) {
+      this.promote()
+      return
+    }
+    this.update({ next: this.buffer[0] ?? null })
+    this.preloadAheadOfTime()
+  }
+
+  private refill(): Promise<void> {
+    if (this.refilling) return this.refilling
+    this.update({ loading: true })
+    this.refilling = (async () => {
+      try {
+        let batch = await this.fetchBatch({ after: this.cursor, limit: this.batchSize })
+        let wrapped = false
+        if (batch.photos.length === 0 && this.cursor !== undefined && batch.remaining > 0) {
+          // Fin des rangs atteinte mais il reste des photos (passées sans être triées, ou
+          // sorties de la corbeille) : on repart du début de la file.
+          wrapped = true
+          batch = await this.fetchBatch({ limit: this.batchSize })
+        }
+        let fresh = this.newPhotos(batch.photos)
+        if (wrapped && fresh.length === 0 && batch.photos.length > 0) {
+          // Toutes déjà vues pendant cette session : on commence un nouveau tour.
+          this.shown = new Set(this.state.current ? [this.state.current.id] : [])
+          fresh = this.newPhotos(batch.photos)
+        }
+        if (batch.photos.length > 0) this.cursor = Math.max(...batch.photos.map((photo) => photo.rank))
+        this.buffer.push(...fresh)
+        this.update({ remaining: batch.remaining, error: null })
+      } catch (err) {
+        this.update({ error: err instanceof Error ? err.message : String(err) })
+      } finally {
+        this.refilling = null
+        this.update({ loading: false })
+      }
+    })()
+    return this.refilling
+  }
+
+  /** Photos du lot qui ne sont ni déjà en réserve, ni déjà montrées pendant cette session. */
+  private newPhotos(photos: PhotoCard[]): PhotoCard[] {
+    const queued = new Set(this.buffer.map((photo) => photo.id))
+    return photos.filter((photo) => !queued.has(photo.id) && !this.shown.has(photo.id))
+  }
+
+  private preloadAheadOfTime() {
+    const upcoming = [this.state.current, ...this.buffer.slice(0, this.preloadAhead)]
+    for (const photo of upcoming) {
+      if (!photo || this.ready.has(photo.displayUrl) || this.preloading.has(photo.displayUrl)) continue
+      const url = photo.displayUrl
+      this.preloading.add(url)
+      this.preload(url)
+        .then(() => {
+          this.ready.add(url)
+          this.emit()
+        })
+        .catch(() => {
+          // Image indisponible : elle se chargera normalement à l'affichage.
+        })
+        .finally(() => this.preloading.delete(url))
+    }
+  }
+
+  private update(patch: Partial<QueueState>) {
+    this.state = { ...this.state, ...patch }
+    this.emit()
+  }
+
+  private emit() {
+    for (const listener of this.listeners) listener()
+  }
+}

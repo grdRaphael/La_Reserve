@@ -23,8 +23,33 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // L'API ne doit jamais être servie depuis le cache de l'app.
+        // Les données de l'API ne sont jamais servies depuis le cache de l'app.
         navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            // Miniatures : gardées sur le téléphone (galeries, retour en arrière).
+            // ignoreSearch : le lien signé change chaque jour, mais l'image reste la même.
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/img/thumb/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'miniatures',
+              matchOptions: { ignoreSearch: true },
+              expiration: { maxEntries: 2000, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Photos en grand : les dernières vues restent disponibles (annuler, revenir).
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/img/display/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'photos',
+              matchOptions: { ignoreSearch: true },
+              expiration: { maxEntries: 60, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

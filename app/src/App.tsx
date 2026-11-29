@@ -1,52 +1,30 @@
-import { useEffect, useState } from 'react'
-import type { HealthResponse } from '../shared/health'
+import { useCallback, useEffect, useState } from 'react'
+import { Home } from './screens/Home'
+import { PhotoStream } from './screens/PhotoStream'
 
-type Status = { state: 'loading' } | { state: 'ready'; health: HealthResponse } | { state: 'error' }
+type Screen = 'home' | 'stream'
 
-const LABELS: Record<keyof HealthResponse['checks'], string> = {
-  api: 'API',
-  database: 'Base de données',
-  photos: 'Espace photos',
+const PATHS: Record<Screen, string> = { home: '/', stream: '/defile' }
+
+function screenFromPath(path: string): Screen {
+  return path === PATHS.stream ? 'stream' : 'home'
 }
 
-/** Page d'accueil provisoire : vérifie que toute la chaîne fonctionne (ticket n°10). */
+/** Navigation simple entre les écrans, avec le bouton retour du navigateur. */
 export function App() {
-  const [status, setStatus] = useState<Status>({ state: 'loading' })
+  const [screen, setScreen] = useState<Screen>(() => screenFromPath(window.location.pathname))
 
   useEffect(() => {
-    fetch('/api/health', { cache: 'no-store' })
-      .then((res) => res.json() as Promise<HealthResponse>)
-      .then((health) => setStatus({ state: 'ready', health }))
-      .catch(() => setStatus({ state: 'error' }))
+    const onPop = () => setScreen(screenFromPath(window.location.pathname))
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  return (
-    <main className="home">
-      <div className="logo" aria-hidden="true">
-        🦁
-      </div>
-      <h1>La Réserve</h1>
-      <p className="subtitle">Trier ses photos de voyage comme on joue</p>
+  const go = useCallback((target: Screen) => {
+    window.history.pushState(null, '', PATHS[target] + window.location.search)
+    setScreen(target)
+  }, [])
 
-      <section className="status" aria-live="polite">
-        {status.state === 'loading' && <p>Vérification…</p>}
-        {status.state === 'error' && <p className="ko">L'API ne répond pas.</p>}
-        {status.state === 'ready' && (
-          <>
-            <ul>
-              {Object.entries(status.health.checks).map(([key, up]) => (
-                <li key={key} className={up ? 'ok' : 'ko'}>
-                  <span className="dot" aria-hidden="true" />
-                  {LABELS[key as keyof HealthResponse['checks']]} : {up ? 'OK' : 'en panne'}
-                </li>
-              ))}
-            </ul>
-            <p className="env">Environnement : {status.health.env}</p>
-          </>
-        )}
-      </section>
-
-      <p className="hint">Sur iPhone : Partager → « Sur l'écran d'accueil » pour installer l'app.</p>
-    </main>
-  )
+  if (screen === 'stream') return <PhotoStream onClose={() => go('home')} />
+  return <Home onOpenStream={() => go('stream')} />
 }
