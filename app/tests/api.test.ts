@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { signImageUrl } from '../server/images'
 import type {
   EventsResponse,
   ImportKnownResponse,
@@ -9,7 +10,7 @@ import type {
   TagsResponse,
 } from '../shared/api'
 import { SUBJECTS } from '../shared/catalog'
-import { createTestApi } from './fake-cloudflare'
+import { createTestApi, IMAGE_SIGNING_KEY } from './fake-cloudflare'
 
 type Api = ReturnType<typeof createTestApi>
 let api: Api
@@ -226,10 +227,14 @@ describe('GET /api/img/… (liens signés)', () => {
     expect((await api.request(url.replace(/exp=\d+/, `exp=${Date.now() + 999_999_999}`))).status).toBe(403)
   })
 
-  it('refuse un lien expiré', async () => {
-    const url = await linkTo('display/photo-1.webp')
-    const expired = url.replace(/exp=\d+/, 'exp=1000')
+  it('refuse un lien bien signé mais expiré', async () => {
+    await linkTo('display/photo-1.webp')
+    const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000
+    const expired = await signImageUrl('display/photo-1.webp', IMAGE_SIGNING_KEY, threeDaysAgo)
     expect((await api.request(expired)).status).toBe(403)
+    // Le même lien signé aujourd'hui fonctionne : seule la date d'expiration fait la différence.
+    const fresh = await signImageUrl('display/photo-1.webp', IMAGE_SIGNING_KEY)
+    expect((await api.request(fresh)).status).toBe(200)
   })
 })
 
