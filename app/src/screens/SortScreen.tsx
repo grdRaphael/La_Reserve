@@ -15,6 +15,7 @@ import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
 import { rankQuickTags } from '../lib/quickTags'
+import { isActive, isFinished } from '../lib/session'
 import {
   type ChosenSubject,
   type Draft,
@@ -38,12 +39,14 @@ import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { isRejectSwipe, REJECT_DISTANCE, swipeOffset } from '../lib/swipe'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
+import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
 import { Celebration } from './sort/Celebration'
 import { HistorySheet } from './sort/HistorySheet'
 import { QuickTags } from './sort/QuickTags'
 import { RatingStep } from './sort/RatingStep'
+import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { SubjectStep } from './sort/SubjectStep'
 import { UsageChips } from './sort/UsageChips'
 import { ZoomView } from './sort/ZoomView'
@@ -109,11 +112,33 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const current = state.current
   // Nouvelle photo : on repart de l'étape 1 avec une fiche vierge.
   if (current && draft?.photoId !== current.id) {
-    setDraft(newDraft(current.id, { width: current.width, height: current.height }))
-    setStep('category')
+    // Reprise exacte (ticket n°29) : si l'app a été fermée en plein milieu de cette photo,
+    // on retrouve l'étape et les choix déjà faits.
+    const saved = readSavedDraft()
+    if (saved?.draft.photoId === current.id) {
+      setDraft(saved.draft)
+      setStep(saved.step)
+    } else {
+      setDraft(newDraft(current.id, { width: current.width, height: current.height }))
+      setStep('category')
+    }
     setZooming(false)
     setDragY(0)
   }
+
+  // Chaque choix est gardé sur le téléphone tant que la photo n'est pas terminée.
+  useEffect(() => {
+    if (draft) saveDraft({ draft, step })
+  }, [draft, step])
+
+  const { session, lastGoal, start: startSortSession, count: countInSession, uncount } = useSortSession()
+  /** Fenêtre affichée : choix d'une partie, ou bilan de fin de partie (ticket n°29). */
+  const [sessionDialog, setSessionDialog] = useState<'start' | 'end' | null>(() =>
+    isActive(session) ? null : 'start',
+  )
+  useEffect(() => {
+    if (session && isFinished(session) && sessionDialog === null) setSessionDialog('end')
+  }, [session, sessionDialog])
 
   const cheer = useCallback((emoji: string, color: string) => {
     setFeedback((previous) => ({
@@ -150,6 +175,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           .filter((subject) => subject !== undefined)
         const category = CATEGORIES.find((c) => c.id === finished.category)
         const love = LOVE_LEVELS.find((level) => level.value === finished.love)
+        const sessionPhoto = {
+          rejected: false,
+          love: finished.love,
+          subjectIds: finished.subjects.map((subject) => subject.id),
+        }
         addToHistory({
           photo,
           emoji: chosen[0]?.emoji ?? category?.emoji ?? '📷',
@@ -157,11 +187,13 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             .filter(Boolean)
             .join(' · '),
           at: Date.now(),
+          session: sessionPhoto,
         })
+        countInSession(sessionPhoto)
       }
       moveOn()
     },
-    [queue, remember, rememberQuick, moveOn, subjects, addToHistory],
+    [queue, remember, rememberQuick, moveOn, subjects, addToHistory, countInSession],
   )
 
   /** Passe à l'étape suivante, ou termine la photo s'il n'y en a plus. */
@@ -309,9 +341,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     unlockAudio()
     playWhoosh()
     for (const gesture of rejectGestures(photo.id)) record(gesture)
-    addToHistory({ photo, emoji: '🗑️', summary: 'Écartée', at: Date.now() })
+    const sessionPhoto = { rejected: true, love: null, subjectIds: [] }
+    addToHistory({ photo, emoji: '🗑️', summary: 'Écartée', at: Date.now(), session: sessionPhoto })
+    countInSession(sessionPhoto)
     moveOn()
-  }, [queue, moveOn, addToHistory])
+  }, [queue, moveOn, addToHistory, countInSession])
 
   /** Rouvrir une photo déjà triée ou écartée (ticket n°22) : elle repart de zéro. */
   const reopen = useCallback(
@@ -320,10 +354,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       playWhoosh()
       record({ type: 'photo.reset', photoId: entry.photo.id })
       removeFromHistory(entry.photo.id)
+      if (entry.session) uncount(entry.session)
       queue.reopen(entry.photo)
       setShowHistory(false)
     },
-    [queue, removeFromHistory],
+    [queue, removeFromHistory, uncount],
   )
 
   /** Glisser la photo vers le bas pour l'écarter (ticket n°24). */
@@ -456,6 +491,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           <span className="sort-tokens" title="Tokens gagnés">
             🪙 {tokens}
           </span>
+          {session && isActive(session) && session.goal !== null && (
+            <span className="sort-session" title="Partie en cours">
+              {session.done}/{session.goal}
+            </span>
+          )}
           {state.remaining} photo{state.remaining > 1 ? 's' : ''} à trier
           {sync.pending > 0 && (
             <span
@@ -571,6 +611,27 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
       )}
+      {sessionDialog === 'start' && !celebrations[0] && (
+        <SessionStart
+          lastGoal={lastGoal}
+          remaining={state.remaining}
+          onStart={(goal) => {
+            unlockAudio()
+            startSortSession(goal, tokens)
+            setSessionDialog(null)
+          }}
+          onClose={onClose}
+        />
+      )}
+      {sessionDialog === 'end' && session && !celebrations[0] && (
+        <SessionEnd
+          session={session}
+          tokens={tokens}
+          subjects={subjects}
+          onAgain={() => setSessionDialog('start')}
+          onHome={onClose}
+        />
+      )}
       {celebrations[0] && (
         <Celebration
           key={celebrations.length}
@@ -645,4 +706,25 @@ function SubjectGauge({ subject, count }: { subject: SubjectOption | undefined; 
       {subject.emoji} {subject.label} {inLevel}/{PHOTOS_PER_MILESTONE}
     </p>
   )
+}
+
+const DRAFT_KEY = 'reserve:draft'
+
+type SavedDraft = { draft: Draft; step: Step }
+
+function readSavedDraft(): SavedDraft | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as SavedDraft | null
+    return saved?.draft?.photoId ? saved : null
+  } catch {
+    return null
+  }
+}
+
+function saveDraft(saved: SavedDraft) {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(saved))
+  } catch {
+    // stockage indisponible : la photo en cours repartira de l'étape 1
+  }
 }

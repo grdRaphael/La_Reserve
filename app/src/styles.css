@@ -1080,3 +1080,70 @@ h1 {
     animation: none;
   }
 }
+
+/* ── Sessions courtes (ticket n°29) ────────────────────────────────── */
+
+.sort-session {
+  margin-right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.session-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  background: rgb(10 8 6 / 0.92);
+  text-align: center;
+}
+
+.session-dialog h2 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.session-sub {
+  margin: 0;
+  color: var(--muted);
+}
+
+.session-goals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+
+.session-goal {
+  min-height: 56px;
+  padding: 0 16px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.session-goal.preferred {
+  border-color: var(--accent);
+}
+
+.session-summary {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 16px;
+}

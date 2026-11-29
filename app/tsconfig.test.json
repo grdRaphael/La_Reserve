@@ -25,6 +25,7 @@
     "src/lib/history.ts",
     "src/lib/swipe.ts",
     "src/lib/exportData.ts",
-    "src/lib/fireworks.ts"
+    "src/lib/fireworks.ts",
+    "src/lib/session.ts"
   ]
 }

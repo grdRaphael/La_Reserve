@@ -8,6 +8,8 @@ export type HistoryEntry = {
   emoji: string
   summary: string
   at: number
+  /** Ce qu'il faut retirer de la partie en cours si on annule cette photo (ticket n°29). */
+  session?: { rejected: boolean; love: number | null; subjectIds: string[] }
 }
 
 /** Nombre de photos gardées dans l'historique (ticket n°22). */
