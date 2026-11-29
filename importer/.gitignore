@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# Réglages avec la clé secrète : jamais dans le dépôt.
+reserve-import.ini
+# Journaux et sorties du mode essai.
+*.log
+essai*/
