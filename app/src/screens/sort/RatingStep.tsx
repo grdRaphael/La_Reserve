@@ -18,8 +18,8 @@ export function RatingStep({
 }: {
   love: number | null
   sharpness: number | null
-  onLove: (value: number) => void
-  onSharpness: (value: number) => void
+  onLove: (value: number, button: HTMLElement) => void
+  onSharpness: (value: number, button: HTMLElement) => void
   onZoom: () => void
   onBack: () => void
   backLabel: string
@@ -37,7 +37,7 @@ export function RatingStep({
             type="button"
             aria-pressed={love === level.value}
             className={love === level.value ? 'rating-button selected' : 'rating-button'}
-            onClick={() => onLove(level.value)}
+            onClick={(event) => onLove(level.value, event.currentTarget)}
           >
             <span className="rating-emoji" aria-hidden="true">
               {level.emoji}
@@ -54,7 +54,7 @@ export function RatingStep({
             type="button"
             aria-pressed={sharpness === level.value}
             className={sharpness === level.value ? 'rating-button selected' : 'rating-button'}
-            onClick={() => onSharpness(level.value)}
+            onClick={(event) => onSharpness(level.value, event.currentTarget)}
           >
             {level.label}
           </button>

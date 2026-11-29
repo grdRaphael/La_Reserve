@@ -10,7 +10,7 @@ export function fireworkColors(subjectId: string, color: string | null): string[
  * Feu d'artifice aux couleurs du sujet, qui part du bouton touché (repris du spike).
  * Le ticket n°26 le rendra plus spectaculaire.
  */
-export function burstFrom(element: HTMLElement | null, colors: string[]) {
+export function burstFrom(element: HTMLElement | null, colors: string[], big = false) {
   const rect = element?.getBoundingClientRect()
   const origin = rect
     ? {
@@ -19,9 +19,10 @@ export function burstFrom(element: HTMLElement | null, colors: string[]) {
       }
     : { x: 0.5, y: 0.7 }
   void confetti({
-    particleCount: 70,
-    spread: 65,
-    startVelocity: 40,
+    // Un « Waouh » mérite une explosion plus grosse (ticket n°26).
+    particleCount: big ? 150 : 70,
+    spread: big ? 110 : 65,
+    startVelocity: big ? 55 : 40,
     ticks: 160,
     scalar: 0.9,
     origin,
@@ -47,4 +48,19 @@ export function celebrate(colors: string[]) {
     colors,
     disableForReducedMotion: true,
   })
+}
+
+/** Couleurs de tous les sujets choisis, mélangées (lion + zèbre = ambre, noir et blanc). */
+export function mixedColors(subjects: { id: string; color: string | null }[]): string[] {
+  return [...new Set(subjects.flatMap((subject) => fireworkColors(subject.id, subject.color)))]
+}
+
+/** Petit rebond « ressort » du bouton touché (ticket n°25), sans bloquer le tri. */
+export function spring(element: HTMLElement | null) {
+  if (!element) return
+  element.classList.remove('spring')
+  // Relance l'animation même si on touche deux fois de suite le même bouton.
+  void element.offsetWidth
+  element.classList.add('spring')
+  element.addEventListener('animationend', () => element.classList.remove('spring'), { once: true })
 }

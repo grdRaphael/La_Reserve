@@ -154,7 +154,7 @@ export function rejectGestures(photoId: string): Gesture[] {
   return [{ type: 'photo.reject', photoId }]
 }
 
-/** Petits mots d'encouragement (le ticket n°25 en ajoutera d'autres). */
+/** Mots d'encouragement (ticket n°25) : une vingtaine, pour ne jamais lasser. */
 export const CHEERS = [
   'Hey, trop bien !',
   'Joli !',
@@ -166,6 +166,18 @@ export const CHEERS = [
   'Et une de plus !',
   'Super !',
   'Magnifique !',
+  'Quel regard !',
+  'Belle prise !',
+  'Tu gères !',
+  'Encore une !',
+  'Superbe !',
+  'Waouh !',
+  'Bel œil !',
+  'La Réserve grandit !',
+  'Quel voyage !',
+  'Trop beau !',
+  'En plein dans le mille !',
+  'Au top !',
 ] as const
 
 /** Un mot au hasard, jamais deux fois le même à la suite. */

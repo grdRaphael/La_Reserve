@@ -12,7 +12,7 @@ import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { PHOTOS_PER_MILESTONE, type TagKind } from '../../shared/constants'
 import { createTag } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
-import { burstFrom, fireworkColors } from '../lib/fireworks'
+import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
 import { rankQuickTags } from '../lib/quickTags'
 import {
@@ -182,6 +182,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       playPop(1 + Math.random() * 0.25)
       vibrate()
       cheer(info?.emoji ?? '✨', info?.color ?? '#F2A93B')
+      spring(button)
       button?.blur()
       const updated = { ...draft, category, subjects: [] }
       setDraft(updated)
@@ -198,12 +199,17 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (!wasChosen) {
         playPop(1.2 + Math.random() * 0.3)
         vibrate()
-        burstFrom(button, fireworkColors(subject.id, subject.color))
+        // Plusieurs sujets : leurs couleurs se mélangent dans le feu d'artifice (ticket n°26).
+        const chosen = [...draft.subjects.map((c) => subjects.find((s) => s.id === c.id)), subject].filter(
+          (item) => item !== undefined,
+        )
+        burstFrom(button, mixedColors(chosen))
+        spring(button)
         cheer(subject.emoji ?? '✨', subject.color ?? '#F2A93B')
       }
       setDraft(toggleSubject(draft, { id: subject.id, via }))
     },
-    [draft, cheer],
+    [draft, cheer, subjects],
   )
 
   /** « Autre… » ne trouve pas le sujet : on le crée dans la catégorie choisie, et on le pose. */
@@ -255,11 +261,20 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
 
   /** Un axe de l'appréciation choisi ; les deux choisis, la photo est terminée. */
   const rate = useCallback(
-    (patch: Pick<Partial<Draft>, 'love' | 'sharpness'>) => {
+    (patch: Pick<Partial<Draft>, 'love' | 'sharpness'>, button: HTMLElement | null = null) => {
       if (!draft) return
       unlockAudio()
       playPop(0.9 + Math.random() * 0.2)
       vibrate()
+      spring(button)
+      if (patch.love === 4) {
+        // « Waouh » : grand feu d'artifice aux couleurs de la photo (ticket n°26).
+        const colors = mixedColors(
+          draft.subjects.map((c) => subjects.find((s) => s.id === c.id)).filter((item) => item !== undefined),
+        )
+        const category = CATEGORIES.find((c) => c.id === draft.category)
+        burstFrom(button, colors.length > 0 ? colors : [category?.color ?? '#FF8FAB', '#FF8FAB'], true)
+      }
       const updated = { ...draft, ...patch }
       setDraft(updated)
       if (finishing.current) clearTimeout(finishing.current)
@@ -273,7 +288,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         }, 250)
       }
     },
-    [draft, finish, cheer],
+    [draft, finish, cheer, subjects],
   )
 
   useEffect(
@@ -535,8 +550,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           <RatingStep
             love={draft.love}
             sharpness={draft.sharpness}
-            onLove={(love) => rate({ love })}
-            onSharpness={(sharpness) => rate({ sharpness })}
+            onLove={(love, button) => rate({ love }, button)}
+            onSharpness={(sharpness, button) => rate({ sharpness }, button)}
             onZoom={() => setZooming(true)}
             onBack={back}
             backLabel={previousStep('rating', draft.category) === 'subject' ? 'Sujet' : 'Catégorie'}

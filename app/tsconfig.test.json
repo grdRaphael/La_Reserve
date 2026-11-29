@@ -2,7 +2,7 @@
   "compilerOptions": {
     "composite": true,
     "target": "ES2022",
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
@@ -24,6 +24,7 @@
     "src/lib/quickTags.ts",
     "src/lib/history.ts",
     "src/lib/swipe.ts",
-    "src/lib/exportData.ts"
+    "src/lib/exportData.ts",
+    "src/lib/fireworks.ts"
   ]
 }

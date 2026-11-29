@@ -107,6 +107,11 @@ describe('les étapes d’une photo', () => {
 })
 
 describe('mots d’encouragement', () => {
+  it('en propose une vingtaine, tous différents', () => {
+    expect(CHEERS.length).toBeGreaterThanOrEqual(20)
+    expect(new Set(CHEERS).size).toBe(CHEERS.length)
+  })
+
   it('ne répète jamais deux fois le même mot à la suite', () => {
     let previous: string | null = null
     for (let i = 0; i < 200; i++) {
