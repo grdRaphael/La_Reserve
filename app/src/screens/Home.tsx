@@ -11,7 +11,15 @@ const LABELS: Record<keyof HealthResponse['checks'], string> = {
 }
 
 /** Accueil provisoire : état de l'app et accès au tri (la Réserve viendra plus tard). */
-export function Home({ onStart, onOpenTags }: { onStart: () => void; onOpenTags: () => void }) {
+export function Home({
+  onStart,
+  onOpenTags,
+  onOpenTrash,
+}: {
+  onStart: () => void
+  onOpenTags: () => void
+  onOpenTrash: () => void
+}) {
   const [status, setStatus] = useState<Status>({ state: 'loading' })
 
   useEffect(() => {
@@ -33,6 +41,9 @@ export function Home({ onStart, onOpenTags }: { onStart: () => void; onOpenTags:
       </button>
       <button type="button" className="sort-link" onClick={onOpenTags}>
         🏷️ Mes tags
+      </button>
+      <button type="button" className="sort-link" onClick={onOpenTrash}>
+        🗑️ Corbeille
       </button>
 
       <section className="status" aria-live="polite">

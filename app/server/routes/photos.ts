@@ -1,6 +1,12 @@
-import { and, asc, count, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, lt } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { type NextPhotosResponse, nextPhotosQuery, type PhotoCard } from '../../shared/api'
+import {
+  type NextPhotosResponse,
+  nextPhotosQuery,
+  type PhotoCard,
+  type RejectedPhotosResponse,
+  rejectedPhotosQuery,
+} from '../../shared/api'
 import { getDb } from '../db/client'
 import { photo, photoSuggestion } from '../db/schema'
 import type { AppEnv } from '../env'
@@ -64,6 +70,53 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
   )
 
   const body: NextPhotosResponse = { photos, remaining: totals?.remaining ?? 0 }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+/** Corbeille (ticket n°24) : les photos écartées, pour les revoir et les restaurer. */
+photoRoutes.get('/rejected', validate('query', rejectedPhotosQuery), async (c) => {
+  const secret = c.env.IMAGE_SIGNING_KEY
+  if (!secret) return c.json({ error: 'Images not configured' }, 503)
+
+  const { limit, before } = c.req.valid('query')
+  const db = getDb(c.env.DB)
+  const rejected = eq(photo.status, 'rejected')
+
+  const [rows, [totals]] = await db.batch([
+    db
+      .select({
+        id: photo.id,
+        rank: photo.shuffleRank,
+        folder: photo.folder,
+        takenAt: photo.takenAt,
+        width: photo.width,
+        height: photo.height,
+        burstId: photo.burstId,
+        thumbKey: photo.thumbKey,
+        displayKey: photo.displayKey,
+        sortedAt: photo.sortedAt,
+      })
+      .from(photo)
+      .where(before === undefined ? rejected : and(rejected, lt(photo.sortedAt, new Date(before))))
+      .orderBy(desc(photo.sortedAt))
+      .limit(limit),
+    db.select({ total: count() }).from(photo).where(rejected),
+  ])
+
+  const photos: PhotoCard[] = await Promise.all(
+    rows.map(async ({ thumbKey, displayKey, sortedAt: _sortedAt, ...row }) => ({
+      ...row,
+      thumbUrl: await signImageUrl(thumbKey, secret),
+      displayUrl: await signImageUrl(displayKey, secret),
+      suggestions: [],
+    })),
+  )
+  const last = rows.at(-1)?.sortedAt
+  const body: RejectedPhotosResponse = {
+    photos,
+    total: totals?.total ?? 0,
+    nextBefore: rows.length === limit && last ? last.getTime() : null,
+  }
   return c.json(body, 200, { 'Cache-Control': 'no-store' })
 })
 

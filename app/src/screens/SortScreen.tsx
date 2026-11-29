@@ -1,4 +1,12 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import type { PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import type { TagKind } from '../../shared/constants'
@@ -27,6 +35,7 @@ import {
 import { outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
+import { isRejectSwipe, REJECT_DISTANCE, swipeOffset } from '../lib/swipe'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSubjects } from '../lib/useSubjects'
@@ -74,6 +83,10 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [zooming, setZooming] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  /** Glissement vers le bas en cours (ticket n°24) : décalage de la photo, en pixels. */
+  const [dragY, setDragY] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const dragStart = useRef<{ x: number; y: number } | null>(null)
   const { history, add: addToHistory, remove: removeFromHistory } = useHistory()
   const finishing = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -83,6 +96,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     setDraft(newDraft(current.id, { width: current.width, height: current.height }))
     setStep('category')
     setZooming(false)
+    setDragY(0)
   }
 
   const cheer = useCallback((emoji: string, color: string) => {
@@ -280,6 +294,37 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     [queue, removeFromHistory],
   )
 
+  /** Glisser la photo vers le bas pour l'écarter (ticket n°24). */
+  const swipeHandlers = {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!queue.getState().current) return
+      dragStart.current = { x: event.clientX, y: event.clientY }
+      setDragging(true)
+      event.currentTarget.setPointerCapture(event.pointerId)
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const start = dragStart.current
+      if (start) setDragY(swipeOffset(event.clientX - start.x, event.clientY - start.y))
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const start = dragStart.current
+      dragStart.current = null
+      setDragging(false)
+      if (start && isRejectSwipe(event.clientX - start.x, event.clientY - start.y)) {
+        // La photo file vers le bas, puis la suivante apparaît.
+        setDragY(window.innerHeight)
+        setTimeout(reject, 180)
+      } else {
+        setDragY(0)
+      }
+    },
+    onPointerCancel: () => {
+      dragStart.current = null
+      setDragging(false)
+      setDragY(0)
+    },
+  }
+
   /** Annuler : la dernière photo triée ou écartée revient à l'écran. */
   const undo = useCallback(() => {
     const last = history[0]
@@ -392,7 +437,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </p>
       </header>
 
-      <div className="sort-stage">
+      <div className="sort-stage" {...swipeHandlers}>
+        {dragY > 0 && (
+          <p className="swipe-hint" style={{ opacity: Math.min(1, dragY / REJECT_DISTANCE) }}>
+            🗑️ Écarter
+          </p>
+        )}
         {current && draft && (
           <QuickTags
             tags={rankQuickTags(
@@ -406,7 +456,14 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           />
         )}
         {cards.map((photo) => (
-          <SortImage key={photo.id} photo={photo} onTop={photo.id === state.current?.id} onShown={onShown} />
+          <SortImage
+            key={photo.id}
+            photo={photo}
+            onTop={photo.id === state.current?.id}
+            onShown={onShown}
+            offset={photo.id === state.current?.id ? dragY : 0}
+            dragging={dragging}
+          />
         ))}
         {feedback && (
           <p
@@ -481,10 +538,15 @@ function SortImage({
   photo,
   onTop,
   onShown,
+  offset,
+  dragging,
 }: {
   photo: PhotoCard
   onTop: boolean
   onShown: (photo: PhotoCard) => void
+  /** Décalage vers le bas pendant un glissement (ticket n°24). */
+  offset: number
+  dragging: boolean
 }) {
   const ref = useRef<HTMLImageElement>(null)
 
@@ -507,6 +569,15 @@ function SortImage({
     <img
       ref={ref}
       className={onTop ? 'sort-photo on-top' : 'sort-photo'}
+      style={
+        offset > 0
+          ? {
+              transform: `translateY(${offset}px) rotate(${Math.min(offset / 40, 6)}deg)`,
+              opacity: Math.max(0.3, 1 - offset / 600),
+              transition: dragging ? 'none' : 'transform 180ms ease-in, opacity 180ms ease-in',
+            }
+          : { transition: dragging ? 'none' : 'transform 180ms ease-out' }
+      }
       src={photo.displayUrl}
       alt=""
       decoding="async"

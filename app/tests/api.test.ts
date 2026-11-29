@@ -6,6 +6,7 @@ import type {
   ImportPhoto,
   NextPhotosResponse,
   ProgressResponse,
+  RejectedPhotosResponse,
   SortEvent,
   TagsResponse,
 } from '../shared/api'
@@ -341,6 +342,37 @@ describe('POST /api/events (gestes du tri)', () => {
     expect(photoRow('photo-0003')).toMatchObject({ status: 'rejected' })
     await send(sortEvent({ type: 'photo.restore', photoId: 'photo-0003' }))
     expect(photoRow('photo-0003')).toMatchObject({ status: 'to_sort' })
+  })
+})
+
+describe('corbeille (ticket n°24)', () => {
+  it('liste les photos écartées, des plus récentes aux plus anciennes, et les restaure', async () => {
+    const photos = await seed(4)
+    await send(
+      sortEvent({ type: 'photo.reject', photoId: photos[0]?.id ?? '', createdAt: Date.UTC(2026, 10, 29, 9) }),
+    )
+    await send(
+      sortEvent({
+        type: 'photo.reject',
+        photoId: photos[2]?.id ?? '',
+        createdAt: Date.UTC(2026, 10, 29, 10),
+      }),
+    )
+
+    const res = await api.request('/api/photos/rejected?limit=1')
+    const page1 = (await res.json()) as RejectedPhotosResponse
+    expect(page1.total).toBe(2)
+    expect(page1.photos.map((p) => p.id)).toEqual([photos[2]?.id])
+    expect(page1.photos[0]?.thumbUrl).toMatch(/^\/api\/img\/thumb\//)
+    const page2 = (await (
+      await api.request(`/api/photos/rejected?limit=1&before=${page1.nextBefore}`)
+    ).json()) as RejectedPhotosResponse
+    expect(page2.photos.map((p) => p.id)).toEqual([photos[0]?.id])
+
+    await send(sortEvent({ type: 'photo.restore', photoId: photos[2]?.id ?? '' }))
+    const after = (await (await api.request('/api/photos/rejected')).json()) as RejectedPhotosResponse
+    expect(after.photos.map((p) => p.id)).toEqual([photos[0]?.id])
+    expect(photoRow(photos[2]?.id ?? '')).toMatchObject({ status: 'to_sort' })
   })
 })
 

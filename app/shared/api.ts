@@ -164,8 +164,19 @@ export type EventsResponse = {
   tokens: number
 }
 
-/** Photos écartées (corbeille, ticket n°24), des plus récentes aux plus anciennes. */
-export type RejectedPhotosResponse = { photos: PhotoCard[]; total: number }
+/** Photos écartées (corbeille, ticket n°24), des plus récemment écartées aux plus anciennes. */
+export type RejectedPhotosResponse = {
+  photos: PhotoCard[]
+  total: number
+  /** À renvoyer en `before` pour la page suivante (vide s'il n'y en a plus). */
+  nextBefore: number | null
+}
+
+export const rejectedPhotosQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(60),
+  /** Date (ms) de rejet de la dernière photo reçue : on renvoie les plus anciennes. */
+  before: z.coerce.number().int().optional(),
+})
 
 export type ProgressResponse = {
   total: number
