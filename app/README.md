@@ -36,16 +36,16 @@ En local, `.dev.vars` (non versionné) contient `APP_ENV=local`.
 Le schéma est décrit en TypeScript dans `server/db/schema.ts`. Drizzle en déduit les
 migrations SQL, rangées et versionnées dans `migrations/`. Wrangler les applique sur D1.
 
-| Table              | Contenu                                                                    |
-| ------------------ | -------------------------------------------------------------------------- |
+| Table              | Contenu                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
 | `photo`            | Une photo : fichiers R2, date, GPS, netteté, rang tiré au hasard, état du tri, catégorie, coup de cœur |
-| `tag`              | Sujets (lion…), défauts (flou, barrière…), ambiances et tags libres        |
-| `photo_tag`        | Les tags posés sur chaque photo                                            |
-| `photo_suggestion` | Les sujets proposés (nom de dossier, IA), jamais posés d'office           |
-| `photo_usage`      | Expo, Insta, Archive : proposé par les règles ou forcé à la main          |
-| `progress`         | Dernier palier fêté par sujet (le nombre de photos se calcule)            |
-| `game_state`       | Les tokens (une seule ligne)                                              |
-| `event`            | Le journal de chaque geste : annuler, statistiques, envois hors connexion |
+| `tag`              | Sujets (lion…), défauts (flou, barrière…), ambiances et tags libres                                    |
+| `photo_tag`        | Les tags posés sur chaque photo                                                                        |
+| `photo_suggestion` | Les sujets proposés (nom de dossier, IA), jamais posés d'office                                        |
+| `photo_usage`      | Expo, Insta, Archive : proposé par les règles ou forcé à la main                                       |
+| `progress`         | Dernier palier fêté par sujet (le nombre de photos se calcule)                                         |
+| `game_state`       | Les tokens (une seule ligne)                                                                           |
+| `event`            | Le journal de chaque geste : annuler, statistiques, envois hors connexion                              |
 
 Pour changer la base :
 
