@@ -75,7 +75,7 @@ export function fakeD1(db: DatabaseSync): D1Database {
   } as unknown as D1Database
 }
 
-type StoredObject = { body: Uint8Array; contentType: string; etag: string; uploaded: Date }
+type StoredObject = { body: Uint8Array<ArrayBuffer>; contentType: string; etag: string; uploaded: Date }
 
 /** Faux espace R2 en mémoire. */
 export function fakeR2(): R2Bucket & { objects: Map<string, StoredObject> } {
