@@ -1,9 +1,11 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { PhotoCard } from '../../shared/api'
+import type { PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
+import type { TagKind } from '../../shared/constants'
 import { createTag } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, fireworkColors } from '../lib/fireworks'
+import { rankQuickTags } from '../lib/quickTags'
 import {
   type ChosenSubject,
   type Draft,
@@ -15,6 +17,7 @@ import {
   previousStep,
   rejectGestures,
   type Step,
+  toggleQuickTag,
   toggleSubject,
   toggleUsage,
   usagesOf,
@@ -25,6 +28,7 @@ import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
+import { QuickTags } from './sort/QuickTags'
 import { RatingStep } from './sort/RatingStep'
 import { SubjectStep } from './sort/SubjectStep'
 import { UsageChips } from './sort/UsageChips'
@@ -46,7 +50,18 @@ type Feedback = { key: number; emoji: string; text: string; color: string }
 export function SortScreen({ onClose }: { onClose: () => void }) {
   const { queue, state } = usePhotoQueue()
   const sync = useSyncExternalStore(outbox.subscribe, outbox.getState)
-  const { subjects, counts, recent, remember, subjectsOfBurst, addSubject } = useSubjects()
+  const {
+    subjects,
+    counts,
+    recent,
+    remember,
+    subjectsOfBurst,
+    addSubject,
+    quickTags,
+    recentQuick,
+    rememberQuick,
+    addQuickTag,
+  } = useSubjects()
   const [metrics] = useState(() => new DisplayMetrics())
   const [stats, setStats] = useState<DisplayStats | null>(null)
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
@@ -91,9 +106,10 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         finished.subjects.map((subject) => subject.id),
         photo?.burstId ?? null,
       )
+      rememberQuick(finished.quickTags.map((tag) => tag.id))
       moveOn()
     },
-    [queue, remember, moveOn],
+    [queue, remember, rememberQuick, moveOn],
   )
 
   /** Passe à l'étape suivante, ou termine la photo s'il n'y en a plus. */
@@ -151,6 +167,34 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       }
     },
     [draft, addSubject, toggle],
+  )
+
+  /** Tag rapide posé ou retiré, à n'importe quelle étape (ticket n°23). */
+  const toggleQuick = useCallback(
+    (tag: TagDto) => {
+      if (!draft || tag.kind === 'subject') return
+      unlockAudio()
+      const wasApplied = draft.quickTags.some((applied) => applied.id === tag.id)
+      if (!wasApplied) playPop(1.5)
+      setDraft(toggleQuickTag(draft, { id: tag.id, kind: tag.kind }))
+    },
+    [draft],
+  )
+
+  /** « + » des tags rapides : crée le tag (ticket n°21) et le pose aussitôt. */
+  const createQuickTag = useCallback(
+    async (label: string, kind: Exclude<TagKind, 'subject'>) => {
+      try {
+        const { tag } = await createTag({ label, kind })
+        addQuickTag(tag)
+        if (draft && !draft.quickTags.some((applied) => applied.id === tag.id)) {
+          setDraft(toggleQuickTag(draft, { id: tag.id, kind: tag.kind }))
+        }
+      } catch {
+        window.alert('Impossible de créer ce tag pour le moment. Vérifie la connexion.')
+      }
+    },
+    [draft, addQuickTag],
   )
 
   const nextFromSubjects = useCallback(() => {
@@ -284,6 +328,18 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       </header>
 
       <div className="sort-stage">
+        {current && draft && (
+          <QuickTags
+            tags={rankQuickTags(
+              quickTags,
+              draft.quickTags.map((tag) => tag.id),
+              recentQuick,
+            )}
+            appliedIds={draft.quickTags.map((tag) => tag.id)}
+            onToggle={toggleQuick}
+            onCreate={createQuickTag}
+          />
+        )}
         {cards.map((photo) => (
           <SortImage key={photo.id} photo={photo} onTop={photo.id === state.current?.id} onShown={onShown} />
         ))}

@@ -20,6 +20,7 @@
     "src/lib/photoQueue.ts",
     "src/lib/outbox.ts",
     "src/lib/sortFlow.ts",
-    "src/lib/subjectSuggestions.ts"
+    "src/lib/subjectSuggestions.ts",
+    "src/lib/quickTags.ts"
   ]
 }

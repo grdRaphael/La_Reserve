@@ -1,6 +1,6 @@
 import type { SortEvent } from '../../shared/api'
 import { type CategoryId, SUBJECTS } from '../../shared/catalog'
-import type { Usage } from '../../shared/constants'
+import type { TagKind, Usage } from '../../shared/constants'
 import { resolveUsages, suggestUsages } from '../../shared/usageRules'
 
 /** Un geste du tri, sans son identifiant ni son heure (ajoutés à l'enregistrement). */
@@ -43,15 +43,41 @@ export type Draft = {
   height: number
   /** Usages changés à la main ; les autres suivent les règles (ticket n°20). */
   usageOverrides: Partial<Record<Usage, boolean>>
+  /** Tags rapides posés sur la photo (ticket n°23) : défauts, ambiances, tags libres. */
+  quickTags: QuickTag[]
 }
 
+/** Un tag rapide posé, avec son type (un « défaut » retire l'Expo). */
+export type QuickTag = { id: string; kind: TagKind }
+
 export function newDraft(photoId: string, size = { width: 0, height: 0 }): Draft {
-  return { photoId, category: null, subjects: [], love: null, sharpness: null, ...size, usageOverrides: {} }
+  return {
+    photoId,
+    category: null,
+    subjects: [],
+    love: null,
+    sharpness: null,
+    ...size,
+    usageOverrides: {},
+    quickTags: [],
+  }
 }
 
 /** Usages affichés pour la photo : ceux des règles, sauf ceux qu'elle a changés. */
 export function usagesOf(draft: Draft) {
-  return resolveUsages(suggestUsages(draft), draft.usageOverrides)
+  const hasDefect = draft.quickTags.some((tag) => tag.kind === 'defect')
+  return resolveUsages(suggestUsages({ ...draft, hasDefect }), draft.usageOverrides)
+}
+
+/** Pose ou retire un tag rapide. */
+export function toggleQuickTag(draft: Draft, tag: QuickTag): Draft {
+  const already = draft.quickTags.some((applied) => applied.id === tag.id)
+  return {
+    ...draft,
+    quickTags: already
+      ? draft.quickTags.filter((applied) => applied.id !== tag.id)
+      : [...draft.quickTags, tag],
+  }
 }
 
 /** Un tap sur un usage l'inverse (et le marque comme choisi à la main). */
@@ -104,6 +130,9 @@ export function gesturesForDraft(draft: Draft): Gesture[] {
     gestures.push({ type: 'photo.categorize', photoId: draft.photoId, category: draft.category })
   for (const subject of draft.subjects) {
     gestures.push({ type: 'photo.tag', photoId: draft.photoId, tagId: subject.id, via: subject.via })
+  }
+  for (const tag of draft.quickTags) {
+    gestures.push({ type: 'photo.tag', photoId: draft.photoId, tagId: tag.id })
   }
   if (draft.love !== null || draft.sharpness !== null) {
     gestures.push({

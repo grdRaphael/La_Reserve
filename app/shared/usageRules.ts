@@ -12,6 +12,8 @@ export type UsageInput = {
   /** Dimensions de l'original, en pixels. */
   width: number
   height: number
+  /** Un tag « défaut » (barrière, reflet…) : pas d'Expo, sauf choix à la main (ticket n°21). */
+  hasDefect?: boolean
 }
 
 /** A3 à 300 dpi : 3 508 × 4 961 px. Format par défaut tant que l'expo n'est pas définie (ticket n°50). */
@@ -32,10 +34,16 @@ export function printable(width: number, height: number): boolean {
 }
 
 /** Usages proposés par les règles. */
-export function suggestUsages({ love, sharpness, width, height }: UsageInput): Record<Usage, boolean> {
+export function suggestUsages({
+  love,
+  sharpness,
+  width,
+  height,
+  hasDefect = false,
+}: UsageInput): Record<Usage, boolean> {
   const liked = love !== null && love >= 3
   return {
-    expo: liked && sharpness === 3 && printable(width, height),
+    expo: liked && sharpness === 3 && printable(width, height) && !hasDefect,
     insta: liked && sharpness !== null && sharpness >= 2 && Math.min(width, height) >= INSTAGRAM_MIN_SIDE,
     archive: love === null || love >= 2,
   }
