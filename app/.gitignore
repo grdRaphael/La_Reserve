@@ -4,3 +4,5 @@ dev-dist/
 .wrangler/
 .dev.vars
 *.tsbuildinfo
+.prod.vars
+.preview.vars
