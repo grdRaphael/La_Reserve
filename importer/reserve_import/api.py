@@ -72,6 +72,14 @@ class ApiClient:
     def put_file(self, key: str, data: bytes, content_type: str = "image/webp") -> None:
         self._request("PUT", "/files/" + quote(key), data=data, headers={"Content-Type": content_type})
 
+    def restore_wipe(self) -> None:
+        """Restauration, étape 1 : vide toutes les tables en ligne."""
+        self._request("POST", "/restore/wipe")
+
+    def restore_rows(self, table: str, rows: list[dict]) -> None:
+        """Restauration, étape 2 : réinsère un paquet de lignes d'une table."""
+        self._request("POST", f"/restore/{table}", json={"rows": rows})
+
     def register(self, records: list[dict]) -> dict:
         """Crée ou met à jour les fiches (100 au plus par appel)."""
         created = updated = 0

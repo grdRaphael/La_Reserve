@@ -973,3 +973,18 @@ h1 {
   min-height: 0;
   object-fit: contain;
 }
+
+.backup-panel {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.backup-actions .sort-link {
+  margin: 4px;
+}

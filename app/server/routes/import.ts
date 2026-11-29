@@ -8,6 +8,7 @@ import { photo, photoSuggestion, tag } from '../db/schema'
 import type { AppEnv } from '../env'
 import { isImageKey } from '../images'
 import { validate } from '../validate'
+import { restoreRoutes } from './backup'
 
 const IMAGE_TYPES = ['image/webp', 'image/avif', 'image/jpeg']
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024
@@ -43,6 +44,9 @@ function randomRank(): number {
 
 export const importRoutes = new Hono<AppEnv>()
 importRoutes.use('*', requireImportToken)
+
+/** Restauration d'une sauvegarde (ticket n°27), réservée au script sur l'ordinateur. */
+importRoutes.route('/restore', restoreRoutes)
 
 /** Met à jour les sujets de la liste de départ (à appeler au début de chaque import). */
 importRoutes.post('/catalog', async (c) => {

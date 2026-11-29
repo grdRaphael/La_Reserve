@@ -75,7 +75,7 @@ export function fakeD1(db: DatabaseSync): D1Database {
   } as unknown as D1Database
 }
 
-type StoredObject = { body: Uint8Array; contentType: string; etag: string }
+type StoredObject = { body: Uint8Array; contentType: string; etag: string; uploaded: Date }
 
 /** Faux espace R2 en mémoire. */
 export function fakeR2(): R2Bucket & { objects: Map<string, StoredObject> } {
@@ -96,8 +96,23 @@ export function fakeR2(): R2Bucket & { objects: Map<string, StoredObject> } {
     async put(key: string, value: ArrayBuffer, options?: R2PutOptions) {
       const contentType = (options?.httpMetadata as R2HTTPMetadata | undefined)?.contentType ?? ''
       version += 1
-      objects.set(key, { body: new Uint8Array(value), contentType, etag: `v${version}` })
+      objects.set(key, {
+        body: new Uint8Array(value),
+        contentType,
+        etag: `v${version}`,
+        uploaded: new Date(),
+      })
       return null
+    },
+    async list(options?: { prefix?: string }) {
+      const prefix = options?.prefix ?? ''
+      const listed = [...objects.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, stored]) => ({ key, size: stored.body.byteLength, uploaded: stored.uploaded }))
+      return { objects: listed, truncated: false }
+    },
+    async delete(keys: string | string[]) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key)
     },
     async head(key: string) {
       const stored = objects.get(key)

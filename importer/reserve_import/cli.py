@@ -87,6 +87,31 @@ def confirm(question: str) -> bool:
     return answer in ("", "o", "oui", "y", "yes")
 
 
+def restore_command(path: Path, settings: Path, yes: bool) -> int:
+    """Restaure une sauvegarde après une confirmation explicite."""
+    from .restore import read_backup, restore
+
+    try:
+        backup = read_backup(path)
+    except (OSError, ValueError) as err:
+        print(f"Sauvegarde illisible : {err}")
+        return 1
+    photos = len(backup["tables"].get("photo", []))
+    print(f"Sauvegarde du {backup.get('createdAt', '?')} : {photos} photos.")
+    print("ATTENTION : toutes les données en ligne (tri, tags, progression) seront remplacées.")
+    if not yes and input("Tape RESTAURER pour confirmer : ").strip() != "RESTAURER":
+        print("Rien n'a été changé.")
+        return 0
+    client = ApiClient(load_config(settings))
+    try:
+        counts = restore(client, backup, on_progress=lambda table, n: print(f"  {table} : {n} lignes"))
+    except ApiError as err:
+        print(f"La restauration a échoué : {err}")
+        return 1
+    print(f"Restauration terminée ({sum(counts.values())} lignes).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="reserve-import",
@@ -100,9 +125,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--oui", action="store_true", help="ne pas demander de confirmation")
     parser.add_argument("--processus", type=int, help="nombre de photos préparées en parallèle")
     parser.add_argument(
+        "--restaurer",
+        type=Path,
+        metavar="SAUVEGARDE",
+        help="remplacer toutes les données en ligne par cette sauvegarde (.json ou .json.gz)",
+    )
+    parser.add_argument(
         "--reglages", type=Path, default=CONFIG_FILE, metavar="FICHIER", help="fichier de réglages à utiliser"
     )
     args = parser.parse_args(argv)
+
+    if args.restaurer:
+        return restore_command(args.restaurer, args.reglages, args.oui)
 
     root = args.dossier or pick_folder()
     if not root or not root.is_dir():

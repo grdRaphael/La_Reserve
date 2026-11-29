@@ -23,6 +23,7 @@
     "src/lib/subjectSuggestions.ts",
     "src/lib/quickTags.ts",
     "src/lib/history.ts",
-    "src/lib/swipe.ts"
+    "src/lib/swipe.ts",
+    "src/lib/exportData.ts"
   ]
 }

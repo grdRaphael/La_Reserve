@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HealthResponse } from '../../shared/health'
 import { apiGet } from '../lib/api'
+import { BackupPanel } from './BackupPanel'
 
 type Status = { state: 'loading' } | { state: 'ready'; health: HealthResponse } | { state: 'error' }
 
@@ -63,6 +64,8 @@ export function Home({
           </>
         )}
       </section>
+
+      <BackupPanel />
 
       <p className="hint">Sur iPhone : Partager → « Sur l'écran d'accueil » pour installer l'app.</p>
     </main>
