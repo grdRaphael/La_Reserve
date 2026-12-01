@@ -115,20 +115,107 @@ h1 {
 .sort {
   position: fixed;
   inset: 0;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  background: #000;
+  display: flex;
+  flex-direction: column;
+  /* Fond adaptatif (ticket n°30) : la couleur vient de la photo, le dégradé l'adoucit. */
+  background-color: var(--ambient, #5b4b9a);
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.16), transparent 70%),
+    linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
+  transition: background-color 600ms ease;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Glissement pour écarter : le fond se teinte peu à peu de la couleur de l'action. */
+.sort::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(255 92 122 / 0.55), rgb(120 20 50 / 0.65));
+  opacity: calc(var(--swipe, 0) * 0.9);
+  pointer-events: none;
+  z-index: 0;
+}
+
+:where(.sort > *) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Effet verre : boutons et pastilles translucides posés sur le fond. */
+.glass,
+.glass-round {
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.glass-round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    opacity 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.glass-round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.glass-round:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .sort-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: max(env(safe-area-inset-top), 8px) 12px 4px;
+  gap: 8px;
+  padding: max(env(safe-area-inset-top), 10px) 14px 6px;
+}
+
+.sort-pill {
+  flex: 1;
+  min-width: 0;
+  max-width: 260px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.sort-pill-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sort-pill-sub {
+  margin: 1px 0 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 0.62);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sort-back {
@@ -140,16 +227,6 @@ h1 {
   color: var(--text);
   font-size: 22px;
   cursor: pointer;
-}
-
-.sort-count {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .sync-dot {
@@ -165,23 +242,67 @@ h1 {
 
 .sort-stage {
   position: relative;
+  flex: 1;
   min-height: 0;
+  padding: 6px 10px 4px;
   /* Le glissement vers le bas écarte la photo : pas de défilement de la page. */
   touch-action: none;
 }
 
-.sort-photo {
-  position: absolute;
-  inset: 0;
+/* Le paquet : les cartes se superposent au centre, la suivante juste derrière. */
+.sort-deck {
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  z-index: 0;
-  pointer-events: none;
+  container-type: size;
 }
 
-.sort-photo.on-top {
+.sort-card {
+  grid-area: 1 / 1;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: 26px;
+  background: rgb(0 0 0 / 0.25);
+  box-shadow:
+    0 18px 40px rgb(0 0 0 / 0.35),
+    0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    filter 260ms ease,
+    opacity 260ms ease;
+}
+
+.sort-card.on-top {
   z-index: 1;
+}
+
+.sort-card.behind {
+  z-index: 0;
+  transform: translateY(-18px) scale(0.9);
+  filter: brightness(0.55) saturate(0.8);
+}
+
+/* Pendant le glissement, la suivante avance déjà à sa place. */
+.sort.swiping .sort-card.behind {
+  transform: translateY(calc(-18px * (1 - var(--swipe, 0)))) scale(calc(0.9 + 0.08 * var(--swipe, 0)));
+  filter: brightness(calc(0.55 + 0.35 * var(--swipe, 0))) saturate(0.9);
+  transition: none;
+}
+
+.sort.swiping .quick-tags,
+.sort.swiping .subject-gauge {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.sort-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .sort-message {
@@ -207,14 +328,15 @@ h1 {
 .sort-step {
   /* Hauteur stable d'une étape à l'autre : la photo ne saute pas. */
   min-height: 268px;
-  padding: 8px 12px max(env(safe-area-inset-bottom), 12px);
+  padding: 8px 14px max(env(safe-area-inset-bottom), 12px);
 }
 
 .sort-question {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   text-align: center;
   font-size: 15px;
-  color: var(--muted);
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.78);
 }
 
 .choice-grid {
@@ -231,12 +353,14 @@ h1 {
   gap: 4px;
   min-height: 72px;
   padding: 8px 4px;
-  border: 2px solid color-mix(in srgb, var(--choice-color, #8d99ae) 55%, transparent);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--choice-color, #8d99ae) 18%, var(--surface));
-  color: var(--text);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--choice-color, #fff) 16%, rgb(255 255 255 / 0.1));
+  color: #fff;
   font: inherit;
   cursor: pointer;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   transition:
     transform 120ms ease,
     background-color 120ms ease,
@@ -249,9 +373,9 @@ h1 {
 }
 
 .choice-button.selected {
-  border-color: var(--choice-color, var(--accent));
-  background: color-mix(in srgb, var(--choice-color, #8d99ae) 55%, var(--surface));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--choice-color, #8d99ae) 40%, transparent);
+  border-color: color-mix(in srgb, var(--choice-color, #fff) 80%, #fff);
+  background: color-mix(in srgb, var(--choice-color, #fff) 62%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--choice-color, #000) 35%, transparent);
 }
 
 .choice-button.other {
@@ -280,9 +404,10 @@ h1 {
   padding: 8px 16px;
   border: 0;
   background: none;
-  color: var(--muted);
+  color: rgb(255 255 255 / 0.7);
   font: inherit;
   font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -307,28 +432,27 @@ h1 {
 .step-next {
   position: relative;
   overflow: hidden;
-  min-height: 44px;
-  padding: 0 20px;
+  min-height: 46px;
+  padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
+  background: #fff;
+  color: #1b1530;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
 /* Barre qui se remplit : l'étape se valide toute seule à la fin. */
 .step-next.counting {
-  background: color-mix(in srgb, var(--accent) 35%, var(--surface));
+  background: rgb(255 255 255 / 0.75);
 }
 
 .step-next.counting::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--accent);
-  opacity: 0.55;
+  background: #fff;
   transform-origin: left;
   animation: countdown var(--countdown) linear forwards;
   z-index: 0;
@@ -378,14 +502,16 @@ h1 {
   gap: 2px;
   min-height: 52px;
   padding: 6px 4px;
-  border: 2px solid transparent;
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   transition:
     transform 120ms ease,
     background-color 120ms ease;
@@ -401,8 +527,9 @@ h1 {
 }
 
 .rating-button.selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 40%, var(--surface));
+  border-color: #fff;
+  background: rgb(255 255 255 / 0.85);
+  color: #1b1530;
 }
 
 .rating-emoji {
@@ -423,12 +550,13 @@ h1 {
   gap: 4px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  border: 1px dashed rgb(255 255 255 / 0.45);
   border-radius: 999px;
   background: none;
-  color: var(--muted);
+  color: rgb(255 255 255 / 0.75);
   font: inherit;
   font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -736,9 +864,11 @@ h1 {
   flex: none;
   min-width: 44px;
   min-height: 44px;
-  border: 0;
+  border: 1px solid rgb(255 255 255 / 0.18);
   border-radius: 999px;
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(255 255 255 / 0.14);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   color: #fff;
   font: inherit;
   font-size: 15px;
@@ -765,15 +895,15 @@ h1 {
   padding: 0 14px;
   border: 1.5px solid color-mix(in srgb, var(--chip-color, #fff) 80%, transparent);
   border-radius: 999px;
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(255 255 255 / 0.14);
   color: #fff;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -857,8 +987,7 @@ h1 {
 
 .sort-tools {
   display: flex;
-  gap: 6px;
-  margin-right: auto;
+  gap: 8px;
 }
 
 .sort-tool {
@@ -943,17 +1072,63 @@ h1 {
 
 .swipe-hint {
   position: absolute;
-  top: 16px;
-  left: 50%;
-  z-index: 5;
+  top: 3%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  filter: drop-shadow(0 4px 14px rgb(0 0 0 / 0.45));
+  display: grid;
+  justify-items: center;
+  gap: 6px;
   margin: 0;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: var(--ko);
-  color: #14110f;
-  font-weight: 700;
-  transform: translateX(-50%);
+  color: #fff;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  opacity: var(--swipe, 0);
+  transform: scale(calc(0.7 + var(--swipe, 0) * 0.3));
   pointer-events: none;
+}
+
+.sort-deck {
+  position: relative;
+  z-index: 1;
+}
+
+/* Barre de la partie (ticket n°30) : écartées à gauche, gardées à droite. */
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 32px 0;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-bar-track {
+  display: flex;
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.session-bar-rejected {
+  background: #ff8fa6;
+}
+
+.session-bar-kept {
+  background: #7ee2a8;
+}
+
+.session-bar-count.rejected {
+  color: #ffb3c2;
+}
+
+.session-bar-count.kept {
+  color: #a6f0c4;
 }
 
 .trash-view {
@@ -992,28 +1167,31 @@ h1 {
 /* ── Paliers et tokens (ticket n°28) ───────────────────────────────── */
 
 .sort-tokens {
-  margin-right: 8px;
-  color: var(--accent);
-  font-weight: 600;
+  font-size: 13px;
+  color: #ffd27a;
+  font-weight: 700;
 }
 
 .subject-gauge {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: 18px;
+  bottom: 14px;
   z-index: 3;
   margin: 0;
   padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 0.2);
   border-radius: 999px;
   background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--accent) 70%, transparent) calc(var(--gauge) * 100%),
+      color-mix(in srgb, var(--accent) 75%, transparent) calc(var(--gauge) * 100%),
       transparent 0
     )
-    rgb(0 0 0 / 0.55);
+    rgb(0 0 0 / 0.35);
   color: #fff;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   pointer-events: none;
 }
 
@@ -1082,15 +1260,6 @@ h1 {
 }
 
 /* ── Sessions courtes (ticket n°29) ────────────────────────────────── */
-
-.sort-session {
-  margin-right: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.12);
-  color: var(--text);
-  font-weight: 600;
-}
 
 .session-dialog {
   position: fixed;

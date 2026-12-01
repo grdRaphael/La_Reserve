@@ -26,6 +26,8 @@
     "src/lib/swipe.ts",
     "src/lib/exportData.ts",
     "src/lib/fireworks.ts",
-    "src/lib/session.ts"
+    "src/lib/session.ts",
+    "src/lib/ambient.ts",
+    "src/lib/photoContext.ts"
   ]
 }

@@ -10,10 +10,12 @@ import {
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { PHOTOS_PER_MILESTONE, type TagKind } from '../../shared/constants'
+import { type Ambient, ambientCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
+import { photoContext } from '../lib/photoContext'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
 import {
@@ -44,6 +46,7 @@ import { useSubjects } from '../lib/useSubjects'
 import { CategoryStep } from './sort/CategoryStep'
 import { Celebration } from './sort/Celebration'
 import { HistorySheet } from './sort/HistorySheet'
+import { CloseIcon, HistoryIcon, TrashIcon, UndoIcon } from './sort/Icons'
 import { QuickTags } from './sort/QuickTags'
 import { RatingStep } from './sort/RatingStep'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
@@ -110,6 +113,24 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const finishing = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const current = state.current
+  const upcoming = state.next
+
+  /** Fond adaptatif (ticket n°30) : calculé d'après la vignette, celui de la suivante à l'avance. */
+  const [ambient, setAmbient] = useState<Ambient>(DEFAULT_AMBIENT)
+  useEffect(() => {
+    if (!current) return
+    let live = true
+    ambientOf(current)
+      .then((value) => {
+        if (live) setAmbient(value)
+      })
+      .catch(() => {})
+    if (upcoming) ambientOf(upcoming).catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [current, upcoming])
+
   // Nouvelle photo : on repart de l'étape 1 avec une fiche vierge.
   if (current && draft?.photoId !== current.id) {
     // Reprise exacte (ticket n°29) : si l'app a été fermée en plein milieu de cette photo,
@@ -463,59 +484,72 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       : []
 
   return (
-    <main className="sort">
+    <main
+      className={dragY > 0 ? 'sort swiping' : 'sort'}
+      style={
+        {
+          '--ambient': ambientCss(ambient),
+          '--swipe': Math.min(1, dragY / REJECT_DISTANCE),
+        } as CSSProperties
+      }
+    >
       <header className="sort-top">
-        <button type="button" className="sort-back" onClick={onClose} aria-label="Retour à l'accueil">
-          ←
+        <button type="button" className="glass-round" onClick={onClose} aria-label="Retour à l'accueil">
+          <CloseIcon />
         </button>
+        <div className="sort-pill glass" aria-live="polite">
+          <p className="sort-pill-title">
+            {session && isActive(session) && session.goal !== null ? (
+              <span title="Partie en cours">
+                {session.done}/{session.goal} · {Math.round((session.done / session.goal) * 100)} %
+              </span>
+            ) : (
+              <span>{state.remaining} à trier</span>
+            )}
+            <span className="sort-tokens" title="Tokens gagnés">
+              🪙 {tokens}
+            </span>
+            {sync.pending > 0 && (
+              <span
+                role="img"
+                className={sync.error ? 'sync-dot offline' : 'sync-dot'}
+                title={
+                  sync.error
+                    ? `${sync.pending} geste(s) en attente : envoi dès le retour du réseau`
+                    : `${sync.pending} geste(s) en cours d'envoi`
+                }
+                aria-label={sync.error ? 'Hors connexion, rien n’est perdu' : 'Envoi en cours'}
+              />
+            )}
+          </p>
+          {current && <p className="sort-pill-sub">{photoContext(current)}</p>}
+        </div>
         <div className="sort-tools">
           <button
             type="button"
-            className="sort-tool"
+            className="glass-round"
             onClick={undo}
             disabled={history.length === 0}
             aria-label="Annuler la dernière photo"
           >
-            ↶ Annuler
+            <UndoIcon />
           </button>
           <button
             type="button"
-            className="sort-tool"
+            className="glass-round"
             onClick={() => setShowHistory(true)}
             aria-label="Dernières photos"
           >
-            🕘
+            <HistoryIcon />
           </button>
         </div>
-        <p className="sort-count" aria-live="polite">
-          <span className="sort-tokens" title="Tokens gagnés">
-            🪙 {tokens}
-          </span>
-          {session && isActive(session) && session.goal !== null && (
-            <span className="sort-session" title="Partie en cours">
-              {session.done}/{session.goal}
-            </span>
-          )}
-          {state.remaining} photo{state.remaining > 1 ? 's' : ''} à trier
-          {sync.pending > 0 && (
-            <span
-              role="img"
-              className={sync.error ? 'sync-dot offline' : 'sync-dot'}
-              title={
-                sync.error
-                  ? `${sync.pending} geste(s) en attente : envoi dès le retour du réseau`
-                  : `${sync.pending} geste(s) en cours d'envoi`
-              }
-              aria-label={sync.error ? 'Hors connexion, rien n’est perdu' : 'Envoi en cours'}
-            />
-          )}
-        </p>
       </header>
 
       <div className="sort-stage" {...swipeHandlers}>
         {dragY > 0 && (
-          <p className="swipe-hint" style={{ opacity: Math.min(1, dragY / REJECT_DISTANCE) }}>
-            🗑️ Écarter
+          <p className="swipe-hint" aria-hidden="true">
+            <TrashIcon size={56} />
+            <span>ÉCARTER</span>
           </p>
         )}
         {current && draft && (
@@ -530,16 +564,18 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             onCreate={createQuickTag}
           />
         )}
-        {cards.map((photo) => (
-          <SortImage
-            key={photo.id}
-            photo={photo}
-            onTop={photo.id === state.current?.id}
-            onShown={onShown}
-            offset={photo.id === state.current?.id ? dragY : 0}
-            dragging={dragging}
-          />
-        ))}
+        <div className="sort-deck">
+          {cards.map((photo) => (
+            <SortCard
+              key={photo.id}
+              photo={photo}
+              onTop={photo.id === state.current?.id}
+              onShown={onShown}
+              offset={photo.id === state.current?.id ? dragY : 0}
+              dragging={dragging}
+            />
+          ))}
+        </div>
         {lastSubject && (
           <SubjectGauge
             subject={subjects.find((s) => s.id === lastSubject)}
@@ -565,6 +601,10 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           </p>
         )}
       </div>
+
+      {session && isActive(session) && session.done > 0 && (
+        <SessionBar kept={session.done - session.rejected} rejected={session.rejected} />
+      )}
 
       {showMetrics && stats && (
         <p className="sort-metrics">
@@ -644,7 +684,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   )
 }
 
-function SortImage({
+/**
+ * Une photo du paquet (ticket n°30) : grande carte aux coins arrondis, à la forme exacte de
+ * la photo. La suivante attend juste derrière, un peu plus petite ; au passage, la même
+ * image s'agrandit et devient la carte du dessus, sans rien recharger.
+ */
+function SortCard({
   photo,
   onTop,
   onShown,
@@ -675,25 +720,41 @@ function SortImage({
       .catch(() => onShown(photo))
   }, [onTop, onShown, photo])
 
+  const ratio = photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 3 / 2
+  const style = { '--ratio': ratio } as CSSProperties
+  if (onTop && offset > 0) {
+    style.transform = `translateY(${offset}px) rotate(${Math.min(offset / 30, 8)}deg) scale(${Math.max(0.9, 1 - offset / 2000)})`
+    style.opacity = Math.max(0.8, 1 - offset / 1500)
+    style.transition = dragging ? 'none' : 'transform 200ms ease-in, opacity 200ms ease-in'
+  }
+
   return (
-    <img
-      ref={ref}
-      className={onTop ? 'sort-photo on-top' : 'sort-photo'}
-      style={
-        offset > 0
-          ? {
-              transform: `translateY(${offset}px) rotate(${Math.min(offset / 40, 6)}deg)`,
-              opacity: Math.max(0.3, 1 - offset / 600),
-              transition: dragging ? 'none' : 'transform 180ms ease-in, opacity 180ms ease-in',
-            }
-          : { transition: dragging ? 'none' : 'transform 180ms ease-out' }
-      }
-      src={photo.displayUrl}
-      alt=""
-      decoding="async"
-      fetchPriority={onTop ? 'high' : 'auto'}
-      draggable={false}
-    />
+    <div className={onTop ? 'sort-card on-top' : 'sort-card behind'} style={style}>
+      <img
+        ref={ref}
+        className="sort-photo"
+        src={photo.displayUrl}
+        alt=""
+        decoding="async"
+        fetchPriority={onTop ? 'high' : 'auto'}
+        draggable={false}
+      />
+    </div>
+  )
+}
+
+/** Barre de la partie (ticket n°30) : photos écartées à gauche, gardées à droite. */
+function SessionBar({ kept, rejected }: { kept: number; rejected: number }) {
+  const total = kept + rejected
+  return (
+    <div className="session-bar" role="img" aria-label={`${kept} gardée(s), ${rejected} écartée(s)`}>
+      <span className="session-bar-count rejected">✕ {rejected}</span>
+      <span className="session-bar-track">
+        <span className="session-bar-rejected" style={{ flexGrow: rejected / total }} />
+        <span className="session-bar-kept" style={{ flexGrow: kept / total }} />
+      </span>
+      <span className="session-bar-count kept">{kept} ✓</span>
+    </div>
   )
 }
 
