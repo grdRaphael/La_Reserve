@@ -5,8 +5,8 @@ import { SUBJECTS } from '../../shared/catalog'
 export type SubjectOption = Pick<TagDto, 'id' | 'label' | 'emoji' | 'color' | 'category' | 'sortOrder'>
 
 export type SuggestionContext = {
-  /** Catégorie choisie à l'étape 1. */
-  category: string
+  /** Catégorie déjà connue, ou null : on propose alors des sujets de toutes les catégories. */
+  category: string | null
   /** Tous les sujets connus (liste de départ et sujets créés pendant le tri). */
   subjects: SubjectOption[]
   /** Sujets cités dans le nom du dossier de la photo. */
@@ -21,7 +21,7 @@ export type SuggestionContext = {
 }
 
 /**
- * Les 4-5 sujets les plus probables pour la photo, dans la catégorie choisie :
+ * Les 4-5 sujets les plus probables pour la photo (dans sa catégorie si elle est connue) :
  * d'abord ceux du nom du dossier, puis celui de la rafale, puis les plus récents et
  * les plus fréquents, puis l'ordre de la liste. Sans IA : l'IA viendra au ticket n°43.
  */
@@ -37,7 +37,7 @@ export function suggestSubjects(context: SuggestionContext): SubjectOption[] {
     return total
   }
   return context.subjects
-    .filter((subject) => subject.category === context.category)
+    .filter((subject) => context.category === null || subject.category === context.category)
     .map((subject) => ({ subject, score: score(subject) }))
     .sort((a, b) => b.score - a.score || a.subject.sortOrder - b.subject.sortOrder)
     .slice(0, limit)

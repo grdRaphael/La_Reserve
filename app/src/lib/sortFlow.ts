@@ -1,5 +1,5 @@
 import type { SortEvent } from '../../shared/api'
-import { type CategoryId, SUBJECTS } from '../../shared/catalog'
+import { CATEGORY_IDS, type CategoryId } from '../../shared/catalog'
 import type { TagKind, Usage } from '../../shared/constants'
 import { resolveUsages, suggestUsages } from '../../shared/usageRules'
 
@@ -9,9 +9,6 @@ export type Gesture = SortEvent extends infer E
     ? Omit<E, 'id' | 'createdAt'>
     : never
   : never
-
-/** Les étapes du tri d'une photo. */
-export type Step = 'category' | 'subject' | 'rating'
 
 /** Coup de cœur : 4 Waouh, 3 Belle, 2 Bof, 1 Nulle. */
 export const LOVE_LEVELS = [
@@ -86,27 +83,6 @@ export function toggleUsage(draft: Draft, usage: Usage): Draft {
   return { ...draft, usageOverrides: { ...draft.usageOverrides, [usage]: !current } }
 }
 
-/** Catégories qui ont des sujets à proposer (pas « Détails et objets » ni « Autre »). */
-const CATEGORIES_WITH_SUBJECTS = new Set<string>(SUBJECTS.map((subject) => subject.category))
-
-/** Les étapes à parcourir pour une photo, selon la catégorie choisie. */
-export function stepsFor(category: CategoryId | null): Step[] {
-  if (category && !CATEGORIES_WITH_SUBJECTS.has(category)) return ['category', 'rating']
-  return ['category', 'subject', 'rating']
-}
-
-/** L'étape suivante, ou « done » quand la photo est entièrement triée. */
-export function nextStep(current: Step, category: CategoryId | null): Step | 'done' {
-  const steps = stepsFor(category)
-  return steps[steps.indexOf(current) + 1] ?? 'done'
-}
-
-/** L'étape précédente (pour revenir en arrière sur la même photo). */
-export function previousStep(current: Step, category: CategoryId | null): Step | null {
-  const steps = stepsFor(category)
-  return steps[steps.indexOf(current) - 1] ?? null
-}
-
 /** Ajoute le sujet s'il n'est pas choisi, le retire sinon (plusieurs sujets possibles). */
 export function toggleSubject(draft: Draft, subject: ChosenSubject): Draft {
   const already = draft.subjects.some((chosen) => chosen.id === subject.id)
@@ -118,9 +94,63 @@ export function toggleSubject(draft: Draft, subject: ChosenSubject): Draft {
   }
 }
 
-/** L'appréciation est complète quand les deux axes sont choisis (2 taps, dans n'importe quel ordre). */
-export function isRated(draft: Draft): boolean {
-  return draft.love !== null && draft.sharpness !== null
+/**
+ * La décision finale sur une photo gardée (ticket n°30) : par un glissement ou un bouton.
+ * « Bof », « Belle » et « Waouh » donnent le coup de cœur ; « Expo » vaut un Waouh et
+ * met la photo dans l'Expo, même si les règles ne l'y auraient pas mise.
+ */
+export type Verdict = 'bof' | 'keep' | 'love' | 'expo'
+
+export const VERDICT_LOVE: Record<Verdict, number> = { bof: 2, keep: 3, love: 4, expo: 4 }
+
+/** Netteté par défaut : « Nette ». Un tap sur la puce la change (ticket n°43 la devinera). */
+export const DEFAULT_SHARPNESS = 3
+
+/** Catégorie de la photo : celle choisie, sinon celle de son premier sujet. */
+export function categoryOf(
+  draft: Draft,
+  subjects: { id: string; category: string | null }[],
+): CategoryId | null {
+  if (draft.category) return draft.category
+  for (const chosen of draft.subjects) {
+    const category = subjects.find((subject) => subject.id === chosen.id)?.category
+    if (category && (CATEGORY_IDS as readonly string[]).includes(category)) return category as CategoryId
+  }
+  return null
+}
+
+/**
+ * La photo telle qu'elle sera enregistrée, ou null s'il manque la catégorie (aucun sujet :
+ * on la demande alors d'un tap).
+ */
+export function decide(draft: Draft, verdict: Verdict, category: CategoryId | null): Draft | null {
+  const chosen = draft.category ?? category
+  if (!chosen) return null
+  return {
+    ...draft,
+    category: chosen,
+    love: VERDICT_LOVE[verdict],
+    sharpness: draft.sharpness ?? DEFAULT_SHARPNESS,
+    usageOverrides: verdict === 'expo' ? { ...draft.usageOverrides, expo: true } : draft.usageOverrides,
+  }
+}
+
+/** Puce de netteté : Nette → Légèrement floue → Floue → Nette. */
+export function cycleSharpness(draft: Draft): Draft {
+  const current = draft.sharpness ?? DEFAULT_SHARPNESS
+  return { ...draft, sharpness: current === 1 ? 3 : current - 1 }
+}
+
+/**
+ * Usages affichés avant la décision : ceux qu'aurait une photo gardée (« Belle »), avec
+ * la netteté choisie. Ils se recalculent pour de bon au moment de la décision.
+ */
+export function previewUsages(draft: Draft) {
+  return usagesOf({
+    ...draft,
+    love: draft.love ?? VERDICT_LOVE.keep,
+    sharpness: draft.sharpness ?? DEFAULT_SHARPNESS,
+  })
 }
 
 /** Les gestes à enregistrer quand la photo est entièrement triée. */

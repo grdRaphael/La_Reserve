@@ -45,6 +45,12 @@ describe('suggestions de sujets', () => {
     const result = suggestSubjects({ ...base, category: 'landscapes', fromFolder: ['lion'] })
     expect(result.map((s) => s.id)).not.toContain('lion')
   })
+
+  it('sans catégorie, mélange les catégories (main de cartes, ticket n°30)', () => {
+    const result = suggestSubjects({ ...base, category: null, fromFolder: ['savane', 'lion'] })
+    expect(result.slice(0, 2).map((s) => s.id)).toEqual(['lion', 'savane'])
+    expect(result).toHaveLength(5)
+  })
 })
 
 describe('recherche « Autre… »', () => {

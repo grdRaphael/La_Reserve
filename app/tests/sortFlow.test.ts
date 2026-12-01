@@ -2,44 +2,76 @@ import { describe, expect, it } from 'vitest'
 import { CATEGORIES } from '../shared/catalog'
 import {
   CHEERS,
+  categoryOf,
+  cycleSharpness,
   type Draft,
+  decide,
   gesturesForDraft,
-  isRated,
   LOVE_LEVELS,
   newDraft,
   nextCheer,
-  nextStep,
-  previousStep,
+  previewUsages,
   rejectGestures,
   SHARPNESS_LEVELS,
-  stepsFor,
   toggleSubject,
   toggleUsage,
   usagesOf,
 } from '../src/lib/sortFlow'
 
-describe('les étapes d’une photo', () => {
-  it('enchaîne catégorie, sujet, appréciation, puis termine', () => {
-    expect(nextStep('category', 'animals')).toBe('subject')
-    expect(nextStep('subject', 'animals')).toBe('rating')
-    expect(nextStep('rating', 'animals')).toBe('done')
-    expect(previousStep('rating', 'animals')).toBe('subject')
-    expect(previousStep('category', 'animals')).toBeNull()
+describe('le tri d’une photo', () => {
+  it('déduit la catégorie du premier sujet, sauf si elle a été choisie', () => {
+    const subjects = [
+      { id: 'lion', category: 'animals' },
+      { id: 'savane', category: 'landscapes' },
+    ]
+    const draft = toggleSubject(newDraft('p1'), { id: 'lion', via: 'suggestion' })
+    expect(categoryOf(draft, subjects)).toBe('animals')
+    expect(categoryOf({ ...draft, category: 'humans' }, subjects)).toBe('humans')
+    expect(categoryOf(newDraft('p1'), subjects)).toBeNull()
   })
 
-  it('saute l’étape du sujet pour les catégories sans sujets', () => {
-    expect(stepsFor('details')).toEqual(['category', 'rating'])
-    expect(stepsFor('other')).toEqual(['category', 'rating'])
-    expect(nextStep('category', 'details')).toBe('rating')
-    expect(previousStep('rating', 'details')).toBe('category')
-    expect(stepsFor('landscapes')).toEqual(['category', 'subject', 'rating'])
+  it('une décision donne le coup de cœur et la netteté « Nette » par défaut', () => {
+    const draft = newDraft('p1', { width: 6000, height: 4000 })
+    expect(decide(draft, 'keep', 'animals')).toMatchObject({ category: 'animals', love: 3, sharpness: 3 })
+    expect(decide(draft, 'bof', 'animals')?.love).toBe(2)
+    expect(decide(draft, 'love', 'animals')?.love).toBe(4)
+    expect(decide({ ...draft, sharpness: 1 }, 'keep', 'animals')?.sharpness).toBe(1)
   })
 
-  it('l’appréciation est complète quand les deux axes sont choisis, dans n’importe quel ordre', () => {
-    const draft = newDraft('p1')
-    expect(isRated({ ...draft, love: 4 })).toBe(false)
-    expect(isRated({ ...draft, sharpness: 2 })).toBe(false)
-    expect(isRated({ ...draft, sharpness: 2, love: 1 })).toBe(true)
+  it('sans sujet ni catégorie, la décision attend la catégorie', () => {
+    expect(decide(newDraft('p1'), 'keep', null)).toBeNull()
+  })
+
+  it('« Expo » vaut un Waouh et met la photo dans l’Expo, même floue', () => {
+    const decided = decide(
+      { ...newDraft('p1', { width: 6000, height: 4000 }), sharpness: 1 },
+      'expo',
+      'animals',
+    )
+    expect(decided?.love).toBe(4)
+    expect(usagesOf(decided as Draft).find((u) => u.usage === 'expo')).toEqual({
+      usage: 'expo',
+      enabled: true,
+      forced: true,
+    })
+  })
+
+  it('la puce de netteté tourne : Nette, Légèrement floue, Floue, Nette', () => {
+    let draft = newDraft('p1')
+    draft = cycleSharpness(draft)
+    expect(draft.sharpness).toBe(2)
+    draft = cycleSharpness(cycleSharpness(draft))
+    expect(draft.sharpness).toBe(3)
+  })
+
+  it('avant la décision, les usages affichés sont ceux d’une photo gardée', () => {
+    const draft = newDraft('p1', { width: 6000, height: 4000 })
+    expect(
+      previewUsages(draft)
+        .filter((u) => u.enabled)
+        .map((u) => u.usage),
+    ).toEqual(['expo', 'insta', 'archive'])
+    expect(previewUsages(cycleSharpness(draft)).find((u) => u.usage === 'expo')?.enabled).toBe(false)
   })
 
   it('accepte plusieurs sujets, et un second tap retire le sujet', () => {

@@ -20,37 +20,41 @@ import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
 import {
   type ChosenSubject,
+  categoryOf,
+  cycleSharpness,
+  DEFAULT_SHARPNESS,
   type Draft,
+  decide,
   gesturesForDraft,
-  isRated,
   LOVE_LEVELS,
   newDraft,
   nextCheer,
-  nextStep,
-  previousStep,
+  previewUsages,
   rejectGestures,
-  type Step,
   toggleQuickTag,
   toggleSubject,
   toggleUsage,
-  usagesOf,
+  type Verdict,
 } from '../lib/sortFlow'
 import { onServerResponse, outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
-import { isRejectSwipe, REJECT_DISTANCE, swipeOffset } from '../lib/swipe'
+import { capturePointer, readSwipe, SWIPE_LOOK, type SwipeAction, TAP_DISTANCE } from '../lib/swipe'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
-import { CategoryStep } from './sort/CategoryStep'
+import { ActionBar, SharpnessChip } from './sort/ActionBar'
+import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
+import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
-import { CloseIcon, HistoryIcon, TrashIcon, UndoIcon } from './sort/Icons'
+import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { QuickTags } from './sort/QuickTags'
-import { RatingStep } from './sort/RatingStep'
+import { ReactionBar, reactionAt } from './sort/ReactionBar'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
-import { SubjectStep } from './sort/SubjectStep'
+import { Stamps } from './sort/Stamps'
+import { SubjectSearch } from './sort/SubjectSearch'
 import { UsageChips } from './sort/UsageChips'
 import { ZoomView } from './sort/ZoomView'
 
@@ -58,14 +62,32 @@ const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
 type Feedback = { key: number; emoji: string; text: string; color: string }
 
+/** Appui long sur la photo : au bout de ce délai sans bouger, la rangée des sujets apparaît. */
+const LONG_PRESS_MS = 380
+/** Un tap court sur la photo l'ouvre en grand. */
+const TAP_MS = 300
+/** Temps de l'envol de la carte avant la photo suivante. */
+const FLY_MS = 200
+/** Combo : photos enchaînées à moins de ce délai l'une de l'autre (idée de Candy Crush). */
+const COMBO_GAP_MS = 12_000
+
+type Gesture = {
+  x: number
+  y: number
+  startedAt: number
+  mode: 'pending' | 'swipe' | 'reaction'
+  timer: ReturnType<typeof setTimeout> | null
+}
+
 /**
- * Écran de tri. Les photos arrivent dans l'ordre tiré au hasard à l'import, jamais deux
- * fois, jamais deux photos d'une même rafale à la suite (ticket n°16). Pour chaque photo,
- * les étapes s'enchaînent : catégorie (n°17), sujet (n°18), appréciation et usages (n°19, n°20). Rien n'est enregistré avant
- * la fin de la photo ; tout part alors dans la boîte d'envoi, même sans réseau.
+ * Écran de tri (ticket n°30, deuxième temps de la refonte). Tout se passe sur un seul
+ * écran : on pose les sujets avec les cartes de la main (ou un appui long sur la photo),
+ * puis on décide d'un glissement ou d'un bouton :
  *
- * Pile de cartes (leçon du spike) : la photo suivante est déjà affichée sous la photo
- * courante. Au passage, l'élément de la suivante devient la photo du dessus, sans recharger.
+ * ← écarter · → garder · → loin : Waouh · ↑ Expo · ↓ plus tard.
+ *
+ * Rien n'est enregistré avant la décision ; tout part alors dans la boîte d'envoi, même
+ * sans réseau. Les photos arrivent dans l'ordre tiré au hasard à l'import (ticket n°16).
  */
 export function SortScreen({ onClose }: { onClose: () => void }) {
   const { queue, state } = usePhotoQueue()
@@ -101,16 +123,23 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [stats, setStats] = useState<DisplayStats | null>(null)
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const [step, setStep] = useState<Step>('category')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [zooming, setZooming] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
-  /** Glissement vers le bas en cours (ticket n°24) : décalage de la photo, en pixels. */
-  const [dragY, setDragY] = useState(0)
+  const [searching, setSearching] = useState(false)
+  /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
+  const [awaitingCategory, setAwaitingCategory] = useState<Verdict | null>(null)
+  /** Glissement en cours : décalage de la photo, en pixels. */
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
-  const dragStart = useRef<{ x: number; y: number } | null>(null)
+  /** Rangée des sujets de l'appui long : position et bulle sous le doigt. */
+  const [reaction, setReaction] = useState<{ top: number; active: number | null } | null>(null)
+  const reactionBar = useRef<HTMLDivElement>(null)
+  const gesture = useRef<Gesture | null>(null)
+  const flying = useRef(false)
+  const [combo, setCombo] = useState({ count: 0, at: 0, key: 0 })
+  const [later, setLater] = useState(0)
   const { history, add: addToHistory, remove: removeFromHistory } = useHistory()
-  const finishing = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const current = state.current
   const upcoming = state.next
@@ -131,26 +160,24 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }
   }, [current, upcoming])
 
-  // Nouvelle photo : on repart de l'étape 1 avec une fiche vierge.
+  // Nouvelle photo : fiche vierge, ou celle laissée en plein milieu (reprise exacte, ticket n°29).
   if (current && draft?.photoId !== current.id) {
-    // Reprise exacte (ticket n°29) : si l'app a été fermée en plein milieu de cette photo,
-    // on retrouve l'étape et les choix déjà faits.
     const saved = readSavedDraft()
-    if (saved?.draft.photoId === current.id) {
-      setDraft(saved.draft)
-      setStep(saved.step)
-    } else {
-      setDraft(newDraft(current.id, { width: current.width, height: current.height }))
-      setStep('category')
-    }
+    setDraft(
+      saved?.draft.photoId === current.id
+        ? saved.draft
+        : newDraft(current.id, { width: current.width, height: current.height }),
+    )
     setZooming(false)
-    setDragY(0)
+    setOffset({ x: 0, y: 0 })
+    setAwaitingCategory(null)
+    flying.current = false
   }
 
-  // Chaque choix est gardé sur le téléphone tant que la photo n'est pas terminée.
+  // Chaque choix est gardé sur le téléphone tant que la photo n'est pas décidée.
   useEffect(() => {
-    if (draft) saveDraft({ draft, step })
-  }, [draft, step])
+    if (draft) saveDraft({ draft })
+  }, [draft])
 
   const { session, lastGoal, start: startSortSession, count: countInSession, uncount } = useSortSession()
   /** Fenêtre affichée : choix d'une partie, ou bilan de fin de partie (ticket n°29). */
@@ -170,19 +197,28 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }))
   }, [])
 
+  /** Combo : chaque photo décidée vite après la précédente fait monter le compteur. */
+  const bumpCombo = useCallback(() => {
+    setCombo((previous) => {
+      const now = Date.now()
+      const count = now - previous.at < COMBO_GAP_MS ? previous.count + 1 : 1
+      return { count, at: now, key: previous.key + 1 }
+    })
+  }, [])
+
   /** Photo suivante, en notant le temps d'affichage (avec « ?mesures »). */
   const moveOn = useCallback(() => {
-    const upcoming = queue.getState().next
-    if (upcoming) {
-      pending.current = { id: upcoming.id, startedAt: performance.now(), wasReady: queue.isReady(upcoming) }
+    const following = queue.getState().next
+    if (following) {
+      pending.current = { id: following.id, startedAt: performance.now(), wasReady: queue.isReady(following) }
     }
     queue.complete()
   }, [queue])
 
-  /** La photo est entièrement triée : on enregistre tout, puis on passe à la suivante. */
+  /** La photo est décidée : on enregistre tout, puis on passe à la suivante. */
   const finish = useCallback(
     (finished: Draft) => {
-      for (const gesture of gesturesForDraft(finished)) record(gesture)
+      for (const item of gesturesForDraft(finished)) record(item)
       const photo = queue.getState().current
       remember(
         finished.subjects.map((subject) => subject.id),
@@ -217,47 +253,105 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     [queue, remember, rememberQuick, moveOn, subjects, addToHistory, countInSession],
   )
 
-  /** Passe à l'étape suivante, ou termine la photo s'il n'y en a plus. */
-  const advance = useCallback(
-    (updated: Draft) => {
-      const following = nextStep(step, updated.category)
-      if (following === 'done') finish(updated)
-      else setStep(following)
-    },
-    [step, finish],
-  )
+  const reject = useCallback(() => {
+    const photo = queue.getState().current
+    if (!photo) return
+    for (const item of rejectGestures(photo.id)) record(item)
+    const sessionPhoto = { rejected: true, love: null, subjectIds: [] }
+    addToHistory({ photo, emoji: '🗑️', summary: 'Écartée', at: Date.now(), session: sessionPhoto })
+    countInSession(sessionPhoto)
+    moveOn()
+  }, [queue, moveOn, addToHistory, countInSession])
 
-  const pickCategory = useCallback(
-    (category: CategoryId, button: HTMLElement | null) => {
-      if (!draft) return
+  /** ↓ Plus tard : rien n'est décidé, la photo reviendra après les autres. */
+  const putOff = useCallback(() => {
+    queue.advance()
+    setLater((key) => key + 1)
+  }, [queue])
+
+  /** Sons et confettis d'une décision. */
+  const celebrateDecision = useCallback(
+    (verdict: Verdict | 'reject' | 'later', decided: Draft | null) => {
       unlockAudio()
-      const info = CATEGORIES.find((c) => c.id === category)
-      playPop(1 + Math.random() * 0.25)
+      if (verdict === 'reject' || verdict === 'later') {
+        playWhoosh()
+        return
+      }
       vibrate()
-      cheer(info?.emoji ?? '✨', info?.color ?? '#F2A93B')
-      spring(button)
-      button?.blur()
-      const updated = { ...draft, category, subjects: [] }
-      setDraft(updated)
-      advance(updated)
+      playPop(1 + Math.min(combo.count, 8) * 0.07)
+      if ((verdict === 'love' || verdict === 'expo') && decided) {
+        // « Waouh » : grand feu d'artifice aux couleurs des sujets (ticket n°26).
+        const colors = mixedColors(
+          decided.subjects
+            .map((c) => subjects.find((s) => s.id === c.id))
+            .filter((item) => item !== undefined),
+        )
+        const category = CATEGORIES.find((c) => c.id === decided.category)
+        const card = document.querySelector('.sort-card.on-top') as HTMLElement | null
+        burstFrom(card, colors.length > 0 ? colors : [category?.color ?? '#FF8FAB', '#FF8FAB'], true)
+        cheer(verdict === 'expo' ? '🖼️' : '😍', '#FF8FAB')
+      }
     },
-    [draft, advance, cheer],
+    [combo.count, subjects, cheer],
   )
 
+  /**
+   * Une décision, par glissement, bouton ou clavier. La carte s'envole dans la direction
+   * du geste, puis la photo suivante prend sa place. Une photo gardée sans sujet demande
+   * d'abord sa catégorie.
+   */
+  const commit = useCallback(
+    (action: SwipeAction | 'bof', chosenCategory: CategoryId | null = null) => {
+      if (!draft || !queue.getState().current || flying.current) return
+      const verdict: Verdict | null = action === 'reject' || action === 'later' ? null : action
+      const decided = verdict ? decide(draft, verdict, chosenCategory ?? categoryOf(draft, subjects)) : null
+      if (verdict && !decided) {
+        setOffset({ x: 0, y: 0 })
+        setAwaitingCategory(verdict)
+        return
+      }
+      flying.current = true
+      setDragging(false)
+      const width = window.innerWidth
+      const height = window.innerHeight
+      setOffset(
+        action === 'reject'
+          ? { x: -width * 1.4, y: 40 }
+          : action === 'expo'
+            ? { x: 0, y: -height }
+            : action === 'later'
+              ? { x: 0, y: height }
+              : { x: width * 1.4, y: 40 },
+      )
+      celebrateDecision(verdict ?? (action as 'reject' | 'later'), decided)
+      setTimeout(() => {
+        if (action === 'reject') reject()
+        else if (action === 'later') putOff()
+        else if (decided) finish(decided)
+        if (action !== 'later') bumpCombo()
+      }, FLY_MS)
+    },
+    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo],
+  )
+
+  /** Un sujet posé ou retiré (carte, appui long ou recherche) : tampon, son, petit mot. */
   const toggle = useCallback(
-    (subject: SubjectOption, via: ChosenSubject['via'], button: HTMLElement | null) => {
+    (subject: SubjectOption, via: ChosenSubject['via'], element: HTMLElement | null) => {
       if (!draft) return
       unlockAudio()
       const wasChosen = draft.subjects.some((chosen) => chosen.id === subject.id)
       if (!wasChosen) {
-        playPop(1.2 + Math.random() * 0.3)
+        playPop(0.85 + Math.random() * 0.2)
         vibrate()
         // Plusieurs sujets : leurs couleurs se mélangent dans le feu d'artifice (ticket n°26).
         const chosen = [...draft.subjects.map((c) => subjects.find((s) => s.id === c.id)), subject].filter(
           (item) => item !== undefined,
         )
-        burstFrom(button, mixedColors(chosen))
-        spring(button)
+        burstFrom(
+          element ?? (document.querySelector('.sort-card.on-top') as HTMLElement | null),
+          mixedColors(chosen),
+        )
+        spring(element)
         cheer(subject.emoji ?? '✨', subject.color ?? '#F2A93B')
       }
       setDraft(toggleSubject(draft, { id: subject.id, via }))
@@ -265,22 +359,23 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     [draft, cheer, subjects],
   )
 
-  /** « Autre… » ne trouve pas le sujet : on le crée dans la catégorie choisie, et on le pose. */
+  /** « Autre… » ne trouve pas le sujet : on le crée et on le pose. */
   const createSubject = useCallback(
     async (label: string) => {
-      if (!draft?.category) return
+      if (!draft) return
+      const category = categoryOf(draft, subjects) ?? 'animals'
       try {
-        const { tag } = await createTag({ label, kind: 'subject', category: draft.category })
+        const { tag } = await createTag({ label, kind: 'subject', category })
         addSubject(tag)
         toggle(tag, 'search', null)
       } catch {
         window.alert('Impossible de créer ce sujet pour le moment. Vérifie la connexion.')
       }
     },
-    [draft, addSubject, toggle],
+    [draft, subjects, addSubject, toggle],
   )
 
-  /** Tag rapide posé ou retiré, à n'importe quelle étape (ticket n°23). */
+  /** Tag rapide posé ou retiré (ticket n°23). */
   const toggleQuick = useCallback(
     (tag: TagDto) => {
       if (!draft || tag.kind === 'subject') return
@@ -308,66 +403,6 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     [draft, addQuickTag],
   )
 
-  const nextFromSubjects = useCallback(() => {
-    if (draft) advance(draft)
-  }, [draft, advance])
-
-  /** Un axe de l'appréciation choisi ; les deux choisis, la photo est terminée. */
-  const rate = useCallback(
-    (patch: Pick<Partial<Draft>, 'love' | 'sharpness'>, button: HTMLElement | null = null) => {
-      if (!draft) return
-      unlockAudio()
-      playPop(0.9 + Math.random() * 0.2)
-      vibrate()
-      spring(button)
-      if (patch.love === 4) {
-        // « Waouh » : grand feu d'artifice aux couleurs de la photo (ticket n°26).
-        const colors = mixedColors(
-          draft.subjects.map((c) => subjects.find((s) => s.id === c.id)).filter((item) => item !== undefined),
-        )
-        const category = CATEGORIES.find((c) => c.id === draft.category)
-        burstFrom(button, colors.length > 0 ? colors : [category?.color ?? '#FF8FAB', '#FF8FAB'], true)
-      }
-      const updated = { ...draft, ...patch }
-      setDraft(updated)
-      if (finishing.current) clearTimeout(finishing.current)
-      finishing.current = null
-      if (isRated(updated)) {
-        if ((patch.love ?? 0) === 4) cheer('😍', '#FF8FAB')
-        // Un court instant pour voir son choix, puis photo suivante.
-        finishing.current = setTimeout(() => {
-          finishing.current = null
-          finish(updated)
-        }, 250)
-      }
-    },
-    [draft, finish, cheer, subjects],
-  )
-
-  useEffect(
-    () => () => {
-      if (finishing.current) clearTimeout(finishing.current)
-    },
-    [],
-  )
-
-  const back = useCallback(() => {
-    const previous = previousStep(step, draft?.category ?? null)
-    if (previous) setStep(previous)
-  }, [step, draft])
-
-  const reject = useCallback(() => {
-    const photo = queue.getState().current
-    if (!photo) return
-    unlockAudio()
-    playWhoosh()
-    for (const gesture of rejectGestures(photo.id)) record(gesture)
-    const sessionPhoto = { rejected: true, love: null, subjectIds: [] }
-    addToHistory({ photo, emoji: '🗑️', summary: 'Écartée', at: Date.now(), session: sessionPhoto })
-    countInSession(sessionPhoto)
-    moveOn()
-  }, [queue, moveOn, addToHistory, countInSession])
-
   /** Rouvrir une photo déjà triée ou écartée (ticket n°22) : elle repart de zéro. */
   const reopen = useCallback(
     (entry: HistoryEntry) => {
@@ -382,42 +417,97 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     [queue, removeFromHistory, uncount],
   )
 
-  /** Glisser la photo vers le bas pour l'écarter (ticket n°24). */
-  const swipeHandlers = {
-    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!queue.getState().current) return
-      dragStart.current = { x: event.clientX, y: event.clientY }
-      setDragging(true)
-      event.currentTarget.setPointerCapture(event.pointerId)
-    },
-    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
-      const start = dragStart.current
-      if (start) setDragY(swipeOffset(event.clientX - start.x, event.clientY - start.y))
-    },
-    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
-      const start = dragStart.current
-      dragStart.current = null
-      setDragging(false)
-      if (start && isRejectSwipe(event.clientX - start.x, event.clientY - start.y)) {
-        // La photo file vers le bas, puis la suivante apparaît.
-        setDragY(window.innerHeight)
-        setTimeout(reject, 180)
-      } else {
-        setDragY(0)
-      }
-    },
-    onPointerCancel: () => {
-      dragStart.current = null
-      setDragging(false)
-      setDragY(0)
-    },
-  }
-
   /** Annuler : la dernière photo triée ou écartée revient à l'écran. */
   const undo = useCallback(() => {
     const last = history[0]
     if (last) reopen(last)
   }, [history, reopen])
+
+  const suggestions = current
+    ? suggestSubjects({
+        category: null,
+        subjects,
+        fromFolder: current.suggestions.map((s) => s.tagId),
+        fromBurst: subjectsOfBurst(current.burstId),
+        recent,
+        counts,
+        limit: HAND_SIZE,
+      })
+    : []
+  const chosenIds = new Set(draft?.subjects.map((subject) => subject.id) ?? [])
+  const hand = cardsInHand(suggestions, subjects, chosenIds)
+
+  /** Glisser la photo (une direction = une décision), appui long (sujets), tap (zoom). */
+  const stageHandlers = {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!queue.getState().current || flying.current) return
+      capturePointer(event)
+      const top = event.clientY - event.currentTarget.getBoundingClientRect().top
+      const started: Gesture = {
+        x: event.clientX,
+        y: event.clientY,
+        startedAt: performance.now(),
+        mode: 'pending',
+        timer: null,
+      }
+      started.timer = setTimeout(() => {
+        if (gesture.current !== started || started.mode !== 'pending' || hand.length === 0) return
+        started.mode = 'reaction'
+        vibrate()
+        setReaction({ top: Math.max(8, top - 96), active: null })
+      }, LONG_PRESS_MS)
+      gesture.current = started
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const started = gesture.current
+      if (!started) return
+      const dx = event.clientX - started.x
+      const dy = event.clientY - started.y
+      if (started.mode === 'pending' && Math.hypot(dx, dy) > TAP_DISTANCE) {
+        if (started.timer) clearTimeout(started.timer)
+        started.mode = 'swipe'
+        setDragging(true)
+      }
+      if (started.mode === 'swipe') setOffset({ x: dx, y: dy })
+      if (started.mode === 'reaction' && reactionBar.current) {
+        const active = reactionAt(
+          reactionBar.current.getBoundingClientRect(),
+          hand.length,
+          event.clientX,
+          event.clientY,
+        )
+        setReaction((value) => (value && value.active !== active ? { ...value, active } : value))
+      }
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const started = gesture.current
+      gesture.current = null
+      if (!started) return
+      if (started.timer) clearTimeout(started.timer)
+      if (started.mode === 'reaction') {
+        const chosen =
+          reaction?.active !== null && reaction?.active !== undefined ? hand[reaction.active] : null
+        setReaction(null)
+        if (chosen && !chosenIds.has(chosen.id)) toggle(chosen, 'suggestion', null)
+        return
+      }
+      if (started.mode === 'pending') {
+        if (performance.now() - started.startedAt < TAP_MS) setZooming(true)
+        return
+      }
+      setDragging(false)
+      const reading = readSwipe(event.clientX - started.x, event.clientY - started.y)
+      if (reading.committed && reading.action) commit(reading.action)
+      else setOffset({ x: 0, y: 0 })
+    },
+    onPointerCancel: () => {
+      if (gesture.current?.timer) clearTimeout(gesture.current.timer)
+      gesture.current = null
+      setDragging(false)
+      setReaction(null)
+      setOffset({ x: 0, y: 0 })
+    },
+  }
 
   /** La photo du dessus est visible : on note le temps écoulé depuis le geste. */
   const onShown = useCallback(
@@ -441,55 +531,55 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         undo()
         return
       }
-      // Au clavier (ordinateur) : 1 à 6 pour la catégorie, ← ou Retour arrière pour écarter.
-      const category = CATEGORIES[Number(event.key) - 1]
-      if (step === 'category' && category && /^[1-9]$/.test(event.key)) {
+      if (awaitingCategory) {
+        const category = CATEGORIES[Number(event.key) - 1]
+        if (category && /^[1-9]$/.test(event.key)) commit(awaitingCategory, category.id)
+        else if (event.key === 'Escape') setAwaitingCategory(null)
+        return
+      }
+      // Au clavier (ordinateur) : les flèches comme les glissements, 1 à 4 pour les cartes.
+      const keys: Record<string, SwipeAction | 'bof'> = {
+        ArrowLeft: 'reject',
+        Backspace: 'reject',
+        ArrowRight: 'keep',
+        Enter: 'keep',
+        ArrowUp: 'expo',
+        ArrowDown: 'later',
+        w: 'love',
+        b: 'bof',
+      }
+      const action = keys[event.key]
+      const card = /^[1-9]$/.test(event.key) ? hand[Number(event.key) - 1] : undefined
+      if (action) {
         event.preventDefault()
-        pickCategory(category.id, null)
-      } else if (step === 'rating' && /^[1-4]$/.test(event.key)) {
-        // 1 à 4 : Waouh, Belle, Bof, Nulle.
+        commit(action)
+      } else if (card) {
         event.preventDefault()
-        rate({ love: 5 - Number(event.key) })
-      } else if (step === 'rating' && /^[7-9]$/.test(event.key)) {
-        // 7 à 9 : Nette, Légèrement floue, Floue.
-        event.preventDefault()
-        rate({ sharpness: 10 - Number(event.key) })
-      } else if (step === 'subject' && event.key === 'Enter') {
-        event.preventDefault()
-        nextFromSubjects()
-      } else if (event.key === 'ArrowLeft' || event.key === 'Backspace') {
-        event.preventDefault()
-        reject()
+        toggle(card, 'suggestion', null)
       } else if (event.key === 'Escape') {
         onClose()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [step, pickCategory, nextFromSubjects, rate, reject, undo, onClose])
+  }, [awaitingCategory, commit, hand, toggle, undo, onClose])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
-
-  const suggestions =
-    draft?.category && current
-      ? suggestSubjects({
-          category: draft.category,
-          subjects,
-          fromFolder: current.suggestions.map((s) => s.tagId),
-          fromBurst: subjectsOfBurst(current.burstId),
-          recent,
-          counts,
-        })
-      : []
+  const reading = dragging ? readSwipe(offset.x, offset.y) : null
+  const look = reading?.action ? SWIPE_LOOK[reading.action] : null
+  const stamps = (draft?.subjects ?? [])
+    .map((chosen) => subjects.find((subject) => subject.id === chosen.id))
+    .filter((subject) => subject !== undefined)
 
   return (
     <main
-      className={dragY > 0 ? 'sort swiping' : 'sort'}
+      className={look ? 'sort swiping' : 'sort'}
       style={
         {
           '--ambient': ambientCss(ambient),
-          '--swipe': Math.min(1, dragY / REJECT_DISTANCE),
+          '--swipe': reading?.progress ?? 0,
+          '--tint': look?.tint ?? '255 92 122',
         } as CSSProperties
       }
     >
@@ -545,11 +635,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </div>
       </header>
 
-      <div className="sort-stage" {...swipeHandlers}>
-        {dragY > 0 && (
-          <p className="swipe-hint" aria-hidden="true">
-            <TrashIcon size={56} />
-            <span>ÉCARTER</span>
+      <div className="sort-stage" {...stageHandlers}>
+        {look && reading?.action && (
+          <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
+            <span className="swipe-hint-emoji">{look.emoji}</span>
+            <span>{look.label}</span>
           </p>
         )}
         {current && draft && (
@@ -565,17 +655,41 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           />
         )}
         <div className="sort-deck">
-          {cards.map((photo) => (
-            <SortCard
-              key={photo.id}
-              photo={photo}
-              onTop={photo.id === state.current?.id}
-              onShown={onShown}
-              offset={photo.id === state.current?.id ? dragY : 0}
-              dragging={dragging}
-            />
-          ))}
+          {cards.map((photo) => {
+            const onTop = photo.id === state.current?.id
+            return (
+              <SortCard
+                key={photo.id}
+                photo={photo}
+                onTop={onTop}
+                onShown={onShown}
+                offset={onTop ? offset : null}
+                dragging={dragging}
+              >
+                {onTop && <Stamps subjects={stamps} />}
+              </SortCard>
+            )
+          })}
         </div>
+        {reaction && (
+          <ReactionBar
+            ref={reactionBar}
+            subjects={hand}
+            active={reaction.active}
+            top={reaction.top}
+            chosenIds={chosenIds}
+          />
+        )}
+        {combo.count >= 2 && (
+          <p key={combo.key} className="combo-badge">
+            🔥 Combo ×{combo.count}
+          </p>
+        )}
+        {later > 0 && (
+          <p key={later} className="later-toast">
+            ⏳ Elle reviendra plus tard
+          </p>
+        )}
         {lastSubject && (
           <SubjectGauge
             subject={subjects.find((s) => s.id === lastSubject)}
@@ -613,40 +727,56 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </p>
       )}
 
-      <footer className="sort-step">
-        {step === 'category' && <CategoryStep disabled={!current} onPick={pickCategory} onReject={reject} />}
-        {step === 'subject' && draft && (
-          <SubjectStep
-            suggestions={suggestions}
-            allSubjects={subjects}
-            chosen={draft.subjects}
-            onToggle={toggle}
-            onCreate={createSubject}
-            onNext={nextFromSubjects}
-            onBack={back}
-          />
-        )}
-        {step === 'rating' && draft && (
-          <RatingStep
-            love={draft.love}
-            sharpness={draft.sharpness}
-            onLove={(love, button) => rate({ love }, button)}
-            onSharpness={(sharpness, button) => rate({ sharpness }, button)}
-            onZoom={() => setZooming(true)}
-            onBack={back}
-            backLabel={previousStep('rating', draft.category) === 'subject' ? 'Sujet' : 'Catégorie'}
-          >
+      <footer className="sort-controls">
+        <Hand cards={hand} chosenIds={chosenIds} onToggle={toggle} onSearch={() => setSearching(true)} />
+        {draft && (
+          <div className="sort-chips">
+            <SharpnessChip
+              value={draft.sharpness ?? DEFAULT_SHARPNESS}
+              onCycle={() => {
+                unlockAudio()
+                playPop(1.4)
+                setDraft(cycleSharpness(draft))
+              }}
+            />
             <UsageChips
-              usages={usagesOf(draft)}
+              usages={previewUsages(draft)}
               onToggle={(usage) => {
                 unlockAudio()
                 playPop(1.4)
-                setDraft(toggleUsage(draft, usage))
+                // Inversé par rapport à ce qui est affiché (une photo gardée), sans rien décider d'autre.
+                const toggled = toggleUsage(
+                  { ...draft, love: 3, sharpness: draft.sharpness ?? DEFAULT_SHARPNESS },
+                  usage,
+                )
+                setDraft({ ...draft, usageOverrides: toggled.usageOverrides })
               }}
             />
-          </RatingStep>
+          </div>
         )}
+        <ActionBar disabled={!current} onAction={commit} onBof={() => commit('bof')} />
+        <p className="gesture-help">← écarter · garder → · ↑ Expo · ↓ plus tard · appui long : sujets</p>
       </footer>
+
+      {searching && (
+        <SubjectSearch
+          subjects={subjects}
+          chosenIds={chosenIds}
+          onToggle={(subject) => toggle(subject, 'search', null)}
+          onCreate={createSubject}
+          onClose={() => setSearching(false)}
+        />
+      )}
+      {awaitingCategory && (
+        <CategorySheet
+          onPick={(category) => {
+            const verdict = awaitingCategory
+            setAwaitingCategory(null)
+            commit(verdict, category)
+          }}
+          onClose={() => setAwaitingCategory(null)}
+        />
+      )}
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
@@ -695,13 +825,15 @@ function SortCard({
   onShown,
   offset,
   dragging,
+  children,
 }: {
   photo: PhotoCard
   onTop: boolean
   onShown: (photo: PhotoCard) => void
-  /** Décalage vers le bas pendant un glissement (ticket n°24). */
-  offset: number
+  /** Décalage pendant un glissement, ou l'envol après une décision. */
+  offset: { x: number; y: number } | null
   dragging: boolean
+  children?: React.ReactNode
 }) {
   const ref = useRef<HTMLImageElement>(null)
 
@@ -722,10 +854,10 @@ function SortCard({
 
   const ratio = photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 3 / 2
   const style = { '--ratio': ratio } as CSSProperties
-  if (onTop && offset > 0) {
-    style.transform = `translateY(${offset}px) rotate(${Math.min(offset / 30, 8)}deg) scale(${Math.max(0.9, 1 - offset / 2000)})`
-    style.opacity = Math.max(0.8, 1 - offset / 1500)
-    style.transition = dragging ? 'none' : 'transform 200ms ease-in, opacity 200ms ease-in'
+  if (onTop && offset && (offset.x !== 0 || offset.y !== 0)) {
+    const angle = Math.max(-16, Math.min(16, offset.x / 18))
+    style.transform = `translate(${offset.x}px, ${offset.y}px) rotate(${angle}deg)`
+    style.transition = dragging ? 'none' : `transform ${FLY_MS}ms ease-in`
   }
 
   return (
@@ -739,6 +871,7 @@ function SortCard({
         fetchPriority={onTop ? 'high' : 'auto'}
         draggable={false}
       />
+      {children}
     </div>
   )
 }
@@ -771,7 +904,7 @@ function SubjectGauge({ subject, count }: { subject: SubjectOption | undefined; 
 
 const DRAFT_KEY = 'reserve:draft'
 
-type SavedDraft = { draft: Draft; step: Step }
+type SavedDraft = { draft: Draft }
 
 function readSavedDraft(): SavedDraft | null {
   try {
@@ -786,6 +919,6 @@ function saveDraft(saved: SavedDraft) {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify(saved))
   } catch {
-    // stockage indisponible : la photo en cours repartira de l'étape 1
+    // stockage indisponible : la photo en cours repartira de zéro
   }
 }
