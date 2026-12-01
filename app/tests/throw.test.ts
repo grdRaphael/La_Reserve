@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_SPOTS, freeSpot, isThrow, landing, toPercent, velocityOf } from '../src/lib/throw'
+
+const photo = { left: 0, top: 100, width: 400, height: 300 }
+
+describe('lancer une carte sur la photo (ticket n°30)', () => {
+  it('une pichenette vers le haut ou un geste assez long est un lancer', () => {
+    expect(isThrow(10, { x: 0, y: -0.6 })).toBe(true)
+    expect(isThrow(80, { x: 0, y: 0 })).toBe(true)
+    expect(isThrow(10, { x: 0.8, y: 0.1 })).toBe(false)
+  })
+
+  it('la carte atterrit sur la photo, jamais à côté', () => {
+    const point = landing({ x: 200, y: 600 }, { x: 0, y: -1 }, photo)
+    expect(point.x).toBe(50)
+    expect(point.y).toBeGreaterThanOrEqual(12)
+    expect(point.y).toBeLessThanOrEqual(88)
+    expect(landing({ x: 380, y: 450 }, { x: 3, y: -3 }, photo).x).toBe(88)
+  })
+
+  it("un point de l'écran devient une position en % sur la photo", () => {
+    expect(toPercent({ x: 100, y: 250 }, photo)).toEqual({ x: 25, y: 50 })
+    expect(toPercent({ x: -50, y: 0 }, photo)).toEqual({ x: 12, y: 12 })
+  })
+
+  it('mesure la vitesse sur les derniers instants du geste', () => {
+    const samples = [
+      { x: 0, y: 500, t: 0 },
+      { x: 0, y: 490, t: 200 },
+      { x: 0, y: 450, t: 240 },
+      { x: 0, y: 400, t: 260 },
+    ]
+    expect(velocityOf(samples).y).toBeCloseTo(-1.5)
+    expect(velocityOf([])).toEqual({ x: 0, y: 0 })
+  })
+})
+
+describe('place libre pour un autocollant posé d’un tap', () => {
+  it('prend la place la plus éloignée de ceux déjà posés', () => {
+    expect(freeSpot([])).toEqual(DEFAULT_SPOTS[0])
+    const spot = freeSpot([{ x: 60, y: 70 }])
+    expect(Math.hypot(spot.x - 60, spot.y - 70)).toBeGreaterThan(40)
+  })
+})

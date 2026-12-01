@@ -26,7 +26,12 @@ export const SHARPNESS_LEVELS = [
 ] as const
 
 /** Un sujet choisi, et comment : parmi les suggestions ou par la recherche. */
-export type ChosenSubject = { id: string; via: 'suggestion' | 'search' }
+export type ChosenSubject = {
+  id: string
+  via: 'suggestion' | 'search'
+  /** Où l'autocollant est collé sur la photo, en % (affichage seulement, ticket n°30). */
+  at?: { x: number; y: number }
+}
 
 /** Ce qui a été décidé jusqu'ici pour la photo affichée. */
 export type Draft = {
@@ -42,6 +47,8 @@ export type Draft = {
   usageOverrides: Partial<Record<Usage, boolean>>
   /** Tags rapides posés sur la photo (ticket n°23) : défauts, ambiances, tags libres. */
   quickTags: QuickTag[]
+  /** Catégorie posée par la roue (Détails, Autre…) : place de son autocollant, en %. */
+  categoryAt?: { x: number; y: number }
 }
 
 /** Un tag rapide posé, avec son type (un « défaut » retire l'Expo). */

@@ -40,10 +40,20 @@ import { onServerResponse, outbox, record } from '../lib/sortSession'
 import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { capturePointer, readSwipe, SWIPE_LOOK, type SwipeAction, TAP_DISTANCE } from '../lib/swipe'
+import { DEFAULT_SPOTS, freeSpot } from '../lib/throw'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
+import {
+  opensSubWheel,
+  WHEEL_DEAD_ZONE,
+  WHEEL_RADIUS,
+  type WheelItem,
+  wheelIndexAt,
+  wheelItems,
+  wheelLabel,
+} from '../lib/wheel'
 import { ActionBar, SharpnessChip } from './sort/ActionBar'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
@@ -51,11 +61,11 @@ import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { QuickTags } from './sort/QuickTags'
-import { ReactionBar, reactionAt } from './sort/ReactionBar'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
-import { Stamps } from './sort/Stamps'
+import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { UsageChips } from './sort/UsageChips'
+import { Wheel } from './sort/Wheel'
 import { ZoomView } from './sort/ZoomView'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
@@ -71,11 +81,26 @@ const FLY_MS = 200
 /** Combo : photos enchaînées à moins de ce délai l'une de l'autre (idée de Candy Crush). */
 const COMBO_GAP_MS = 12_000
 
+/**
+ * La roue ouverte : par appui long (« press », on glisse sans lever le doigt) ou par la
+ * carte 🎯 (« tap »). `path` = le niveau (catégorie, famille), `at` = où coller le sujet.
+ */
+type WheelState = {
+  mode: 'press' | 'tap'
+  path: string[]
+  page: number
+  center: { x: number; y: number }
+  /** Où était le doigt à l'ouverture de ce niveau : on vise par la direction depuis là. */
+  origin: { x: number; y: number }
+  active: number | null
+  at: { x: number; y: number } | null
+}
+
 type Gesture = {
   x: number
   y: number
   startedAt: number
-  mode: 'pending' | 'swipe' | 'reaction'
+  mode: 'pending' | 'swipe' | 'wheel'
   timer: ReturnType<typeof setTimeout> | null
 }
 
@@ -133,8 +158,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
   /** Rangée des sujets de l'appui long : position et bulle sous le doigt. */
-  const [reaction, setReaction] = useState<{ top: number; active: number | null } | null>(null)
-  const reactionBar = useRef<HTMLDivElement>(null)
+  const [wheel, setWheel] = useState<WheelState | null>(null)
+  const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const flying = useRef(false)
   const [combo, setCombo] = useState({ count: 0, at: 0, key: 0 })
@@ -336,7 +361,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
 
   /** Un sujet posé ou retiré (carte, appui long ou recherche) : tampon, son, petit mot. */
   const toggle = useCallback(
-    (subject: SubjectOption, via: ChosenSubject['via'], element: HTMLElement | null) => {
+    (
+      subject: SubjectOption,
+      via: ChosenSubject['via'],
+      element: HTMLElement | null,
+      at?: { x: number; y: number },
+    ) => {
       if (!draft) return
       unlockAudio()
       const wasChosen = draft.subjects.some((chosen) => chosen.id === subject.id)
@@ -354,7 +384,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         spring(element)
         cheer(subject.emoji ?? '✨', subject.color ?? '#F2A93B')
       }
-      setDraft(toggleSubject(draft, { id: subject.id, via }))
+      // Collé là où la carte a atterri, sinon à la prochaine place libre.
+      const taken = [
+        ...draft.subjects.flatMap((chosen) => (chosen.at ? [chosen.at] : [])),
+        ...(draft.categoryAt ? [draft.categoryAt] : []),
+      ]
+      setDraft(toggleSubject(draft, { id: subject.id, via, at: at ?? freeSpot(taken) }))
     },
     [draft, cheer, subjects],
   )
@@ -437,12 +472,71 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const chosenIds = new Set(draft?.subjects.map((subject) => subject.id) ?? [])
   const hand = cardsInHand(suggestions, subjects, chosenIds)
 
-  /** Glisser la photo (une direction = une décision), appui long (sujets), tap (zoom). */
+  /** La roue est-elle bien dans la zone de la photo ? (sinon des cases sortiraient de l'écran) */
+  const clampToStage = (point: { x: number; y: number }) => {
+    const box = stage.current?.getBoundingClientRect()
+    if (!box) return point
+    const margin = WHEEL_RADIUS + 34
+    return {
+      x: Math.min(box.width - margin, Math.max(margin, point.x)),
+      y: Math.min(box.height - margin, Math.max(margin, point.y)),
+    }
+  }
+
+  /** Position sur la photo (en %) d'un point de l'écran, pour y coller l'autocollant. */
+  const onPhoto = (clientX: number, clientY: number) => {
+    const photo = document.querySelector('.sort-card.on-top')?.getBoundingClientRect()
+    if (!photo) return null
+    const x = ((clientX - photo.left) / photo.width) * 100
+    const y = ((clientY - photo.top) / photo.height) * 100
+    if (x < 0 || x > 100 || y < 0 || y > 100) return null
+    return { x: Math.min(88, Math.max(12, x)), y: Math.min(88, Math.max(12, y)) }
+  }
+
+  /** Une case choisie : sujet collé, catégorie seule (Détails, Autre), ou recherche. */
+  const pickWheelItem = (item: WheelItem, at: { x: number; y: number } | null) => {
+    if (!draft) return
+    if (item.kind === 'subject') {
+      if (!chosenIds.has(item.subject.id)) toggle(item.subject, 'search', null, at ?? undefined)
+    } else if (item.kind === 'category') {
+      unlockAudio()
+      playPop(0.9)
+      vibrate()
+      cheer(item.emoji, item.color)
+      setDraft({ ...draft, category: item.id, categoryAt: at ?? { x: 50, y: 46 } })
+    } else if (item.kind === 'search') {
+      setSearching(true)
+    }
+  }
+
+  /** Roue par taps (carte 🎯) : une case ouvre la roue suivante, ou pose et ferme. */
+  const tapWheel = (index: number) => {
+    if (!wheel) return
+    const item = wheelItems(wheel.path, subjects, wheel.page)[index]
+    if (!item) return
+    if (item.kind === 'more') setWheel({ ...wheel, page: item.page })
+    else if (opensSubWheel(item) && 'id' in item)
+      setWheel({ ...wheel, path: [...wheel.path, item.id], page: 0 })
+    else {
+      setWheel(null)
+      pickWheelItem(item, null)
+    }
+  }
+
+  const wheelBack = () => {
+    if (!wheel) return
+    if (wheel.path.length === 0) setWheel(null)
+    else setWheel({ ...wheel, path: wheel.path.slice(0, -1), page: 0, active: null })
+  }
+
+  /** Glisser la photo (une direction = une décision), appui long (la roue), tap (zoom). */
   const stageHandlers = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!queue.getState().current || flying.current) return
+      if (!queue.getState().current || flying.current || wheel) return
       capturePointer(event)
-      const top = event.clientY - event.currentTarget.getBoundingClientRect().top
+      const box = event.currentTarget.getBoundingClientRect()
+      const local = { x: event.clientX - box.left, y: event.clientY - box.top }
+      const at = onPhoto(event.clientX, event.clientY)
       const started: Gesture = {
         x: event.clientX,
         y: event.clientY,
@@ -451,10 +545,18 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         timer: null,
       }
       started.timer = setTimeout(() => {
-        if (gesture.current !== started || started.mode !== 'pending' || hand.length === 0) return
-        started.mode = 'reaction'
+        if (gesture.current !== started || started.mode !== 'pending') return
+        started.mode = 'wheel'
         vibrate()
-        setReaction({ top: Math.max(8, top - 96), active: null })
+        setWheel({
+          mode: 'press',
+          path: [],
+          page: 0,
+          center: clampToStage(local),
+          origin: local,
+          active: null,
+          at,
+        })
       }, LONG_PRESS_MS)
       gesture.current = started
     },
@@ -469,14 +571,30 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         setDragging(true)
       }
       if (started.mode === 'swipe') setOffset({ x: dx, y: dy })
-      if (started.mode === 'reaction' && reactionBar.current) {
-        const active = reactionAt(
-          reactionBar.current.getBoundingClientRect(),
-          hand.length,
-          event.clientX,
-          event.clientY,
-        )
-        setReaction((value) => (value && value.active !== active ? { ...value, active } : value))
+      if (started.mode === 'wheel' && wheel && stage.current) {
+        // La roue suit le doigt : vers une case, puis, une fois la case atteinte, la roue
+        // suivante s'ouvre sous le doigt (on enchaîne catégorie → famille → sujet).
+        const box = stage.current.getBoundingClientRect()
+        const finger = { x: event.clientX - box.left, y: event.clientY - box.top }
+        const items = wheelItems(wheel.path, subjects, wheel.page)
+        const fx = finger.x - wheel.origin.x
+        const fy = finger.y - wheel.origin.y
+        const active = wheelIndexAt(fx, fy, items.length, WHEEL_DEAD_ZONE)
+        const item = active === null ? undefined : items[active]
+        if (item && opensSubWheel(item) && Math.hypot(fx, fy) >= WHEEL_RADIUS * 0.85) {
+          vibrate(8)
+          playPop(1.6)
+          setWheel({
+            ...wheel,
+            path: item.kind === 'more' ? wheel.path : 'id' in item ? [...wheel.path, item.id] : wheel.path,
+            page: item.kind === 'more' ? item.page : 0,
+            center: clampToStage(finger),
+            origin: finger,
+            active: null,
+          })
+        } else if (active !== wheel.active) {
+          setWheel({ ...wheel, active })
+        }
       }
     },
     onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -484,11 +602,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       gesture.current = null
       if (!started) return
       if (started.timer) clearTimeout(started.timer)
-      if (started.mode === 'reaction') {
-        const chosen =
-          reaction?.active !== null && reaction?.active !== undefined ? hand[reaction.active] : null
-        setReaction(null)
-        if (chosen && !chosenIds.has(chosen.id)) toggle(chosen, 'suggestion', null)
+      if (started.mode === 'wheel') {
+        const current = wheel
+        setWheel(null)
+        if (!current || current.active === null) return
+        const item = wheelItems(current.path, subjects, current.page)[current.active]
+        if (item && !opensSubWheel(item)) pickWheelItem(item, current.at)
         return
       }
       if (started.mode === 'pending') {
@@ -504,7 +623,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (gesture.current?.timer) clearTimeout(gesture.current.timer)
       gesture.current = null
       setDragging(false)
-      setReaction(null)
+      if (wheel?.mode === 'press') setWheel(null)
       setOffset({ x: 0, y: 0 })
     },
   }
@@ -529,6 +648,10 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         undo()
+        return
+      }
+      if (wheel) {
+        if (event.key === 'Escape') setWheel(null)
         return
       }
       if (awaitingCategory) {
@@ -562,15 +685,47 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [awaitingCategory, commit, hand, toggle, undo, onClose])
+  }, [wheel, awaitingCategory, commit, hand, toggle, undo, onClose])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
   const reading = dragging ? readSwipe(offset.x, offset.y) : null
   const look = reading?.action ? SWIPE_LOOK[reading.action] : null
-  const stamps = (draft?.subjects ?? [])
-    .map((chosen) => subjects.find((subject) => subject.id === chosen.id))
-    .filter((subject) => subject !== undefined)
+  const stickers: Sticker[] = (draft?.subjects ?? []).flatMap((chosen, index) => {
+    const subject = subjects.find((item) => item.id === chosen.id)
+    if (!subject) return []
+    return [
+      {
+        key: subject.id,
+        emoji: subject.emoji ?? '🏷️',
+        label: subject.label,
+        color: subject.color ?? '#F2A93B',
+        at: chosen.at ?? DEFAULT_SPOTS[index % DEFAULT_SPOTS.length] ?? { x: 50, y: 46 },
+      },
+    ]
+  })
+  const chosenCategory = draft?.category ? CATEGORIES.find((c) => c.id === draft.category) : undefined
+  if (chosenCategory && draft?.categoryAt) {
+    stickers.push({
+      key: `category-${chosenCategory.id}`,
+      emoji: chosenCategory.emoji,
+      label: chosenCategory.label,
+      color: chosenCategory.color,
+      at: draft.categoryAt,
+    })
+  }
+  const wheelShown = wheel ? wheelItems(wheel.path, subjects, wheel.page) : []
+  const wheelTitle = wheel
+    ? wheel.path.length === 0
+      ? 'Quoi ?'
+      : wheelLabel(
+          (wheel.path.length === 1
+            ? wheelItems([], subjects).find((item) => 'id' in item && item.id === wheel.path[0])
+            : wheelItems([wheel.path[0] ?? ''], subjects).find(
+                (item) => 'id' in item && item.id === wheel.path[1],
+              )) ?? ({ kind: 'search' } as WheelItem),
+        )
+    : ''
 
   return (
     <main
@@ -635,7 +790,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </div>
       </header>
 
-      <div className="sort-stage" {...stageHandlers}>
+      <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
           <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
             <span className="swipe-hint-emoji">{look.emoji}</span>
@@ -666,18 +821,20 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
                 offset={onTop ? offset : null}
                 dragging={dragging}
               >
-                {onTop && <Stamps subjects={stamps} />}
+                {onTop && <Stickers stickers={stickers} />}
               </SortCard>
             )
           })}
         </div>
-        {reaction && (
-          <ReactionBar
-            ref={reactionBar}
-            subjects={hand}
-            active={reaction.active}
-            top={reaction.top}
-            chosenIds={chosenIds}
+        {wheel && (
+          <Wheel
+            items={wheelShown}
+            center={wheel.center}
+            active={wheel.active}
+            title={wheelTitle}
+            interactive={wheel.mode === 'tap'}
+            onPick={tapWheel}
+            onBack={wheelBack}
           />
         )}
         {combo.count >= 2 && (
@@ -728,7 +885,23 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       )}
 
       <footer className="sort-controls">
-        <Hand cards={hand} chosenIds={chosenIds} onToggle={toggle} onSearch={() => setSearching(true)} />
+        <Hand
+          cards={hand}
+          chosenIds={chosenIds}
+          onToggle={toggle}
+          onWheel={() => {
+            const box = stage.current?.getBoundingClientRect()
+            setWheel({
+              mode: 'tap',
+              path: [],
+              page: 0,
+              center: clampToStage({ x: (box?.width ?? 0) / 2, y: (box?.height ?? 0) / 2 }),
+              origin: { x: 0, y: 0 },
+              active: null,
+              at: null,
+            })
+          }}
+        />
         {draft && (
           <div className="sort-chips">
             <SharpnessChip
@@ -754,8 +927,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             />
           </div>
         )}
-        <ActionBar disabled={!current} onAction={commit} onBof={() => commit('bof')} />
-        <p className="gesture-help">← écarter · garder → · ↑ Expo · ↓ plus tard · appui long : sujets</p>
+        <ActionBar disabled={!current} onKeep={() => commit('keep')} onBof={() => commit('bof')} />
+        <p className="gesture-help">← écarter · → garder · ↑ Expo · ↓ plus tard · appui long : la roue</p>
       </footer>
 
       {searching && (

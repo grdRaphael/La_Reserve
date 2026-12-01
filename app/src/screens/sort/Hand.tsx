@@ -1,17 +1,22 @@
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { ChosenSubject } from '../../lib/sortFlow'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer, TAP_DISTANCE } from '../../lib/swipe'
+import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/throw'
 
-/** Nombre de cartes en main, plus la carte « Autre… ». */
+/** Durée du vol d'une carte lancée. */
+const FLIGHT_MS = 260
+
+/** Nombre de cartes en main, plus la carte de la roue. */
 export const HAND_SIZE = 4
 
-/**
- * Les cartes de la main (ticket n°30), sur l'idée de Clash Royale : seulement les 4 sujets
- * les plus probables pour cette photo (dossier, rafale, derniers choix). Un tap pose ou
- * retire le sujet ; on peut aussi glisser la carte sur la photo pour la tamponner. Un sujet
- * trouvé par « Autre… » prend la place de la dernière carte.
- */
+/** Les 4 sujets probables ; un sujet choisi par la roue prend la place de la dernière carte. */
 export function cardsInHand(suggestions: SubjectOption[], all: SubjectOption[], chosenIds: Set<string>) {
   const extra = all.filter(
     (subject) => chosenIds.has(subject.id) && !suggestions.some((s) => s.id === subject.id),
@@ -20,32 +25,86 @@ export function cardsInHand(suggestions: SubjectOption[], all: SubjectOption[], 
   return [...kept, ...extra]
 }
 
-type Drag = { subject: SubjectOption; x: number; y: number; startX: number; startY: number; moved: boolean }
+type Drag = {
+  subject: SubjectOption
+  x: number
+  y: number
+  startX: number
+  startY: number
+  moved: boolean
+  samples: { x: number; y: number; t: number }[]
+}
 
+type Flight = { subject: SubjectOption; from: Point; to: Point; at: Point }
+
+function photoBox() {
+  return document.querySelector('.sort-card.on-top')?.getBoundingClientRect() ?? null
+}
+
+/**
+ * La main (ticket n°30) : les 4 sujets les plus probables pour la photo (dossier, rafale,
+ * derniers choix). On lance une carte vers le haut d'une pichenette (idée de Pokémon GO) :
+ * elle vole jusqu'à la photo et s'y colle. On peut aussi la poser du doigt à l'endroit
+ * voulu, ou la toucher (elle se colle à une place libre). La carte 🎯 ouvre la roue.
+ */
 export function Hand({
   cards,
   chosenIds,
   onToggle,
-  onSearch,
+  onWheel,
 }: {
   cards: SubjectOption[]
   chosenIds: Set<string>
-  onToggle: (subject: SubjectOption, via: ChosenSubject['via'], element: HTMLElement | null) => void
-  onSearch: () => void
+  onToggle: (
+    subject: SubjectOption,
+    via: ChosenSubject['via'],
+    element: HTMLElement | null,
+    at?: { x: number; y: number },
+  ) => void
+  onWheel: () => void
 }) {
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [flight, setFlight] = useState<Flight | null>(null)
+  const flying = useRef<HTMLDivElement>(null)
   /** Un glissement de carte vient de finir : le « clic » qui suit ne compte pas. */
   const justDragged = useRef(false)
 
+  // Dernières valeurs, lues à l'atterrissage (le vol ne redémarre pas à chaque affichage).
+  const latest = useRef({ chosenIds, onToggle })
+  latest.current = { chosenIds, onToggle }
+
+  // Le vol de la carte : de la main jusqu'à son point d'atterrissage, en tournant. La carte
+  // se colle au bout du temps de vol, même si le navigateur a sauté des images.
+  useEffect(() => {
+    if (!flight) return
+    const dx = flight.to.x - flight.from.x
+    const dy = flight.to.y - flight.from.y
+    flying.current?.animate(
+      [
+        { transform: 'translate(-50%, -50%) rotate(-8deg) scale(1)' },
+        { transform: `translate(calc(${dx}px - 50%), calc(${dy}px - 50%)) rotate(340deg) scale(0.7)` },
+      ],
+      { duration: FLIGHT_MS, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)', fill: 'forwards' },
+    )
+    const timer = setTimeout(() => {
+      setFlight(null)
+      const { chosenIds: chosen, onToggle: land } = latest.current
+      if (!chosen.has(flight.subject.id)) land(flight.subject, 'suggestion', null, flight.at)
+    }, FLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [flight])
+
   const start = (subject: SubjectOption) => (event: ReactPointerEvent<HTMLButtonElement>) => {
     capturePointer(event)
+    const point = { x: event.clientX, y: event.clientY, t: performance.now() }
     setDrag({
       subject,
-      x: event.clientX,
-      y: event.clientY,
-      startX: event.clientX,
-      startY: event.clientY,
+      x: point.x,
+      y: point.y,
+      startX: point.x,
+      startY: point.y,
       moved: false,
+      samples: [point],
     })
   }
   const move = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -54,7 +113,11 @@ export function Hand({
       const moved =
         current.moved ||
         Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > TAP_DISTANCE
-      return { ...current, x: event.clientX, y: event.clientY, moved }
+      const samples = [
+        ...current.samples,
+        { x: event.clientX, y: event.clientY, t: performance.now() },
+      ].slice(-8)
+      return { ...current, x: event.clientX, y: event.clientY, moved, samples }
     })
   }
   const end = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -62,15 +125,28 @@ export function Hand({
     setDrag(null)
     if (!current?.moved) return
     justDragged.current = true
-    // Lâchée sur la photo : le sujet est tamponné (s'il ne l'était pas déjà).
-    const photo = document.querySelector('.sort-card.on-top')?.getBoundingClientRect()
+    const photo = photoBox()
+    if (!photo || chosenIds.has(current.subject.id)) return
+    const release = { x: event.clientX, y: event.clientY }
     const onPhoto =
-      photo &&
-      event.clientX >= photo.left &&
-      event.clientX <= photo.right &&
-      event.clientY >= photo.top &&
-      event.clientY <= photo.bottom
-    if (onPhoto && !chosenIds.has(current.subject.id)) onToggle(current.subject, 'suggestion', null)
+      release.x >= photo.left &&
+      release.x <= photo.right &&
+      release.y >= photo.top &&
+      release.y <= photo.bottom
+    if (onPhoto) {
+      // Posée du doigt : elle se colle exactement là.
+      onToggle(current.subject, 'suggestion', null, toPercent(release, photo))
+      return
+    }
+    const velocity = velocityOf(current.samples)
+    if (!isThrow(current.startY - release.y, velocity)) return
+    const at = landing(release, velocity, photo)
+    setFlight({
+      subject: current.subject,
+      from: release,
+      to: { x: photo.left + (photo.width * at.x) / 100, y: photo.top + (photo.height * at.y) / 100 },
+      at,
+    })
   }
 
   return (
@@ -78,7 +154,7 @@ export function Hand({
     <div className="hand" onPointerDown={(event) => event.stopPropagation()}>
       {cards.map((subject) => {
         const chosen = chosenIds.has(subject.id)
-        const lifted = drag?.moved && drag.subject.id === subject.id
+        const lifted = (drag?.moved && drag.subject.id === subject.id) || flight?.subject.id === subject.id
         return (
           <button
             key={subject.id}
@@ -105,11 +181,11 @@ export function Hand({
           </button>
         )
       })}
-      <button type="button" className="hand-card other" onClick={onSearch}>
+      <button type="button" className="hand-card wheel-card" onClick={onWheel}>
         <span className="hand-emoji" aria-hidden="true">
-          🔎
+          🎯
         </span>
-        <span className="hand-label">Autre…</span>
+        <span className="hand-label">La roue</span>
       </button>
 
       {drag?.moved && (
@@ -125,6 +201,23 @@ export function Hand({
         >
           <span className="hand-emoji">{drag.subject.emoji ?? '🏷️'}</span>
           <span className="hand-label">{drag.subject.label}</span>
+        </div>
+      )}
+      {flight && (
+        <div
+          ref={flying}
+          className="hand-ghost flying"
+          aria-hidden="true"
+          style={
+            {
+              '--card-color': flight.subject.color ?? '#8D99AE',
+              left: flight.from.x,
+              top: flight.from.y,
+            } as CSSProperties
+          }
+        >
+          <span className="hand-emoji">{flight.subject.emoji ?? '🏷️'}</span>
+          <span className="hand-label">{flight.subject.label}</span>
         </div>
       )}
     </div>
