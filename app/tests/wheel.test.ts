@@ -10,6 +10,7 @@ import {
   fitAnchor,
   nearestItem,
   opensSubWheel,
+  shortLabel,
   WHEEL_MAX,
   type WheelItem,
   wheelItems,
@@ -115,12 +116,8 @@ describe('l’éventail à côté du pouce (retour du 03/12)', () => {
     expect(nearestItem({ x: 0, y: 0 }, points)).toBeNull()
   })
 
-  it('ajoute « Retour » dès le deuxième niveau, au point de départ du pouce', () => {
-    expect(fanItems([], subjects)[0]?.kind).toBe('category')
-    expect(fanItems(['animals'], subjects)[0]?.kind).toBe('back')
-    const layout = fanLayout(6, 'left', true)
-    expect(layout[0]).toEqual({ x: 0, y: 0 })
-    expect(layout.slice(1)).toEqual(fanLayout(5, 'left'))
+  it('ne met plus « Retour » dans l’éventail : il est dans le titre', () => {
+    expect(fanItems(['animals'], subjects).some((item) => item.kind === 'back')).toBe(false)
   })
 
   it('décale l’éventail pour qu’il reste dans la zone', () => {
@@ -130,5 +127,20 @@ describe('l’éventail à côté du pouce (retour du 03/12)', () => {
       expect(anchor.y + point.y).toBeGreaterThanOrEqual(FAN_ITEM / 2)
       expect(anchor.x + point.x).toBeGreaterThanOrEqual(FAN_ITEM / 2)
     }
+  })
+})
+
+describe('noms courts autour des cases', () => {
+  it('raccourcit les noms trop longs pour tenir autour d’une case', () => {
+    expect(shortLabel('Antilope / gazelle / impala')).toBe('Antilope')
+    expect(shortLabel('Lycaon (chien sauvage)')).toBe('Lycaon')
+    expect(shortLabel('Ciel et coucher de soleil')).toBe('Ciel')
+    expect(shortLabel('Compagnons de voyage')).toBe('Compagnons')
+    expect(shortLabel('Animaux domestiques')).toBe('Domestiques')
+    expect(shortLabel('Lac et rivière')).toBe('Lac et rivière')
+  })
+
+  it('tous les sujets de la liste ont un nom court', () => {
+    for (const subject of SUBJECTS) expect(shortLabel(subject.label).length).toBeLessThanOrEqual(14)
   })
 })

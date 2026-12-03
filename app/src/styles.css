@@ -1574,64 +1574,93 @@ h1 {
   left: 0;
   top: 0;
   display: grid;
-  justify-items: center;
+  place-items: center;
+  width: 0;
+  height: 0;
   padding: 0;
   border: 0;
   background: none;
   color: #fff;
   font: inherit;
   cursor: pointer;
-  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%));
-  transition: scale 120ms ease;
-  animation: fan-in 300ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
-  animation-delay: calc(var(--i) * 24ms);
+  transform: translate(var(--x), var(--y));
+  transition: scale 140ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  animation: fan-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  animation-delay: calc(var(--i) * 26ms);
   -webkit-tap-highlight-color: transparent;
 }
 
-.fan-emoji {
+/* Une case : une bille brillante à la couleur du sujet, cerclée de blanc. */
+.fan-bubble {
+  position: absolute;
   display: grid;
   place-items: center;
-  width: 50px;
-  height: 50px;
-  border: 2px solid rgb(255 255 255 / 0.4);
+  width: 60px;
+  height: 60px;
+  border: 3px solid rgb(255 255 255 / 0.9);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--item-color) 60%, rgb(10 6 24 / 0.5));
-  font-size: 26px;
-  box-shadow: 0 6px 14px rgb(0 0 0 / 0.3);
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 42%),
+    radial-gradient(circle at 50% 110%, rgb(0 0 0 / 0.28), rgb(0 0 0 / 0) 60%), var(--item-color);
+  box-shadow:
+    0 8px 18px rgb(0 0 0 / 0.35),
+    inset 0 -3px 6px rgb(0 0 0 / 0.18);
+  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
 }
 
-.fan-item.back .fan-emoji {
-  background: rgb(255 255 255 / 0.18);
-  font-size: 22px;
+.fan-emoji {
+  font-size: 31px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+
+/* Le nom, courbé autour de la case, du côté opposé au pouce. */
+.fan-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.fan-ring-text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  paint-order: stroke;
+  stroke: rgb(10 6 24 / 0.75);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .fan-item.active {
-  scale: 1.28;
+  scale: 1.2;
   z-index: 1;
 }
 
-.fan-item.active .fan-emoji {
+.fan-item.active .fan-bubble {
   border-color: #fff;
-  background: var(--item-color);
   box-shadow:
-    0 0 0 5px rgb(255 255 255 / 0.25),
-    0 8px 18px rgb(0 0 0 / 0.35);
+    0 0 0 6px color-mix(in srgb, var(--item-color) 45%, transparent),
+    0 10px 22px rgb(0 0 0 / 0.4),
+    inset 0 -3px 6px rgb(0 0 0 / 0.18);
 }
 
-.fan-label {
-  position: absolute;
-  top: 100%;
-  margin-top: 3px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgb(10 6 24 / 0.7);
-  font-size: 10px;
-  font-weight: 800;
-  white-space: nowrap;
+.fan-item.active .fan-ring-text {
+  font-size: 12px;
 }
 
-/* Ce qu'on vise, ou le niveau : en haut, jamais sous le pouce. */
+/* Ce qu'on vise, ou le niveau : en haut, jamais sous le pouce. Avec « ‹ », c'est aussi Retour. */
 .fan-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  font-family: inherit;
   position: absolute;
   top: 8px;
   left: 50%;
@@ -1653,7 +1682,7 @@ h1 {
 @keyframes fan-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.3);
+    transform: translate(0, 0) scale(0.3);
   }
 }
 
@@ -1661,4 +1690,28 @@ h1 {
   from {
     opacity: 0;
   }
+}
+
+.fan-caption.can-go-back {
+  padding-left: 8px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.fan-caption.can-go-back.active {
+  background: #fff;
+  color: #1b1530;
+  scale: 1.08;
+}
+
+.fan-back {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.2);
+  font-size: 20px;
+  line-height: 1;
 }

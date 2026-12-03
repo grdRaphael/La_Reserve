@@ -104,7 +104,8 @@ type WheelState = {
   side: FanSide
   /** Taille de la zone, pour garder l'éventail visible. */
   box: { width: number; height: number }
-  active: number | null
+  /** Case visée : son numéro, « back » (le titre « ‹ Retour » en haut), ou rien. */
+  active: number | 'back' | null
   /** Après un changement de niveau, on attend que le doigt bouge avant de viser. */
   armedFrom: Offset | null
   at: Offset | null
@@ -113,7 +114,7 @@ type WheelState = {
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
 function fanGeometry(wheel: WheelState, subjects: SubjectOption[]) {
   const items = fanItems(wheel.path, subjects, wheel.page)
-  const positions = fanLayout(items.length, wheel.side, items[0]?.kind === 'back')
+  const positions = fanLayout(items.length, wheel.side)
   const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
   return { items, positions, anchor }
 }
@@ -518,7 +519,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (wheel?.mode !== 'press' || wheel.active === null) return
     const aimed = wheel
-    const item = fanGeometry(aimed, subjects).items[aimed.active ?? -1]
+    const target = wheel.active
+    const item: WheelItem | undefined =
+      target === 'back' ? { kind: 'back' } : fanGeometry(aimed, subjects).items[target]
     if (!item) return
     vibrate(5)
     if (!opensSubWheel(item) && item.kind !== 'back') return
@@ -624,6 +627,14 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         const box = stage.current.getBoundingClientRect()
         const finger = { x: event.clientX - box.left, y: event.clientY - box.top }
         lastFinger.current = finger
+        // « ‹ Retour » est le titre en haut de l'écran : on peut y glisser le doigt.
+        const title = document.querySelector('.fan-caption.can-go-back')?.getBoundingClientRect()
+        const onTitle =
+          !!title &&
+          event.clientX >= title.left - 16 &&
+          event.clientX <= title.right + 16 &&
+          event.clientY >= title.top - 16 &&
+          event.clientY <= title.bottom + 16
         setWheel((value) => {
           if (value?.mode !== 'press') return value
           if (
@@ -633,11 +644,10 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             return value
           }
           const { positions, anchor } = fanGeometry(value, subjects)
-          const active = nearestItem(
-            { x: finger.x - anchor.x, y: finger.y - anchor.y },
-            positions,
-            FAN_ITEM * 0.95,
-          )
+          const active =
+            onTitle && value.path.length > 0
+              ? 'back'
+              : nearestItem({ x: finger.x - anchor.x, y: finger.y - anchor.y }, positions, FAN_ITEM * 0.95)
           if (active === value.active && !value.armedFrom) return value
           return { ...value, armedFrom: null, active }
         })
@@ -650,8 +660,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (started.timer) clearTimeout(started.timer)
       if (started.mode === 'wheel') {
         const current = wheelNow.current
-        const item =
-          current && current.active !== null ? fanGeometry(current, subjects).items[current.active] : null
+        const item: WheelItem | null | undefined =
+          current?.active === 'back'
+            ? { kind: 'back' }
+            : current && current.active !== null
+              ? fanGeometry(current, subjects).items[current.active]
+              : null
         if (current && item && (opensSubWheel(item) || item.kind === 'back')) {
           // Relâché sur une catégorie : l'éventail reste ouvert, on finit au toucher.
           setWheel({ ...stepInto(current, item, null), mode: 'tap' })
@@ -769,7 +783,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
     if (!wheel || !fan) return ''
-    const aimed = wheel.active === null ? undefined : fan.items[wheel.active]
+    const aimed = typeof wheel.active === 'number' ? fan.items[wheel.active] : undefined
     if (aimed && wheel.mode === 'press') return `${wheelEmoji(aimed)} ${wheelLabel(aimed)}`
     const names: string[] = []
     wheel.path.forEach((id, depth) => {
@@ -882,12 +896,31 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </div>
         {wheel && fan && (
           <>
-            <p className="fan-caption">{fanCaption}</p>
+            {wheel.path.length > 0 ? (
+              <button
+                type="button"
+                className={
+                  wheel.active === 'back' ? 'fan-caption can-go-back active' : 'fan-caption can-go-back'
+                }
+                onClick={() => {
+                  playPop(1.6)
+                  setWheel(stepInto(wheel, { kind: 'back' }, null))
+                }}
+                aria-label="Revenir au niveau précédent"
+              >
+                <span className="fan-back" aria-hidden="true">
+                  ‹
+                </span>
+                {fanCaption}
+              </button>
+            ) : (
+              <p className="fan-caption">{fanCaption}</p>
+            )}
             <Fan
               items={fan.items}
               positions={fan.positions}
               anchor={fan.anchor}
-              active={wheel.active}
+              active={typeof wheel.active === 'number' ? wheel.active : null}
               level={`${wheel.path.join('/')}#${wheel.page}`}
               interactive={wheel.mode === 'tap'}
               onPick={tapWheel}

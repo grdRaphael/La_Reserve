@@ -170,15 +170,18 @@ export function opensSubWheel(item: WheelItem): boolean {
 export type FanSide = 'left' | 'right'
 export type Offset = { x: number; y: number }
 
-/** Les cases d'un niveau de l'éventail : « Retour » en premier dès qu'on n'est plus au début (placé au point de départ). */
+/**
+ * Les cases d'un niveau de l'éventail. « Retour » n'en fait plus partie (retour du 03/12) :
+ * il est dans le titre, en haut de l'écran, loin du pouce.
+ */
 export function fanItems(path: string[], subjects: SubjectOption[], page = 0): WheelItem[] {
-  const items = wheelItems(path, subjects, page)
-  return path.length > 0 ? [{ kind: 'back' }, ...items] : items
+  return wheelItems(path, subjects, page)
 }
 
 /** Diamètre d'une case (px) et écart minimal entre deux cases. */
-export const FAN_ITEM = 50
-const FAN_GAP = 6
+export const FAN_ITEM = 60
+/** Place pour le nom, courbé autour de chaque case. */
+const FAN_GAP = 20
 
 /** Le pouce est-il sur la moitié droite ? L'éventail s'ouvre alors vers la gauche. */
 export function fanSide(x: number, width: number): FanSide {
@@ -189,10 +192,7 @@ export function fanSide(x: number, width: number): FanSide {
  * Position de chaque case par rapport au pouce, sur un arc qui évite le dessous du pouce
  * (en bas, du côté de la main). Plus il y a de cases, plus l'arc est grand.
  */
-export function fanLayout(count: number, side: FanSide, withBack = false): Offset[] {
-  // « Retour » se place au point de départ, là où était le pouce : une fois le doigt parti
-  // vers l'éventail, cette place est libre, et revenir au départ = revenir en arrière.
-  if (withBack) return [{ x: 0, y: 0 }, ...fanLayout(count - 1, side)]
+export function fanLayout(count: number, side: FanSide): Offset[] {
   if (count === 0) return []
   const spanDeg = count <= 5 ? 110 : count <= 7 ? 135 : 155
   const span = (spanDeg * Math.PI) / 180
@@ -200,9 +200,10 @@ export function fanLayout(count: number, side: FanSide, withBack = false): Offse
   const positions: Offset[] = []
   for (let index = 0; index < count; index += 1) {
     const t = count === 1 ? 0.5 : index / (count - 1)
-    // Côté gauche : la première case à gauche (un peu sous l'horizontale), les suivantes
-    // remontent jusqu'au-dessus du pouce. Côté droit : la même chose en miroir.
-    const angle = Math.PI - 0.3 + t * span
+    // Côté gauche : la première case à gauche, les suivantes remontent jusqu'au-dessus du
+    // pouce. Côté droit : la même chose en miroir.
+    // L'arc finit toujours un peu après la verticale, au-dessus du pouce (20° de l'autre côté).
+    const angle = (3 * Math.PI) / 2 + 0.35 - span + t * span
     const x = Math.cos(angle) * radius
     positions.push({ x: side === 'left' ? x : -x, y: Math.sin(angle) * radius })
   }
@@ -232,7 +233,8 @@ export function fitAnchor(
   positions: Offset[],
   box: { width: number; height: number },
 ): Offset {
-  const margin = FAN_ITEM / 2 + 8
+  // La case et son nom courbé autour d'elle doivent tenir dans la zone.
+  const margin = FAN_ITEM / 2 + 22
   const xs = positions.map((point) => anchor.x + point.x)
   const ys = positions.map((point) => anchor.y + point.y)
   let dx = 0
@@ -242,4 +244,21 @@ export function fitAnchor(
   if (Math.min(...ys) < margin) dy = margin - Math.min(...ys)
   if (Math.max(...ys) > box.height - margin) dy = box.height - margin - Math.max(...ys)
   return { x: anchor.x + dx, y: anchor.y + dy }
+}
+
+/** Au-delà, le nom ne tient plus autour d'une case. */
+const SHORT_MAX = 14
+
+/**
+ * Nom court pour l'éventail : « Antilope / gazelle / impala » → « Antilope »,
+ * « Ciel et coucher de soleil » → « Ciel », « Lycaon (chien sauvage) » → « Lycaon ».
+ * Le titre en haut garde le nom complet.
+ */
+export function shortLabel(label: string): string {
+  const first = label.split(/ \/ | \(/)[0]?.trim() ?? label
+  if (first.length <= SHORT_MAX) return first
+  const head = first.split(/ et | de | d’| d'/)[0]?.trim() ?? first
+  if (head.length <= SHORT_MAX) return head
+  const last = head.split(' ').at(-1) ?? head
+  return last.charAt(0).toUpperCase() + last.slice(1)
 }

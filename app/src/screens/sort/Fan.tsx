@@ -1,14 +1,45 @@
 import type { CSSProperties } from 'react'
-import { type Offset, type WheelItem, wheelColor, wheelEmoji, wheelLabel } from '../../lib/wheel'
+import {
+  FAN_ITEM,
+  type Offset,
+  shortLabel,
+  type WheelItem,
+  wheelColor,
+  wheelEmoji,
+  wheelLabel,
+} from '../../lib/wheel'
+
+/** Rayon du cercle sur lequel le nom s'enroule autour de la case. */
+const LABEL_RADIUS = FAN_ITEM / 2 + 9
+/** Le nom couvre au plus cet angle de chaque côté (en degrés) : il ne touche pas les voisins. */
+const LABEL_HALF_SPAN = 68
+const SVG_SIZE = (LABEL_RADIUS + 14) * 2
 
 /**
- * L'éventail des sujets (ticket n°30, retour du 03/12) : une roue qui ne s'ouvre que d'un
- * côté du pouce, pour que rien ne se cache dessous. Les cases jaillissent du pouce l'une
- * après l'autre ; à chaque niveau (catégorie → famille → sujet), l'éventail se referme et
- * se rouvre avec les nouvelles cases, « Retour » en premier.
+ * Chemin en arc pour le nom d'une case : du côté opposé au pouce (là où le doigt ne le
+ * cache pas), et toujours lisible à l'endroit (en haut, de gauche à droite ; en bas aussi).
+ */
+export function labelArc(position: Offset): string {
+  const outward = Math.atan2(position.y, position.x)
+  const half = (LABEL_HALF_SPAN * Math.PI) / 180
+  const center = SVG_SIZE / 2
+  const point = (angle: number) =>
+    `${(center + Math.cos(angle) * LABEL_RADIUS).toFixed(1)} ${(center + Math.sin(angle) * LABEL_RADIUS).toFixed(1)}`
+  // Vers le bas : l'arc se lit dans l'autre sens, sinon le texte serait à l'envers.
+  const below = Math.sin(outward) > 0.75
+  const start = below ? outward + half : outward - half
+  const end = below ? outward - half : outward + half
+  return `M ${point(start)} A ${LABEL_RADIUS} ${LABEL_RADIUS} 0 0 ${below ? 0 : 1} ${point(end)}`
+}
+
+/**
+ * L'éventail des sujets (ticket n°30) : une roue qui ne s'ouvre que d'un côté du pouce,
+ * pour que rien ne se cache dessous. Les cases jaillissent du pouce l'une après l'autre ;
+ * chaque nom s'enroule autour de sa case, du côté extérieur. À chaque niveau (catégorie →
+ * famille → sujet), l'éventail rejoue son apparition. « ‹ Retour » est dans le titre, en haut.
  *
- * - Appui long : on glisse le doigt sur une case sans le lever. Une catégorie s'ouvre si
- *   on s'y arrête un instant ; on relâche sur le sujet.
+ * - Appui long : on glisse le doigt sur une case sans le lever ; s'arrêter un instant sur
+ *   une catégorie l'ouvre ; on relâche sur le sujet.
  * - Carte 🎯 : même éventail, au toucher. Toucher à côté le ferme.
  */
 export function Fan({
@@ -40,24 +71,47 @@ export function Fan({
       <div key={level} className="fan-level">
         {items.map((item, index) => {
           const position = positions[index] ?? { x: 0, y: 0 }
+          const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : index}`
+          const pathId = `fan-arc-${level.replace(/[^a-z0-9]/gi, '-')}-${index}`
           const style = {
             '--x': `${position.x}px`,
             '--y': `${position.y}px`,
             '--i': index,
             '--item-color': wheelColor(item),
           } as CSSProperties
-          const className = ['fan-item', item.kind === 'back' && 'back', index === active && 'active']
-            .filter(Boolean)
-            .join(' ')
-          const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : index}`
+          const className = index === active ? 'fan-item active' : 'fan-item'
           const content = (
             <>
-              <span className="fan-emoji">{wheelEmoji(item)}</span>
-              {(interactive || index === active) && <span className="fan-label">{wheelLabel(item)}</span>}
+              <svg
+                className="fan-ring"
+                width={SVG_SIZE}
+                height={SVG_SIZE}
+                viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
+                aria-hidden="true"
+              >
+                <defs>
+                  <path id={pathId} d={labelArc(position)} />
+                </defs>
+                <text className="fan-ring-text">
+                  <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+                    {shortLabel(wheelLabel(item))}
+                  </textPath>
+                </text>
+              </svg>
+              <span className="fan-bubble">
+                <span className="fan-emoji">{wheelEmoji(item)}</span>
+              </span>
             </>
           )
           return interactive ? (
-            <button key={key} type="button" className={className} style={style} onClick={() => onPick(index)}>
+            <button
+              key={key}
+              type="button"
+              className={className}
+              style={style}
+              onClick={() => onPick(index)}
+              aria-label={wheelLabel(item)}
+            >
               {content}
             </button>
           ) : (
