@@ -102,15 +102,22 @@ export function toggleSubject(draft: Draft, subject: ChosenSubject): Draft {
 }
 
 /**
- * La décision finale sur une photo gardée (ticket n°30) : par un glissement ou un bouton.
- * « Bof », « Belle » et « Waouh » donnent le coup de cœur ; « Expo » vaut un Waouh et
- * met la photo dans l'Expo, même si les règles ne l'y auraient pas mise.
+ * La décision finale sur une photo gardée (ticket n°30) : par un glissement.
+ * « Belle » et « Waouh » donnent le coup de cœur. Vers le haut, la photo est un Waouh qui
+ * part dans les usages choisis : Expo, Insta, ou les deux (le geste décide, pas les règles).
  */
-export type Verdict = 'bof' | 'keep' | 'love' | 'expo'
+export type Verdict = 'keep' | 'love' | 'expo' | 'insta' | 'both'
 
-export const VERDICT_LOVE: Record<Verdict, number> = { bof: 2, keep: 3, love: 4, expo: 4 }
+export const VERDICT_LOVE: Record<Verdict, number> = { keep: 3, love: 4, expo: 4, insta: 4, both: 4 }
 
-/** Netteté par défaut : « Nette ». Un tap sur la puce la change (ticket n°43 la devinera). */
+/** Usages imposés par un glissement vers le haut. */
+const VERDICT_USAGES: Partial<Record<Verdict, Partial<Record<Usage, boolean>>>> = {
+  expo: { expo: true, insta: false },
+  insta: { insta: true, expo: false },
+  both: { expo: true, insta: true },
+}
+
+/** Netteté par défaut : « Nette » (le ticket n°43 la devinera d'après la photo). */
 export const DEFAULT_SHARPNESS = 3
 
 /** Catégorie de la photo : celle choisie, sinon celle de son premier sujet. */
@@ -138,26 +145,8 @@ export function decide(draft: Draft, verdict: Verdict, category: CategoryId | nu
     category: chosen,
     love: VERDICT_LOVE[verdict],
     sharpness: draft.sharpness ?? DEFAULT_SHARPNESS,
-    usageOverrides: verdict === 'expo' ? { ...draft.usageOverrides, expo: true } : draft.usageOverrides,
+    usageOverrides: { ...draft.usageOverrides, ...VERDICT_USAGES[verdict] },
   }
-}
-
-/** Puce de netteté : Nette → Légèrement floue → Floue → Nette. */
-export function cycleSharpness(draft: Draft): Draft {
-  const current = draft.sharpness ?? DEFAULT_SHARPNESS
-  return { ...draft, sharpness: current === 1 ? 3 : current - 1 }
-}
-
-/**
- * Usages affichés avant la décision : ceux qu'aurait une photo gardée (« Belle »), avec
- * la netteté choisie. Ils se recalculent pour de bon au moment de la décision.
- */
-export function previewUsages(draft: Draft) {
-  return usagesOf({
-    ...draft,
-    love: draft.love ?? VERDICT_LOVE.keep,
-    sharpness: draft.sharpness ?? DEFAULT_SHARPNESS,
-  })
 }
 
 /** Les gestes à enregistrer quand la photo est entièrement triée. */

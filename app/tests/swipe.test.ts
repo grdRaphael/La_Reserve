@@ -5,7 +5,7 @@ describe('glissements de la photo (ticket n°30)', () => {
   it('une direction = une décision, une fois le seuil passé', () => {
     expect(readSwipe(-COMMIT_DISTANCE - 5, 10)).toMatchObject({ action: 'reject', committed: true })
     expect(readSwipe(COMMIT_DISTANCE + 5, -10)).toMatchObject({ action: 'keep', committed: true })
-    expect(readSwipe(10, -COMMIT_DISTANCE - 5)).toMatchObject({ action: 'expo', committed: true })
+    expect(readSwipe(10, -COMMIT_DISTANCE - 5)).toMatchObject({ action: 'both', committed: true })
     expect(readSwipe(-10, COMMIT_DISTANCE + 5)).toMatchObject({ action: 'later', committed: true })
   })
 
@@ -24,6 +24,19 @@ describe('glissements de la photo (ticket n°30)', () => {
 
   it("suit l'axe dominant d'un glissement en diagonale", () => {
     expect(readSwipe(140, 90).action).toBe('keep')
-    expect(readSwipe(60, -130).action).toBe('expo')
+    expect(readSwipe(140, 60).action).toBe('keep')
+  })
+})
+
+describe('vers le haut : Expo et Insta (retour du 03/12)', () => {
+  it('tout droit = les deux, penché à gauche = Insta, penché à droite = Expo', () => {
+    expect(readSwipe(0, -130).action).toBe('both')
+    expect(readSwipe(-70, -120).action).toBe('insta')
+    expect(readSwipe(70, -120).action).toBe('expo')
+  })
+
+  it('trop penché, ce n’est plus vers le haut', () => {
+    expect(readSwipe(-150, -60).action).toBe('reject')
+    expect(readSwipe(150, -60).action).toBe('keep')
   })
 })

@@ -2,10 +2,14 @@
  * Les glissements de la photo (ticket n°30) : une direction = une décision.
  *
  * ← écarter (corbeille réversible) · → garder (« Belle ») · → loin : coup de cœur
- * (« Waouh ») · ↑ candidate Expo · ↓ plus tard (la photo reviendra).
+ * (« Waouh ») · ↓ plus tard (la photo reviendra).
+ *
+ * Vers le haut (retour du 03/12) : la photo part dans les usages. Tout droit = Expo et
+ * Insta ; en penchant vers la gauche (↖) = Insta seulement ; vers la droite (↗) = Expo
+ * seulement.
  */
 
-export type SwipeAction = 'reject' | 'keep' | 'love' | 'expo' | 'later'
+export type SwipeAction = 'reject' | 'keep' | 'love' | 'expo' | 'insta' | 'both' | 'later'
 
 /** Distance (px) à partir de laquelle un glissement relâché décide. */
 export const COMMIT_DISTANCE = 100
@@ -23,13 +27,33 @@ export type SwipeReading = {
   committed: boolean
 }
 
+/** Vers le haut, au-delà de cet angle par rapport à la verticale : Insta (↖) ou Expo (↗). */
+export const UP_LEAN_DEGREES = 20
+/** Vers le haut, on reste dans la famille « usages » jusqu'à cet angle (au-delà : gauche ou droite). */
+const UP_FAMILY_DEGREES = 55
+
 export function readSwipe(dx: number, dy: number): SwipeReading {
+  if (Math.hypot(dx, dy) < TAP_DISTANCE) return { action: null, progress: 0, committed: false }
+  // Vers le haut : on regarde l'inclinaison par rapport à la verticale.
+  const lean = (Math.atan2(dx, -dy) * 180) / Math.PI
+  if (dy < 0 && Math.abs(lean) <= UP_FAMILY_DEGREES) {
+    const distance = Math.hypot(dx, dy)
+    const action: SwipeAction = lean <= -UP_LEAN_DEGREES ? 'insta' : lean >= UP_LEAN_DEGREES ? 'expo' : 'both'
+    return {
+      action,
+      progress: Math.min(1, distance / COMMIT_DISTANCE),
+      committed: distance >= COMMIT_DISTANCE,
+    }
+  }
   const horizontal = Math.abs(dx) >= Math.abs(dy)
   const distance = horizontal ? Math.abs(dx) : Math.abs(dy)
-  if (distance < TAP_DISTANCE) return { action: null, progress: 0, committed: false }
-  let action: SwipeAction
-  if (horizontal) action = dx < 0 ? 'reject' : dx >= LONG_DISTANCE ? 'love' : 'keep'
-  else action = dy < 0 ? 'expo' : 'later'
+  const action: SwipeAction = horizontal
+    ? dx < 0
+      ? 'reject'
+      : dx >= LONG_DISTANCE
+        ? 'love'
+        : 'keep'
+    : 'later'
   return { action, progress: Math.min(1, distance / COMMIT_DISTANCE), committed: distance >= COMMIT_DISTANCE }
 }
 
@@ -39,6 +63,8 @@ export const SWIPE_LOOK: Record<SwipeAction, { label: string; emoji: string; tin
   keep: { label: 'GARDER', emoji: '👍', tint: '72 214 140' },
   love: { label: 'WAOUH', emoji: '😍', tint: '255 120 190' },
   expo: { label: 'EXPO', emoji: '🖼️', tint: '255 196 70' },
+  insta: { label: 'INSTA', emoji: '📱', tint: '236 72 153' },
+  both: { label: 'EXPO + INSTA', emoji: '🖼️📱', tint: '255 150 90' },
   later: { label: 'PLUS TARD', emoji: '⏳', tint: '120 150 255' },
 }
 

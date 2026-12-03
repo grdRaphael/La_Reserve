@@ -446,49 +446,6 @@ h1 {
   white-space: nowrap;
 }
 
-.usage-chips {
-  display: contents;
-}
-
-.sort-chips {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.usage-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 34px;
-  padding: 0 11px;
-  border: 1px dashed rgb(255 255 255 / 0.45);
-  border-radius: 999px;
-  background: none;
-  color: rgb(255 255 255 / 0.75);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.usage-chip.blurry {
-  border: 1px solid #ffc46a;
-  color: #ffd99a;
-}
-
-.usage-chip.on {
-  border: 1px solid var(--ok);
-  background: color-mix(in srgb, var(--ok) 18%, transparent);
-  color: var(--text);
-}
-
-.usage-forced {
-  font-size: 11px;
-}
-
 .zoom-view {
   position: fixed;
   inset: 0;
@@ -1341,40 +1298,6 @@ h1 {
   pointer-events: none;
 }
 
-.action-bar {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-}
-
-.action-pill {
-  min-height: 40px;
-  padding: 0 18px;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.12);
-  color: #fff;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  -webkit-tap-highlight-color: transparent;
-}
-
-.action-pill.keep {
-  color: #a6f0c4;
-}
-
-.action-pill:disabled {
-  opacity: 0.4;
-}
-
-.action-pill:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
 .gesture-help {
   margin: 0;
   text-align: center;
@@ -1525,11 +1448,6 @@ h1 {
   to {
     transform: translateX(120%);
   }
-}
-
-.hand-card.wheel-card {
-  border-style: dashed;
-  background: rgb(255 255 255 / 0.08);
 }
 
 /* ── L'éventail à côté du pouce (retour du 03/12) ──────────────────── */

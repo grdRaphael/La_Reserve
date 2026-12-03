@@ -3,14 +3,12 @@ import { CATEGORIES } from '../shared/catalog'
 import {
   CHEERS,
   categoryOf,
-  cycleSharpness,
   type Draft,
   decide,
   gesturesForDraft,
   LOVE_LEVELS,
   newDraft,
   nextCheer,
-  previewUsages,
   rejectGestures,
   SHARPNESS_LEVELS,
   toggleSubject,
@@ -33,7 +31,6 @@ describe('le tri d’une photo', () => {
   it('une décision donne le coup de cœur et la netteté « Nette » par défaut', () => {
     const draft = newDraft('p1', { width: 6000, height: 4000 })
     expect(decide(draft, 'keep', 'animals')).toMatchObject({ category: 'animals', love: 3, sharpness: 3 })
-    expect(decide(draft, 'bof', 'animals')?.love).toBe(2)
     expect(decide(draft, 'love', 'animals')?.love).toBe(4)
     expect(decide({ ...draft, sharpness: 1 }, 'keep', 'animals')?.sharpness).toBe(1)
   })
@@ -42,36 +39,16 @@ describe('le tri d’une photo', () => {
     expect(decide(newDraft('p1'), 'keep', null)).toBeNull()
   })
 
-  it('« Expo » vaut un Waouh et met la photo dans l’Expo, même floue', () => {
-    const decided = decide(
-      { ...newDraft('p1', { width: 6000, height: 4000 }), sharpness: 1 },
-      'expo',
-      'animals',
-    )
-    expect(decided?.love).toBe(4)
-    expect(usagesOf(decided as Draft).find((u) => u.usage === 'expo')).toEqual({
-      usage: 'expo',
-      enabled: true,
-      forced: true,
-    })
-  })
-
-  it('la puce de netteté tourne : Nette, Légèrement floue, Floue, Nette', () => {
-    let draft = newDraft('p1')
-    draft = cycleSharpness(draft)
-    expect(draft.sharpness).toBe(2)
-    draft = cycleSharpness(cycleSharpness(draft))
-    expect(draft.sharpness).toBe(3)
-  })
-
-  it('avant la décision, les usages affichés sont ceux d’une photo gardée', () => {
-    const draft = newDraft('p1', { width: 6000, height: 4000 })
-    expect(
-      previewUsages(draft)
-        .filter((u) => u.enabled)
-        .map((u) => u.usage),
-    ).toEqual(['expo', 'insta', 'archive'])
-    expect(previewUsages(cycleSharpness(draft)).find((u) => u.usage === 'expo')?.enabled).toBe(false)
+  it('vers le haut : Expo, Insta ou les deux, quel que soit ce que diraient les règles', () => {
+    const blurry = { ...newDraft('p1', { width: 6000, height: 4000 }), sharpness: 1 }
+    const enabled = (verdict: 'expo' | 'insta' | 'both') =>
+      usagesOf(decide(blurry, verdict, 'animals') as Draft)
+        .filter((u) => u.enabled && u.usage !== 'archive')
+        .map((u) => u.usage)
+    expect(enabled('expo')).toEqual(['expo'])
+    expect(enabled('insta')).toEqual(['insta'])
+    expect(enabled('both')).toEqual(['expo', 'insta'])
+    expect(decide(blurry, 'insta', 'animals')?.love).toBe(4)
   })
 
   it('accepte plusieurs sujets, et un second tap retire le sujet', () => {

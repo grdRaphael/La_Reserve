@@ -13,8 +13,8 @@ import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/t
 /** Durée du vol d'une carte lancée. */
 const FLIGHT_MS = 260
 
-/** Nombre de cartes en main, plus la carte de la roue. */
-export const HAND_SIZE = 4
+/** Nombre de cartes en main (retour du 03/12 : plus de carte « roue », l'appui long l'ouvre). */
+export const HAND_SIZE = 5
 
 /** Les 4 sujets probables ; un sujet choisi par la roue prend la place de la dernière carte. */
 export function cardsInHand(suggestions: SubjectOption[], all: SubjectOption[], chosenIds: Set<string>) {
@@ -45,13 +45,12 @@ function photoBox() {
  * La main (ticket n°30) : les 4 sujets les plus probables pour la photo (dossier, rafale,
  * derniers choix). On lance une carte vers le haut d'une pichenette (idée de Pokémon GO) :
  * elle vole jusqu'à la photo et s'y colle. On peut aussi la poser du doigt à l'endroit
- * voulu, ou la toucher (elle se colle à une place libre). La carte 🎯 ouvre la roue.
+ * voulu, ou la toucher (elle se colle à une place libre). Le reste : appui long sur la photo.
  */
 export function Hand({
   cards,
   chosenIds,
   onToggle,
-  onWheel,
 }: {
   cards: SubjectOption[]
   chosenIds: Set<string>
@@ -61,7 +60,6 @@ export function Hand({
     element: HTMLElement | null,
     at?: { x: number; y: number },
   ) => void
-  onWheel: (card: DOMRect) => void
 }) {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [flight, setFlight] = useState<Flight | null>(null)
@@ -181,16 +179,6 @@ export function Hand({
           </button>
         )
       })}
-      <button
-        type="button"
-        className="hand-card wheel-card"
-        onClick={(event) => onWheel(event.currentTarget.getBoundingClientRect())}
-      >
-        <span className="hand-emoji" aria-hidden="true">
-          🎯
-        </span>
-        <span className="hand-label">La roue</span>
-      </button>
 
       {drag?.moved && (
         <div

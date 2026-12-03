@@ -21,19 +21,15 @@ import { isActive, isFinished } from '../lib/session'
 import {
   type ChosenSubject,
   categoryOf,
-  cycleSharpness,
-  DEFAULT_SHARPNESS,
   type Draft,
   decide,
   gesturesForDraft,
   LOVE_LEVELS,
   newDraft,
   nextCheer,
-  previewUsages,
   rejectGestures,
   toggleQuickTag,
   toggleSubject,
-  toggleUsage,
   type Verdict,
 } from '../lib/sortFlow'
 import { onServerResponse, outbox, record } from '../lib/sortSession'
@@ -60,7 +56,6 @@ import {
   wheelItems,
   wheelLabel,
 } from '../lib/wheel'
-import { ActionBar, SharpnessChip } from './sort/ActionBar'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { Fan } from './sort/Fan'
@@ -71,7 +66,6 @@ import { QuickTags } from './sort/QuickTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
-import { UsageChips } from './sort/UsageChips'
 import { ZoomView } from './sort/ZoomView'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
@@ -360,7 +354,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
    * d'abord sa catégorie.
    */
   const commit = useCallback(
-    (action: SwipeAction | 'bof', chosenCategory: CategoryId | null = null) => {
+    (action: SwipeAction, chosenCategory: CategoryId | null = null) => {
       if (!draft || !queue.getState().current || flying.current) return
       const verdict: Verdict | null = action === 'reject' || action === 'later' ? null : action
       const decided = verdict ? decide(draft, verdict, chosenCategory ?? categoryOf(draft, subjects)) : null
@@ -373,15 +367,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       setDragging(false)
       const width = window.innerWidth
       const height = window.innerHeight
-      setOffset(
-        action === 'reject'
-          ? { x: -width * 1.4, y: 40 }
-          : action === 'expo'
-            ? { x: 0, y: -height }
-            : action === 'later'
-              ? { x: 0, y: height }
-              : { x: width * 1.4, y: 40 },
-      )
+      const flights: Record<SwipeAction, { x: number; y: number }> = {
+        reject: { x: -width * 1.4, y: 40 },
+        keep: { x: width * 1.4, y: 40 },
+        love: { x: width * 1.4, y: 40 },
+        both: { x: 0, y: -height },
+        insta: { x: -width * 0.8, y: -height },
+        expo: { x: width * 0.8, y: -height },
+        later: { x: 0, y: height },
+      }
+      setOffset(flights[action])
       celebrateDecision(verdict ?? (action as 'reject' | 'later'), decided)
       setTimeout(() => {
         if (action === 'reject') reject()
@@ -506,11 +501,6 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const chosenIds = new Set(draft?.subjects.map((subject) => subject.id) ?? [])
   const hand = cardsInHand(suggestions, subjects, chosenIds)
 
-  /** Taille de la zone de la photo (l'éventail doit y tenir). */
-  const stageBox = () => {
-    const box = stage.current?.getBoundingClientRect()
-    return { width: box?.width ?? window.innerWidth, height: box?.height ?? window.innerHeight }
-  }
   const lastFinger = useRef<Offset>({ x: 0, y: 0 })
   /** L'éventail tel qu'il est maintenant (les gestes rapides ne doivent pas lire un état périmé). */
   const wheelNow = useRef<WheelState | null>(null)
@@ -733,15 +723,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         return
       }
       // Au clavier (ordinateur) : les flèches comme les glissements, 1 à 4 pour les cartes.
-      const keys: Record<string, SwipeAction | 'bof'> = {
+      const keys: Record<string, SwipeAction> = {
         ArrowLeft: 'reject',
         Backspace: 'reject',
         ArrowRight: 'keep',
         Enter: 'keep',
-        ArrowUp: 'expo',
+        ArrowUp: 'both',
+        e: 'expo',
+        i: 'insta',
         ArrowDown: 'later',
         w: 'love',
-        b: 'bof',
       }
       const action = keys[event.key]
       const card = /^[1-9]$/.test(event.key) ? hand[Number(event.key) - 1] : undefined
@@ -964,58 +955,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       )}
 
       <footer className="sort-controls">
-        <Hand
-          cards={hand}
-          chosenIds={chosenIds}
-          onToggle={toggle}
-          onWheel={(card) => {
-            // L'éventail part de la carte 🎯, comme s'il sortait de la main.
-            const box = stage.current?.getBoundingClientRect()
-            const size = stageBox()
-            const thumb = {
-              x: card.left + card.width / 2 - (box?.left ?? 0),
-              y: card.top + card.height / 2 - (box?.top ?? 0),
-            }
-            setWheel({
-              mode: 'tap',
-              path: [],
-              page: 0,
-              thumb,
-              side: fanSide(thumb.x, size.width),
-              box: size,
-              active: null,
-              armedFrom: null,
-              at: null,
-            })
-          }}
-        />
-        {draft && (
-          <div className="sort-chips">
-            <SharpnessChip
-              value={draft.sharpness ?? DEFAULT_SHARPNESS}
-              onCycle={() => {
-                unlockAudio()
-                playPop(1.4)
-                setDraft(cycleSharpness(draft))
-              }}
-            />
-            <UsageChips
-              usages={previewUsages(draft)}
-              onToggle={(usage) => {
-                unlockAudio()
-                playPop(1.4)
-                // Inversé par rapport à ce qui est affiché (une photo gardée), sans rien décider d'autre.
-                const toggled = toggleUsage(
-                  { ...draft, love: 3, sharpness: draft.sharpness ?? DEFAULT_SHARPNESS },
-                  usage,
-                )
-                setDraft({ ...draft, usageOverrides: toggled.usageOverrides })
-              }}
-            />
-          </div>
-        )}
-        <ActionBar disabled={!current} onKeep={() => commit('keep')} onBof={() => commit('bof')} />
-        <p className="gesture-help">← écarter · → garder · ↑ Expo · ↓ plus tard · appui long : la roue</p>
+        <Hand cards={hand} chosenIds={chosenIds} onToggle={toggle} />
+        <p className="gesture-help">← écarter · → garder · ↑ Expo + Insta (↖ Insta · ↗ Expo) · ↓ plus tard</p>
       </footer>
 
       {searching && (
