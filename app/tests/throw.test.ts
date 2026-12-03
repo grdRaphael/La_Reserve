@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLightColor } from '../src/lib/cardColor'
+import { cardSize, isLightColor } from '../src/lib/cardColor'
 import { loupeOffset } from '../src/lib/loupe'
 import { DEFAULT_SPOTS, freeSpot, isThrow, landing, toPercent, velocityOf } from '../src/lib/throw'
 
@@ -65,5 +65,15 @@ describe('loupe (appui long)', () => {
 
   it('centre en hauteur une photo plus basse que l’écran', () => {
     expect(loupeOffset({ x: 0, y: 0 }, { width: 400, height: 800 }, { width: 1000, height: 600 }).y).toBe(100)
+  })
+})
+
+describe('taille des cartes de la main (retour du 04/12)', () => {
+  it('occupe toute la largeur sans dépasser 120 px par carte', () => {
+    const phone = cardSize(343, 5)
+    expect(phone.width + 4 * phone.spacing).toBeLessThanOrEqual(343)
+    expect(phone.width + 4 * phone.spacing).toBeGreaterThan(330)
+    expect(cardSize(1000, 5).width).toBe(120)
+    expect(phone.height).toBe(Math.round(phone.width * 1.4))
   })
 })

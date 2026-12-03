@@ -1,16 +1,23 @@
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useRef } from 'react'
-import { isLightColor } from '../../lib/cardColor'
+import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { cardSize, isLightColor } from '../../lib/cardColor'
 import type { ChosenSubject } from '../../lib/sortFlow'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer, TAP_DISTANCE } from '../../lib/swipe'
 import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/throw'
 import { shortLabel } from '../../lib/wheel'
 
-gsap.registerPlugin(useGSAP)
+gsap.registerPlugin(useGSAP, MotionPathPlugin)
 
-/** Nombre de cartes en main (la roue s'ouvre sur la photo). */
+/** Nombre de cartes en main (la roue s'ouvre en touchant la photo). */
 export const HAND_SIZE = 5
 
 /** Les sujets probables ; un sujet choisi par la roue prend la place de la dernière carte. */
@@ -22,17 +29,15 @@ export function cardsInHand(suggestions: SubjectOption[], all: SubjectOption[], 
   return [...kept, ...extra]
 }
 
-/** Écart entre deux cartes, inclinaison et courbure de l'éventail. */
-const SPACING = 56
-const TILT = 7
-const ARC = 5
+const TILT = 5
+const ARC = 3
 /** Une carte jouée (sujet posé) reste en main, un peu sortie du jeu. */
-const PLAYED_LIFT = 16
+const PLAYED_LIFT = 14
 
 /** Place d'une carte dans l'éventail : en arc, de plus en plus inclinée vers les bords. */
-export function cardPose(index: number, count: number) {
+export function cardPose(index: number, count: number, spacing: number) {
   const offset = index - (count - 1) / 2
-  return { x: offset * SPACING, y: offset * offset * ARC, rotation: offset * TILT }
+  return { x: offset * spacing, y: offset * offset * ARC, rotation: offset * TILT }
 }
 
 function photoBox() {
@@ -44,6 +49,42 @@ function seconds(value: number) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : value
 }
 
+/**
+ * L'étiquette jaillit de la carte et file en courbe jusqu'à la photo, où l'autocollant se
+ * colle (retour du 04/12 : la carte, elle, reste dans la main). `onLand` à l'arrivée.
+ */
+function launchToken(subject: SubjectOption, from: Point, to: Point, onLand: () => void) {
+  const token = document.createElement('div')
+  token.className = 'card-token'
+  token.textContent = subject.emoji ?? '🏷️'
+  token.style.left = `${from.x}px`
+  token.style.top = `${from.y}px`
+  token.style.setProperty('--token-color', subject.color ?? '#F2A93B')
+  document.body.append(token)
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  // Une courbe qui monte un peu plus haut que la cible, puis redescend dessus.
+  const peak = { x: dx * 0.45, y: Math.min(dy, 0) - 70 }
+  const timeline = gsap.timeline({
+    onComplete: () => {
+      token.remove()
+      onLand()
+    },
+  })
+  timeline
+    .fromTo(
+      token,
+      { scale: 0.6, opacity: 0 },
+      { scale: 1.25, opacity: 1, duration: seconds(0.12), ease: 'back.out(3)' },
+    )
+    .to(token, {
+      motionPath: { path: [{ x: 0, y: 0 }, peak, { x: dx, y: dy }], curviness: 1.3 },
+      duration: seconds(0.42),
+      ease: 'power1.inOut',
+    })
+    .to(token, { scale: 0.7, duration: seconds(0.42), ease: 'power1.in' }, '<')
+}
+
 type Drag = {
   id: string
   startX: number
@@ -53,11 +94,12 @@ type Drag = {
 }
 
 /**
- * La main (ticket n°30), comme un éventail de cartes à jouer : les sujets les plus probables
- * pour la photo, distribués en arc. On touche une carte : elle part se coller sur la photo.
- * On peut aussi la tirer et la lancer d'une pichenette (idée de Pokémon GO), ou la poser du
- * doigt à l'endroit voulu. Une carte jouée revient dans la main, sortie du jeu, avec un ✓ ;
- * la toucher de nouveau retire le sujet. Animations : GSAP.
+ * La main (ticket n°30), comme un éventail de cartes à jouer qui occupe toute la largeur :
+ * les sujets les plus probables pour la photo. Toucher une carte : elle se tasse comme un
+ * tampon qu'on presse, et son étiquette file en courbe se coller sur la photo. On peut
+ * aussi tirer la carte et la lancer d'une pichenette, ou la lâcher sur la photo à l'endroit
+ * voulu. Une carte jouée reste en main, un peu sortie, avec un ✓ ; la retoucher retire le
+ * sujet. Animations : GSAP.
  */
 export function Hand({
   cards,
@@ -80,19 +122,33 @@ export function Hand({
   const elements = useRef(new Map<string, HTMLButtonElement>())
   const dealt = useRef(new Set<string>())
   const drag = useRef<Drag | null>(null)
-  /** Cartes en vol ou en train de revenir : on ne les touche pas pendant ce temps. */
+  /** Cartes qu'on vient de tirer : le « clic » qui suit ne compte pas. */
   const busy = useRef(new Set<string>())
+  const [available, setAvailable] = useState(343)
+  const size = cardSize(available, cards.length)
   const cardsKey = cards.map((card) => card.id).join('|')
   const chosenKey = [...chosenIds].sort().join('|')
 
+  // Largeur disponible : les cartes s'agrandissent pour occuper toute la main.
+  useLayoutEffect(() => {
+    const element = container.current
+    if (!element) return
+    // Un peu de marge : les cartes des bords sont inclinées et ne doivent pas sortir de l'écran.
+    const measure = () => setAvailable(element.clientWidth - 34)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   const restingPose = (id: string) => {
     const index = cards.findIndex((card) => card.id === id)
-    const pose = cardPose(index, cards.length)
+    const pose = cardPose(index, cards.length, size.spacing)
     return chosenIds.has(id) ? { ...pose, y: pose.y - PLAYED_LIFT } : pose
   }
 
   // Distribution : les nouvelles cartes arrivent du bas l'une après l'autre ; les autres
-  // glissent à leur nouvelle place. Une carte jouée se soulève un peu.
+  // glissent à leur place. Une carte jouée se soulève un peu.
   useGSAP(
     () => {
       let order = 0
@@ -104,9 +160,9 @@ export function Hand({
           dealt.current.add(card.id)
           gsap.set(element, {
             x: pose.x,
-            y: pose.y + 150,
+            y: pose.y + 170,
             rotation: pose.rotation * 3,
-            scale: 0.8,
+            scale: 0.85,
             opacity: 0,
           })
           gsap.to(element, {
@@ -114,7 +170,7 @@ export function Hand({
             scale: 1,
             opacity: 1,
             duration: seconds(0.5),
-            ease: 'back.out(1.5)',
+            ease: 'back.out(1.4)',
             delay: order * 0.06,
           })
           order += 1
@@ -122,53 +178,33 @@ export function Hand({
           gsap.to(element, { ...pose, scale: 1, opacity: 1, duration: seconds(0.35), ease: 'back.out(1.6)' })
         }
       }
-      // Les cartes parties de la main ne comptent plus comme distribuées.
       for (const id of [...dealt.current]) if (!cards.some((card) => card.id === id)) dealt.current.delete(id)
     },
-    { dependencies: [cardsKey, chosenKey], scope: container },
+    { dependencies: [cardsKey, chosenKey, size.spacing], scope: container },
   )
 
-  /** La carte vole jusqu'à la photo en tournoyant, s'y colle, puis revient dans la main. */
-  const fly = (subject: SubjectOption, element: HTMLButtonElement, target: Point, at: Point) => {
-    busy.current.add(subject.id)
-    const from = element.getBoundingClientRect()
-    const dx = target.x - (from.left + from.width / 2)
-    const dy = target.y - (from.top + from.height / 2)
-    const pose = cardPose(
-      cards.findIndex((card) => card.id === subject.id),
-      cards.length,
-    )
+  /** La carte se tasse comme un tampon pressé, puis l'étiquette part se coller sur la photo. */
+  const stamp = (subject: SubjectOption, element: HTMLButtonElement, target: Point, at: Point) => {
+    const emoji = element.querySelector('.hand-emoji')?.getBoundingClientRect()
+    const from = emoji
+      ? { x: emoji.left + emoji.width / 2, y: emoji.top + emoji.height / 2 }
+      : { x: target.x, y: target.y + 200 }
     gsap
       .timeline()
-      .to(element, {
-        x: `+=${dx}`,
-        y: `+=${dy}`,
-        rotation: '+=540',
-        scale: 0.45,
-        duration: seconds(0.36),
-        ease: 'power2.in',
-      })
-      .add(() => onToggle(subject, 'suggestion', null, at))
-      .set(element, { opacity: 0 })
-      .set(element, { x: pose.x, y: pose.y + 150, rotation: pose.rotation * 3, scale: 0.8 })
-      .to(element, {
-        y: pose.y - PLAYED_LIFT,
-        rotation: pose.rotation,
-        scale: 1,
-        opacity: 1,
-        duration: seconds(0.45),
-        ease: 'back.out(1.7)',
-        delay: 0.1,
-        onComplete: () => {
-          busy.current.delete(subject.id)
-        },
-      })
+      .to(element, { scaleY: 0.9, scaleX: 1.06, duration: seconds(0.08), ease: 'power2.out' })
+      .to(element, { scaleY: 1, scaleX: 1, duration: seconds(0.5), ease: 'elastic.out(1.2, 0.4)' })
+    launchToken(subject, from, target, () => onToggle(subject, 'suggestion', null, at))
   }
 
-  /** Touchée : la carte part se coller à la prochaine place libre ; déjà jouée : on la reprend. */
+  /** Touchée : l'étiquette part se coller à la prochaine place libre ; déjà jouée : on la reprend. */
   const play = (subject: SubjectOption, element: HTMLButtonElement) => {
     if (busy.current.has(subject.id)) return
     if (chosenIds.has(subject.id)) {
+      gsap.fromTo(
+        element,
+        { rotation: '-=5' },
+        { rotation: '+=5', duration: seconds(0.4), ease: 'elastic.out(1.2, 0.3)' },
+      )
       onToggle(subject, 'suggestion', element)
       return
     }
@@ -181,7 +217,7 @@ export function Hand({
       x: photo.left + (photo.width * nextSpot.x) / 100,
       y: photo.top + (photo.height * nextSpot.y) / 100,
     }
-    fly(subject, element, target, nextSpot)
+    stamp(subject, element, target, nextSpot)
   }
 
   const down = (subject: SubjectOption) => (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -197,8 +233,8 @@ export function Hand({
     // La carte se soulève et se redresse sous le doigt.
     const pose = restingPose(subject.id)
     gsap.to(event.currentTarget, {
-      y: pose.y - 22,
-      scale: 1.1,
+      y: pose.y - 18,
+      scale: 1.06,
       rotation: 0,
       duration: seconds(0.16),
       ease: 'power2.out',
@@ -218,7 +254,7 @@ export function Hand({
     if (current.moved) {
       const pose = restingPose(subject.id)
       // La carte suit le doigt et s'incline un peu dans le sens du mouvement.
-      gsap.set(event.currentTarget, { x: pose.x + dx, y: pose.y - 22 + dy, rotation: dx * 0.08, scale: 1.12 })
+      gsap.set(event.currentTarget, { x: pose.x + dx, y: pose.y - 18 + dy, rotation: dx * 0.08, scale: 1.08 })
     }
   }
 
@@ -232,51 +268,51 @@ export function Hand({
       gsap.to(element, { ...restingPose(subject.id), scale: 1, duration: seconds(0.25), ease: 'back.out(2)' })
       return
     }
-    // Une carte tirée puis lâchée : le « clic » qui suit ne compte pas.
+    // Une carte tirée puis lâchée revient toujours dans la main ; le « clic » qui suit ne compte pas.
     busy.current.add(subject.id)
+    gsap.to(element, {
+      ...restingPose(subject.id),
+      scale: 1,
+      duration: seconds(0.6),
+      ease: 'elastic.out(1, 0.55)',
+      onComplete: () => {
+        busy.current.delete(subject.id)
+      },
+    })
     const release = { x: event.clientX, y: event.clientY }
     const photo = photoBox()
-    const settle = () =>
-      gsap.to(element, {
-        ...restingPose(subject.id),
-        scale: 1,
-        duration: seconds(0.6),
-        ease: 'elastic.out(1, 0.55)',
-        onComplete: () => {
-          busy.current.delete(subject.id)
-        },
-      })
-    if (!photo || chosenIds.has(subject.id)) {
-      settle()
-      return
-    }
+    if (!photo || chosenIds.has(subject.id)) return
     const onPhoto =
       release.x >= photo.left &&
       release.x <= photo.right &&
       release.y >= photo.top &&
       release.y <= photo.bottom
     if (onPhoto) {
-      // Posée du doigt : elle se colle exactement là.
-      fly(subject, element, release, toPercent(release, photo))
+      // Lâchée sur la photo : l'étiquette se colle exactement là.
+      launchToken(subject, release, release, () =>
+        onToggle(subject, 'suggestion', null, toPercent(release, photo)),
+      )
       return
     }
     const velocity = velocityOf(current.samples)
-    if (!isThrow(current.startY - release.y, velocity)) {
-      settle()
-      return
-    }
+    if (!isThrow(current.startY - release.y, velocity)) return
     const at = landing(release, velocity, photo)
-    fly(
+    launchToken(
       subject,
-      element,
+      release,
       { x: photo.left + (photo.width * at.x) / 100, y: photo.top + (photo.height * at.y) / 100 },
-      at,
+      () => onToggle(subject, 'suggestion', null, at),
     )
   }
 
   return (
     // Les gestes sur les cartes ne doivent jamais faire glisser la photo.
-    <div ref={container} className="hand" onPointerDown={(event) => event.stopPropagation()}>
+    <div
+      ref={container}
+      className="hand"
+      style={{ '--card-w': `${size.width}px`, '--card-h': `${size.height}px` } as CSSProperties}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
       {cards.map((subject, index) => {
         const chosen = chosenIds.has(subject.id)
         return (
@@ -302,7 +338,6 @@ export function Hand({
             }}
             onClick={(event) => play(subject, event.currentTarget)}
           >
-            <span className="hand-card-shine" aria-hidden="true" />
             <span className="hand-emoji" aria-hidden="true">
               {subject.emoji ?? '🏷️'}
             </span>
