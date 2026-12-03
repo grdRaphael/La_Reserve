@@ -4,12 +4,13 @@ import type { SubjectOption } from '../src/lib/subjectSuggestions'
 import {
   ANIMAL_GROUPS,
   FAN_ITEM,
+  FAN_RADIUS,
+  fanControls,
   fanItems,
   fanLayout,
   fanSide,
   fitAnchor,
   nearestItem,
-  opensSubWheel,
   shortLabel,
   WHEEL_MAX,
   type WheelItem,
@@ -29,12 +30,9 @@ const subjects: SubjectOption[] = SUBJECTS.map((s, index) => ({
 const labels = (items: WheelItem[]) => items.map(wheelLabel)
 
 describe('la roue des sujets (ticket n°30)', () => {
-  it('commence par les 6 catégories et la recherche', () => {
+  it('commence par les 4 catégories principales et la recherche', () => {
     const items = wheelItems([], subjects)
-    expect(items).toHaveLength(7)
-    expect(items.at(-1)?.kind).toBe('search')
-    const details = items.find((item) => item.kind === 'category' && item.id === 'details')
-    expect(details && opensSubWheel(details)).toBe(false)
+    expect(labels(items)).toEqual(['Animaux', 'Paysages', 'Humains', 'Scènes de vie', 'Chercher'])
   })
 
   it('range les 23 animaux en familles, et chaque animal dans une seule famille', () => {
@@ -142,5 +140,23 @@ describe('noms courts autour des cases', () => {
 
   it('tous les sujets de la liste ont un nom court', () => {
     for (const subject of SUBJECTS) expect(shortLabel(subject.label).length).toBeLessThanOrEqual(14)
+  })
+})
+
+describe('éventail resserré, avec Fermer et Retour au centre (retour du 03/12)', () => {
+  it('garde les cases près du pouce', () => {
+    for (const count of [5, 7]) {
+      for (const point of fanLayout(count, 'left')) {
+        expect(Math.hypot(point.x, point.y)).toBeLessThanOrEqual(FAN_RADIUS + 15)
+      }
+    }
+  })
+
+  it('met Fermer au point de départ et Retour entre le centre et les cases', () => {
+    const positions = fanLayout(5, 'left')
+    const { close, back } = fanControls(positions)
+    expect(close).toEqual({ x: 0, y: 0 })
+    expect(Math.round(Math.hypot(back.x, back.y))).toBe(56)
+    expect(back.x).toBeLessThan(0)
   })
 })

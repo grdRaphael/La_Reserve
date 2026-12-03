@@ -1715,3 +1715,60 @@ h1 {
   font-size: 20px;
   line-height: 1;
 }
+
+/* ✕ Fermer (au point de départ) et ‹ Retour (juste à côté) : sobres, en verre. */
+.fan-control {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 22px));
+  animation: fan-fade 200ms ease-out both;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fan.interactive .fan-control {
+  pointer-events: auto;
+}
+
+.fan-control-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid rgb(255 255 255 / 0.55);
+  border-radius: 50%;
+  background: rgb(20 14 40 / 0.7);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.fan-control.back .fan-control-icon {
+  font-size: 30px;
+  padding-bottom: 3px;
+}
+
+.fan-control-label {
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(10 6 24 / 0.6);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.fan-control.active .fan-control-icon {
+  border-color: #fff;
+  background: #fff;
+  color: #1b1530;
+}

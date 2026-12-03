@@ -47,9 +47,12 @@ export function Fan({
   positions,
   anchor,
   active,
+  controls,
+  canGoBack,
   level,
   interactive,
   onPick,
+  onBack,
   onClose,
 }: {
   items: WheelItem[]
@@ -57,11 +60,15 @@ export function Fan({
   positions: Offset[]
   /** Point de départ de l'éventail, en px dans la zone de la photo. */
   anchor: Offset
-  active: number | null
+  active: number | 'back' | 'close' | null
+  /** ✕ Fermer au point de départ, ‹ Retour juste à côté, vers l'éventail. */
+  controls: { close: Offset; back: Offset }
+  canGoBack: boolean
   /** Change à chaque niveau : l'éventail rejoue son apparition. */
   level: string
   interactive: boolean
   onPick: (index: number) => void
+  onBack: () => void
   onClose: () => void
 }) {
   const reach = Math.max(...positions.map((point) => Math.hypot(point.x, point.y)), 0)
@@ -69,6 +76,22 @@ export function Fan({
     <div className={interactive ? 'fan interactive' : 'fan'} style={{ left: anchor.x, top: anchor.y }}>
       <span className="fan-glow" style={{ '--reach': `${reach}px` } as CSSProperties} />
       <div key={level} className="fan-level">
+        <FanControl
+          kind="close"
+          position={controls.close}
+          active={active === 'close'}
+          interactive={interactive}
+          onPress={onClose}
+        />
+        {canGoBack && (
+          <FanControl
+            kind="back"
+            position={controls.back}
+            active={active === 'back'}
+            interactive={interactive}
+            onPress={onBack}
+          />
+        )}
         {items.map((item, index) => {
           const position = positions[index] ?? { x: 0, y: 0 }
           const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : index}`
@@ -125,12 +148,48 @@ export function Fan({
   )
   return interactive ? (
     <div className="fan-layer" role="dialog" aria-label="Choisir un sujet">
-      <button type="button" className="fan-backdrop" onClick={onClose} aria-label="Fermer" />
+      <button type="button" className="fan-backdrop" onClick={onClose} aria-label="Fermer la roue" />
       {fan}
     </div>
   ) : (
     <div className="fan-layer" aria-hidden="true">
       {fan}
     </div>
+  )
+}
+
+/** ✕ Fermer et ‹ Retour, au centre de l'éventail : plus petits, sans couleur de sujet. */
+function FanControl({
+  kind,
+  position,
+  active,
+  interactive,
+  onPress,
+}: {
+  kind: 'close' | 'back'
+  position: Offset
+  active: boolean
+  interactive: boolean
+  onPress: () => void
+}) {
+  const style = { '--x': `${position.x}px`, '--y': `${position.y}px`, '--i': 0 } as CSSProperties
+  const className = ['fan-control', kind, active && 'active'].filter(Boolean).join(' ')
+  const label = kind === 'close' ? 'Fermer' : 'Retour'
+  const content = (
+    <>
+      <span className="fan-control-icon" aria-hidden="true">
+        {kind === 'close' ? '✕' : '‹'}
+      </span>
+      <span className="fan-control-label">{label}</span>
+    </>
+  )
+  return interactive ? (
+    <button type="button" className={className} style={style} onClick={onPress} aria-label={label}>
+      {content}
+    </button>
+  ) : (
+    <span className={className} style={style}>
+      {content}
+    </span>
   )
 }

@@ -64,6 +64,12 @@ export const ANIMAL_GROUPS: readonly {
   },
 ]
 
+/**
+ * Catégories proposées dans la roue (retour du 03/12) : les principales seulement.
+ * « Détails et objets » et « Autre » restent possibles quand on garde une photo sans sujet.
+ */
+export const WHEEL_CATEGORIES: readonly string[] = ['animals', 'landscapes', 'humans', 'life']
+
 const CATEGORIES_WITH_SUBJECTS = new Set<string>(SUBJECTS.map((subject) => subject.category))
 
 /** Une liste trop longue pour une roue : 7 cases et « Plus… », page par page. */
@@ -84,7 +90,7 @@ export function wheelItems(path: string[], subjects: SubjectOption[], page = 0):
   const [categoryId, groupId] = path
   if (!categoryId) {
     return [
-      ...CATEGORIES.map(
+      ...CATEGORIES.filter((category) => WHEEL_CATEGORIES.includes(category.id)).map(
         (category): WheelItem => ({
           kind: 'category',
           id: category.id,
@@ -179,9 +185,9 @@ export function fanItems(path: string[], subjects: SubjectOption[], page = 0): W
 }
 
 /** Diamètre d'une case (px) et écart minimal entre deux cases. */
-export const FAN_ITEM = 60
+export const FAN_ITEM = 54
 /** Place pour le nom, courbé autour de chaque case. */
-const FAN_GAP = 20
+const FAN_GAP = 14
 
 /** Le pouce est-il sur la moitié droite ? L'éventail s'ouvre alors vers la gauche. */
 export function fanSide(x: number, width: number): FanSide {
@@ -192,22 +198,46 @@ export function fanSide(x: number, width: number): FanSide {
  * Position de chaque case par rapport au pouce, sur un arc qui évite le dessous du pouce
  * (en bas, du côté de la main). Plus il y a de cases, plus l'arc est grand.
  */
+/** Distance visée entre le pouce et les cases (retour du 03/12 : pas trop loin du doigt). */
+export const FAN_RADIUS = 115
+
 export function fanLayout(count: number, side: FanSide): Offset[] {
   if (count === 0) return []
-  const spanDeg = count <= 5 ? 110 : count <= 7 ? 135 : 155
-  const span = (spanDeg * Math.PI) / 180
-  const radius = Math.max(120, Math.ceil(((FAN_ITEM + FAN_GAP) * (count - 1)) / span))
+  const spacing = FAN_ITEM + FAN_GAP
+  // On ouvre l'arc autant qu'il faut pour garder les cases près du pouce (jusqu'à 190°),
+  // et on n'éloigne les cases que si l'arc ne suffit plus.
+  const wanted = count === 1 ? 0 : (spacing * (count - 1)) / FAN_RADIUS
+  const span = Math.min(Math.max(wanted, (80 * Math.PI) / 180), (190 * Math.PI) / 180)
+  const radius = Math.max(FAN_RADIUS, count === 1 ? 0 : Math.ceil((spacing * (count - 1)) / span))
   const positions: Offset[] = []
   for (let index = 0; index < count; index += 1) {
     const t = count === 1 ? 0.5 : index / (count - 1)
     // Côté gauche : la première case à gauche, les suivantes remontent jusqu'au-dessus du
-    // pouce. Côté droit : la même chose en miroir.
-    // L'arc finit toujours un peu après la verticale, au-dessus du pouce (20° de l'autre côté).
+    // pouce ; l'arc finit un peu après la verticale. Côté droit : la même chose en miroir.
     const angle = (3 * Math.PI) / 2 + 0.35 - span + t * span
     const x = Math.cos(angle) * radius
     positions.push({ x: side === 'left' ? x : -x, y: Math.sin(angle) * radius })
   }
   return positions
+}
+
+/** Distance du bouton « Retour » au pouce : entre le centre (Fermer) et les cases. */
+const BACK_DISTANCE = 56
+
+/**
+ * Les deux boutons du centre : ✕ Fermer au point de départ, ‹ Retour juste à côté, vers
+ * l'éventail. Le doigt levé (roue ouverte), ces places sont visibles.
+ */
+export function fanControls(positions: Offset[]): { close: Offset; back: Offset } {
+  const sum = positions.reduce((total, point) => ({ x: total.x + point.x, y: total.y + point.y }), {
+    x: 0,
+    y: 0,
+  })
+  const length = Math.hypot(sum.x, sum.y) || 1
+  return {
+    close: { x: 0, y: 0 },
+    back: { x: (sum.x / length) * BACK_DISTANCE, y: (sum.y / length) * BACK_DISTANCE },
+  }
 }
 
 /** La case la plus proche du doigt, s'il en est assez près. */

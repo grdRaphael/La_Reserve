@@ -48,6 +48,7 @@ import { useSubjects } from '../lib/useSubjects'
 import {
   FAN_ITEM,
   type FanSide,
+  fanControls,
   fanItems,
   fanLayout,
   fanSide,
@@ -92,8 +93,10 @@ const REARM_DISTANCE = 18
 const COMBO_GAP_MS = 12_000
 
 /**
- * L'éventail ouvert : par appui long (« press », on glisse sans lever le doigt) ou par la
- * carte 🎯 (« tap »). `path` = le niveau (catégorie, famille), `at` = où coller le sujet.
+ * L'éventail ouvert (retour du 03/12) : l'appui long l'ouvre et il reste ouvert, on choisit
+ * au toucher (« tap »). Tant que le doigt n'est pas levé (« press »), on peut aussi glisser
+ * d'instinct vers une case et relâcher dessus. La carte 🎯 l'ouvre directement au toucher.
+ * `path` = le niveau (catégorie, famille), `at` = où coller le sujet.
  */
 type WheelState = {
   mode: 'press' | 'tap'
@@ -104,8 +107,8 @@ type WheelState = {
   side: FanSide
   /** Taille de la zone, pour garder l'éventail visible. */
   box: { width: number; height: number }
-  /** Case visée : son numéro, « back » (le titre « ‹ Retour » en haut), ou rien. */
-  active: number | 'back' | null
+  /** Case visée : son numéro, « back » (‹ Retour), « close » (✕ Fermer), ou rien. */
+  active: number | 'back' | 'close' | null
   /** Après un changement de niveau, on attend que le doigt bouge avant de viser. */
   armedFrom: Offset | null
   at: Offset | null
@@ -116,7 +119,7 @@ function fanGeometry(wheel: WheelState, subjects: SubjectOption[]) {
   const items = fanItems(wheel.path, subjects, wheel.page)
   const positions = fanLayout(items.length, wheel.side)
   const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
-  return { items, positions, anchor }
+  return { items, positions, anchor, controls: fanControls(positions) }
 }
 
 /** Le niveau suivant (ou précédent) après une case « catégorie », « famille », « Plus » ou « Retour ». */
@@ -514,28 +517,32 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const wheelNow = useRef<WheelState | null>(null)
   wheelNow.current = wheel
 
-  // Doigt arrêté sur une catégorie (ou « Retour ») : au bout d'un instant, l'éventail change
-  // de niveau. Le doigt repart ailleurs avant : rien ne se passe.
+  // En glissant (doigt toujours posé), s'arrêter un instant sur une catégorie l'ouvre.
+  // Retour et Fermer, eux, ne réagissent qu'au doigt relâché ou au toucher. Le délai ne
+  // dépend que de la case visée : un nouvel affichage de l'écran ne le relance pas.
+  const subjectsNow = useRef(subjects)
+  subjectsNow.current = subjects
+  const aimKey =
+    wheel?.mode === 'press' && typeof wheel.active === 'number'
+      ? `${wheel.path.join('/')}#${wheel.page}#${wheel.active}`
+      : null
   useEffect(() => {
-    if (wheel?.mode !== 'press' || wheel.active === null) return
-    const aimed = wheel
-    const target = wheel.active
-    const item: WheelItem | undefined =
-      target === 'back' ? { kind: 'back' } : fanGeometry(aimed, subjects).items[target]
+    const aimed = wheelNow.current
+    if (!aimKey || !aimed || typeof aimed.active !== 'number') return
+    const item = fanGeometry(aimed, subjectsNow.current).items[aimed.active]
     if (!item) return
     vibrate(5)
-    if (!opensSubWheel(item) && item.kind !== 'back') return
+    if (!opensSubWheel(item)) return
     const timer = setTimeout(() => {
       playPop(1.6)
       setWheel((value) =>
-        value === aimed ||
-        (value && value.active === aimed.active && value.path === aimed.path && value.page === aimed.page)
-          ? stepInto(aimed, item, lastFinger.current)
+        value && value.active === aimed.active && value.path === aimed.path && value.page === aimed.page
+          ? stepInto(value, item, lastFinger.current)
           : value,
       )
     }, DWELL_MS)
     return () => clearTimeout(timer)
-  }, [wheel, subjects])
+  }, [aimKey])
 
   /** Position sur la photo (en %) d'un point de l'écran, pour y coller l'autocollant. */
   const onPhoto = (clientX: number, clientY: number) => {
@@ -627,14 +634,6 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         const box = stage.current.getBoundingClientRect()
         const finger = { x: event.clientX - box.left, y: event.clientY - box.top }
         lastFinger.current = finger
-        // « ‹ Retour » est le titre en haut de l'écran : on peut y glisser le doigt.
-        const title = document.querySelector('.fan-caption.can-go-back')?.getBoundingClientRect()
-        const onTitle =
-          !!title &&
-          event.clientX >= title.left - 16 &&
-          event.clientX <= title.right + 16 &&
-          event.clientY >= title.top - 16 &&
-          event.clientY <= title.bottom + 16
         setWheel((value) => {
           if (value?.mode !== 'press') return value
           if (
@@ -643,11 +642,15 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           ) {
             return value
           }
-          const { positions, anchor } = fanGeometry(value, subjects)
+          const { positions, anchor, controls } = fanGeometry(value, subjects)
+          const relative = { x: finger.x - anchor.x, y: finger.y - anchor.y }
+          const near = (point: Offset) => Math.hypot(relative.x - point.x, relative.y - point.y) <= 26
           const active =
-            onTitle && value.path.length > 0
+            value.path.length > 0 && near(controls.back)
               ? 'back'
-              : nearestItem({ x: finger.x - anchor.x, y: finger.y - anchor.y }, positions, FAN_ITEM * 0.95)
+              : near(controls.close)
+                ? 'close'
+                : nearestItem(relative, positions, FAN_ITEM * 0.95)
           if (active === value.active && !value.armedFrom) return value
           return { ...value, armedFrom: null, active }
         })
@@ -660,19 +663,29 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (started.timer) clearTimeout(started.timer)
       if (started.mode === 'wheel') {
         const current = wheelNow.current
-        const item: WheelItem | null | undefined =
-          current?.active === 'back'
+        if (!current) return
+        if (current.active === 'close') {
+          setWheel(null)
+          return
+        }
+        const item: WheelItem | undefined =
+          current.active === 'back'
             ? { kind: 'back' }
-            : current && current.active !== null
+            : typeof current.active === 'number'
               ? fanGeometry(current, subjects).items[current.active]
-              : null
-        if (current && item && (opensSubWheel(item) || item.kind === 'back')) {
-          // Relâché sur une catégorie : l'éventail reste ouvert, on finit au toucher.
+              : undefined
+        if (!item) {
+          // Doigt levé sans rien viser : l'éventail reste ouvert, on choisit au toucher.
+          setWheel({ ...current, mode: 'tap', active: null, armedFrom: null })
+          return
+        }
+        if (opensSubWheel(item) || item.kind === 'back') {
+          playPop(1.6)
           setWheel({ ...stepInto(current, item, null), mode: 'tap' })
           return
         }
         setWheel(null)
-        if (current && item) pickWheelItem(item, current.at)
+        pickWheelItem(item, current.at)
         return
       }
       if (started.mode === 'pending') {
@@ -896,34 +909,21 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         </div>
         {wheel && fan && (
           <>
-            {wheel.path.length > 0 ? (
-              <button
-                type="button"
-                className={
-                  wheel.active === 'back' ? 'fan-caption can-go-back active' : 'fan-caption can-go-back'
-                }
-                onClick={() => {
-                  playPop(1.6)
-                  setWheel(stepInto(wheel, { kind: 'back' }, null))
-                }}
-                aria-label="Revenir au niveau précédent"
-              >
-                <span className="fan-back" aria-hidden="true">
-                  ‹
-                </span>
-                {fanCaption}
-              </button>
-            ) : (
-              <p className="fan-caption">{fanCaption}</p>
-            )}
+            <p className="fan-caption">{fanCaption}</p>
             <Fan
               items={fan.items}
               positions={fan.positions}
               anchor={fan.anchor}
-              active={typeof wheel.active === 'number' ? wheel.active : null}
+              active={wheel.active}
+              controls={fan.controls}
+              canGoBack={wheel.path.length > 0}
               level={`${wheel.path.join('/')}#${wheel.page}`}
               interactive={wheel.mode === 'tap'}
               onPick={tapWheel}
+              onBack={() => {
+                playPop(1.6)
+                setWheel(stepInto(wheel, { kind: 'back' }, null))
+              }}
               onClose={() => setWheel(null)}
             />
           </>
