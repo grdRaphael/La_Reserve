@@ -3,13 +3,17 @@ import { SUBJECTS } from '../shared/catalog'
 import type { SubjectOption } from '../src/lib/subjectSuggestions'
 import {
   ANIMAL_GROUPS,
+  FAN_ITEM,
+  fanItems,
+  fanLayout,
+  fanSide,
+  fitAnchor,
+  nearestItem,
   opensSubWheel,
   WHEEL_MAX,
   type WheelItem,
-  wheelIndexAt,
   wheelItems,
   wheelLabel,
-  wheelPosition,
 } from '../src/lib/wheel'
 
 const subjects: SubjectOption[] = SUBJECTS.map((s, index) => ({
@@ -72,22 +76,59 @@ describe('la roue des sujets (ticket n°30)', () => {
     expect(first.at(-1)).toEqual({ kind: 'more', page: 1 })
     expect(labels(wheelItems(['landscapes'], many, 1))).toContain('Paysage 2')
   })
+})
 
-  it('vise une case par la direction du doigt, la première en haut', () => {
-    expect(wheelIndexAt(0, -80, 8)).toBe(0)
-    expect(wheelIndexAt(80, 0, 8)).toBe(2)
-    expect(wheelIndexAt(0, 80, 8)).toBe(4)
-    expect(wheelIndexAt(-80, 0, 8)).toBe(6)
-    expect(wheelIndexAt(-60, -60, 8)).toBe(7)
-    expect(wheelIndexAt(5, 5, 8)).toBeNull()
+describe('l’éventail à côté du pouce (retour du 03/12)', () => {
+  it('s’ouvre vers la gauche quand le pouce est à droite, et inversement', () => {
+    expect(fanSide(300, 375)).toBe('left')
+    expect(fanSide(80, 375)).toBe('right')
+    const left = fanLayout(7, 'left')
+    expect(left.every((point) => point.x < 90)).toBe(true)
+    const right = fanLayout(7, 'right')
+    expect(right.every((point) => point.x > -90)).toBe(true)
   })
 
-  it('place les cases en cercle autour du centre', () => {
-    const top = wheelPosition(0, 4, 100)
-    const right = wheelPosition(1, 4, 100)
-    expect(Math.round(top.x)).toBe(0)
-    expect(Math.round(top.y)).toBe(-100)
-    expect(Math.round(right.x)).toBe(100)
-    expect(wheelIndexAt(right.x, right.y, 4)).toBe(1)
+  it('ne met jamais de case sous le pouce (en bas, du côté de la main)', () => {
+    for (const count of [3, 5, 7, 9]) {
+      for (const point of fanLayout(count, 'left')) expect(point.x < 0 || point.y < 0).toBe(true)
+    }
+  })
+
+  it('écarte assez les cases pour qu’elles ne se chevauchent pas', () => {
+    for (const count of [5, 8, 9]) {
+      const points = fanLayout(count, 'left')
+      for (let i = 1; i < points.length; i += 1) {
+        const a = points[i - 1]
+        const b = points[i]
+        if (a && b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(FAN_ITEM)
+      }
+    }
+  })
+
+  it('vise la case la plus proche du doigt', () => {
+    const points = [
+      { x: -100, y: 0 },
+      { x: 0, y: -100 },
+    ]
+    expect(nearestItem({ x: -90, y: 10 }, points)).toBe(0)
+    expect(nearestItem({ x: 5, y: -95 }, points)).toBe(1)
+    expect(nearestItem({ x: 0, y: 0 }, points)).toBeNull()
+  })
+
+  it('ajoute « Retour » dès le deuxième niveau, au point de départ du pouce', () => {
+    expect(fanItems([], subjects)[0]?.kind).toBe('category')
+    expect(fanItems(['animals'], subjects)[0]?.kind).toBe('back')
+    const layout = fanLayout(6, 'left', true)
+    expect(layout[0]).toEqual({ x: 0, y: 0 })
+    expect(layout.slice(1)).toEqual(fanLayout(5, 'left'))
+  })
+
+  it('décale l’éventail pour qu’il reste dans la zone', () => {
+    const points = fanLayout(7, 'left')
+    const anchor = fitAnchor({ x: 300, y: 40 }, points, { width: 375, height: 500 })
+    for (const point of points) {
+      expect(anchor.y + point.y).toBeGreaterThanOrEqual(FAN_ITEM / 2)
+      expect(anchor.x + point.x).toBeGreaterThanOrEqual(FAN_ITEM / 2)
+    }
   })
 })

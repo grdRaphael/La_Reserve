@@ -46,17 +46,24 @@ import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
 import {
+  FAN_ITEM,
+  type FanSide,
+  fanItems,
+  fanLayout,
+  fanSide,
+  fitAnchor,
+  nearestItem,
+  type Offset,
   opensSubWheel,
-  WHEEL_DEAD_ZONE,
-  WHEEL_RADIUS,
   type WheelItem,
-  wheelIndexAt,
+  wheelEmoji,
   wheelItems,
   wheelLabel,
 } from '../lib/wheel'
 import { ActionBar, SharpnessChip } from './sort/ActionBar'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
+import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
@@ -65,7 +72,6 @@ import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { UsageChips } from './sort/UsageChips'
-import { Wheel } from './sort/Wheel'
 import { ZoomView } from './sort/ZoomView'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
@@ -78,22 +84,47 @@ const LONG_PRESS_MS = 380
 const TAP_MS = 300
 /** Temps de l'envol de la carte avant la photo suivante. */
 const FLY_MS = 200
+/** Doigt arrêté sur une catégorie (ou « Retour ») : au bout de ce délai, l'éventail change de niveau. */
+const DWELL_MS = 260
+/** Après un changement de niveau, le doigt doit bouger d'autant avant de viser une case. */
+const REARM_DISTANCE = 18
 /** Combo : photos enchaînées à moins de ce délai l'une de l'autre (idée de Candy Crush). */
 const COMBO_GAP_MS = 12_000
 
 /**
- * La roue ouverte : par appui long (« press », on glisse sans lever le doigt) ou par la
+ * L'éventail ouvert : par appui long (« press », on glisse sans lever le doigt) ou par la
  * carte 🎯 (« tap »). `path` = le niveau (catégorie, famille), `at` = où coller le sujet.
  */
 type WheelState = {
   mode: 'press' | 'tap'
   path: string[]
   page: number
-  center: { x: number; y: number }
-  /** Où était le doigt à l'ouverture de ce niveau : on vise par la direction depuis là. */
-  origin: { x: number; y: number }
+  /** Le pouce (point de départ de l'éventail), en px dans la zone de la photo. */
+  thumb: Offset
+  side: FanSide
+  /** Taille de la zone, pour garder l'éventail visible. */
+  box: { width: number; height: number }
   active: number | null
-  at: { x: number; y: number } | null
+  /** Après un changement de niveau, on attend que le doigt bouge avant de viser. */
+  armedFrom: Offset | null
+  at: Offset | null
+}
+
+/** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
+function fanGeometry(wheel: WheelState, subjects: SubjectOption[]) {
+  const items = fanItems(wheel.path, subjects, wheel.page)
+  const positions = fanLayout(items.length, wheel.side, items[0]?.kind === 'back')
+  const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
+  return { items, positions, anchor }
+}
+
+/** Le niveau suivant (ou précédent) après une case « catégorie », « famille », « Plus » ou « Retour ». */
+function stepInto(wheel: WheelState, item: WheelItem, finger: Offset | null): WheelState {
+  const base = { ...wheel, active: null, armedFrom: finger }
+  if (item.kind === 'back') return { ...base, path: wheel.path.slice(0, -1), page: 0 }
+  if (item.kind === 'more') return { ...base, page: item.page }
+  if ('id' in item) return { ...base, path: [...wheel.path, item.id], page: 0 }
+  return wheel
 }
 
 type Gesture = {
@@ -472,16 +503,36 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const chosenIds = new Set(draft?.subjects.map((subject) => subject.id) ?? [])
   const hand = cardsInHand(suggestions, subjects, chosenIds)
 
-  /** La roue est-elle bien dans la zone de la photo ? (sinon des cases sortiraient de l'écran) */
-  const clampToStage = (point: { x: number; y: number }) => {
+  /** Taille de la zone de la photo (l'éventail doit y tenir). */
+  const stageBox = () => {
     const box = stage.current?.getBoundingClientRect()
-    if (!box) return point
-    const margin = WHEEL_RADIUS + 34
-    return {
-      x: Math.min(box.width - margin, Math.max(margin, point.x)),
-      y: Math.min(box.height - margin, Math.max(margin, point.y)),
-    }
+    return { width: box?.width ?? window.innerWidth, height: box?.height ?? window.innerHeight }
   }
+  const lastFinger = useRef<Offset>({ x: 0, y: 0 })
+  /** L'éventail tel qu'il est maintenant (les gestes rapides ne doivent pas lire un état périmé). */
+  const wheelNow = useRef<WheelState | null>(null)
+  wheelNow.current = wheel
+
+  // Doigt arrêté sur une catégorie (ou « Retour ») : au bout d'un instant, l'éventail change
+  // de niveau. Le doigt repart ailleurs avant : rien ne se passe.
+  useEffect(() => {
+    if (wheel?.mode !== 'press' || wheel.active === null) return
+    const aimed = wheel
+    const item = fanGeometry(aimed, subjects).items[aimed.active ?? -1]
+    if (!item) return
+    vibrate(5)
+    if (!opensSubWheel(item) && item.kind !== 'back') return
+    const timer = setTimeout(() => {
+      playPop(1.6)
+      setWheel((value) =>
+        value === aimed ||
+        (value && value.active === aimed.active && value.path === aimed.path && value.page === aimed.page)
+          ? stepInto(aimed, item, lastFinger.current)
+          : value,
+      )
+    }, DWELL_MS)
+    return () => clearTimeout(timer)
+  }, [wheel, subjects])
 
   /** Position sur la photo (en %) d'un point de l'écran, pour y coller l'autocollant. */
   const onPhoto = (clientX: number, clientY: number) => {
@@ -509,24 +560,18 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }
   }
 
-  /** Roue par taps (carte 🎯) : une case ouvre la roue suivante, ou pose et ferme. */
+  /** Éventail par taps (carte 🎯) : une case ouvre le niveau suivant, ou pose et ferme. */
   const tapWheel = (index: number) => {
     if (!wheel) return
-    const item = wheelItems(wheel.path, subjects, wheel.page)[index]
+    const item = fanGeometry(wheel, subjects).items[index]
     if (!item) return
-    if (item.kind === 'more') setWheel({ ...wheel, page: item.page })
-    else if (opensSubWheel(item) && 'id' in item)
-      setWheel({ ...wheel, path: [...wheel.path, item.id], page: 0 })
-    else {
+    if (opensSubWheel(item) || item.kind === 'back') {
+      playPop(1.6)
+      setWheel(stepInto(wheel, item, null))
+    } else {
       setWheel(null)
       pickWheelItem(item, null)
     }
-  }
-
-  const wheelBack = () => {
-    if (!wheel) return
-    if (wheel.path.length === 0) setWheel(null)
-    else setWheel({ ...wheel, path: wheel.path.slice(0, -1), page: 0, active: null })
   }
 
   /** Glisser la photo (une direction = une décision), appui long (la roue), tap (zoom). */
@@ -548,13 +593,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         if (gesture.current !== started || started.mode !== 'pending') return
         started.mode = 'wheel'
         vibrate()
+        lastFinger.current = local
         setWheel({
           mode: 'press',
           path: [],
           page: 0,
-          center: clampToStage(local),
-          origin: local,
+          thumb: local,
+          side: fanSide(local.x, box.width),
+          box: { width: box.width, height: box.height },
           active: null,
+          armedFrom: null,
           at,
         })
       }, LONG_PRESS_MS)
@@ -571,30 +619,28 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         setDragging(true)
       }
       if (started.mode === 'swipe') setOffset({ x: dx, y: dy })
-      if (started.mode === 'wheel' && wheel && stage.current) {
-        // La roue suit le doigt : vers une case, puis, une fois la case atteinte, la roue
-        // suivante s'ouvre sous le doigt (on enchaîne catégorie → famille → sujet).
+      if (started.mode === 'wheel' && stage.current) {
+        // On vise la case la plus proche du doigt, toujours d'après l'état le plus récent.
         const box = stage.current.getBoundingClientRect()
         const finger = { x: event.clientX - box.left, y: event.clientY - box.top }
-        const items = wheelItems(wheel.path, subjects, wheel.page)
-        const fx = finger.x - wheel.origin.x
-        const fy = finger.y - wheel.origin.y
-        const active = wheelIndexAt(fx, fy, items.length, WHEEL_DEAD_ZONE)
-        const item = active === null ? undefined : items[active]
-        if (item && opensSubWheel(item) && Math.hypot(fx, fy) >= WHEEL_RADIUS * 0.85) {
-          vibrate(8)
-          playPop(1.6)
-          setWheel({
-            ...wheel,
-            path: item.kind === 'more' ? wheel.path : 'id' in item ? [...wheel.path, item.id] : wheel.path,
-            page: item.kind === 'more' ? item.page : 0,
-            center: clampToStage(finger),
-            origin: finger,
-            active: null,
-          })
-        } else if (active !== wheel.active) {
-          setWheel({ ...wheel, active })
-        }
+        lastFinger.current = finger
+        setWheel((value) => {
+          if (value?.mode !== 'press') return value
+          if (
+            value.armedFrom &&
+            Math.hypot(finger.x - value.armedFrom.x, finger.y - value.armedFrom.y) < REARM_DISTANCE
+          ) {
+            return value
+          }
+          const { positions, anchor } = fanGeometry(value, subjects)
+          const active = nearestItem(
+            { x: finger.x - anchor.x, y: finger.y - anchor.y },
+            positions,
+            FAN_ITEM * 0.95,
+          )
+          if (active === value.active && !value.armedFrom) return value
+          return { ...value, armedFrom: null, active }
+        })
       }
     },
     onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -603,11 +649,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (!started) return
       if (started.timer) clearTimeout(started.timer)
       if (started.mode === 'wheel') {
-        const current = wheel
+        const current = wheelNow.current
+        const item =
+          current && current.active !== null ? fanGeometry(current, subjects).items[current.active] : null
+        if (current && item && (opensSubWheel(item) || item.kind === 'back')) {
+          // Relâché sur une catégorie : l'éventail reste ouvert, on finit au toucher.
+          setWheel({ ...stepInto(current, item, null), mode: 'tap' })
+          return
+        }
         setWheel(null)
-        if (!current || current.active === null) return
-        const item = wheelItems(current.path, subjects, current.page)[current.active]
-        if (item && !opensSubWheel(item)) pickWheelItem(item, current.at)
+        if (current && item) pickWheelItem(item, current.at)
         return
       }
       if (started.mode === 'pending') {
@@ -623,7 +674,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (gesture.current?.timer) clearTimeout(gesture.current.timer)
       gesture.current = null
       setDragging(false)
-      if (wheel?.mode === 'press') setWheel(null)
+      if (wheelNow.current?.mode === 'press') setWheel(null)
       setOffset({ x: 0, y: 0 })
     },
   }
@@ -714,18 +765,21 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       at: draft.categoryAt,
     })
   }
-  const wheelShown = wheel ? wheelItems(wheel.path, subjects, wheel.page) : []
-  const wheelTitle = wheel
-    ? wheel.path.length === 0
-      ? 'Quoi ?'
-      : wheelLabel(
-          (wheel.path.length === 1
-            ? wheelItems([], subjects).find((item) => 'id' in item && item.id === wheel.path[0])
-            : wheelItems([wheel.path[0] ?? ''], subjects).find(
-                (item) => 'id' in item && item.id === wheel.path[1],
-              )) ?? ({ kind: 'search' } as WheelItem),
-        )
-    : ''
+  const fan = wheel ? fanGeometry(wheel, subjects) : null
+  /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
+  const fanCaption = (() => {
+    if (!wheel || !fan) return ''
+    const aimed = wheel.active === null ? undefined : fan.items[wheel.active]
+    if (aimed && wheel.mode === 'press') return `${wheelEmoji(aimed)} ${wheelLabel(aimed)}`
+    const names: string[] = []
+    wheel.path.forEach((id, depth) => {
+      const found = wheelItems(wheel.path.slice(0, depth), subjects).find(
+        (item) => 'id' in item && item.id === id,
+      )
+      if (found) names.push(wheelLabel(found))
+    })
+    return names.length > 0 ? names.join(' › ') : 'Qu’est-ce qu’on voit ?'
+  })()
 
   return (
     <main
@@ -826,16 +880,20 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             )
           })}
         </div>
-        {wheel && (
-          <Wheel
-            items={wheelShown}
-            center={wheel.center}
-            active={wheel.active}
-            title={wheelTitle}
-            interactive={wheel.mode === 'tap'}
-            onPick={tapWheel}
-            onBack={wheelBack}
-          />
+        {wheel && fan && (
+          <>
+            <p className="fan-caption">{fanCaption}</p>
+            <Fan
+              items={fan.items}
+              positions={fan.positions}
+              anchor={fan.anchor}
+              active={wheel.active}
+              level={`${wheel.path.join('/')}#${wheel.page}`}
+              interactive={wheel.mode === 'tap'}
+              onPick={tapWheel}
+              onClose={() => setWheel(null)}
+            />
+          </>
         )}
         {combo.count >= 2 && (
           <p key={combo.key} className="combo-badge">
@@ -889,15 +947,23 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           cards={hand}
           chosenIds={chosenIds}
           onToggle={toggle}
-          onWheel={() => {
+          onWheel={(card) => {
+            // L'éventail part de la carte 🎯, comme s'il sortait de la main.
             const box = stage.current?.getBoundingClientRect()
+            const size = stageBox()
+            const thumb = {
+              x: card.left + card.width / 2 - (box?.left ?? 0),
+              y: card.top + card.height / 2 - (box?.top ?? 0),
+            }
             setWheel({
               mode: 'tap',
               path: [],
               page: 0,
-              center: clampToStage({ x: (box?.width ?? 0) / 2, y: (box?.height ?? 0) / 2 }),
-              origin: { x: 0, y: 0 },
+              thumb,
+              side: fanSide(thumb.x, size.width),
+              box: size,
               active: null,
+              armedFrom: null,
               at: null,
             })
           }}

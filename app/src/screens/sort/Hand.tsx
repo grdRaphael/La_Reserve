@@ -61,7 +61,7 @@ export function Hand({
     element: HTMLElement | null,
     at?: { x: number; y: number },
   ) => void
-  onWheel: () => void
+  onWheel: (card: DOMRect) => void
 }) {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [flight, setFlight] = useState<Flight | null>(null)
@@ -181,7 +181,11 @@ export function Hand({
           </button>
         )
       })}
-      <button type="button" className="hand-card wheel-card" onClick={onWheel}>
+      <button
+        type="button"
+        className="hand-card wheel-card"
+        onClick={(event) => onWheel(event.currentTarget.getBoundingClientRect())}
+      >
         <span className="hand-emoji" aria-hidden="true">
           🎯
         </span>

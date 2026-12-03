@@ -14,6 +14,7 @@ export type WheelItem =
   | { kind: 'subject'; subject: SubjectOption }
   | { kind: 'more'; page: number }
   | { kind: 'search' }
+  | { kind: 'back' }
 
 /** Au-delà, une roue devient difficile à viser. */
 export const WHEEL_MAX = 8
@@ -130,42 +131,20 @@ function indexOrEnd(list: string[], id: string): number {
   return index === -1 ? list.length : index
 }
 
-/** Rayon de la roue (px) : distance du centre aux cases. */
-export const WHEEL_RADIUS = 104
-/** Zone morte au centre : le doigt n'y vise encore rien. */
-export const WHEEL_DEAD_ZONE = 34
-
-/** Position d'une case : la première en haut, puis dans le sens des aiguilles d'une montre. */
-export function wheelPosition(index: number, count: number, radius = WHEEL_RADIUS): { x: number; y: number } {
-  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count
-  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
-}
-
-/** Quelle case vise le doigt, d'après sa direction depuis le centre ? */
-export function wheelIndexAt(
-  dx: number,
-  dy: number,
-  count: number,
-  deadZone = WHEEL_DEAD_ZONE,
-): number | null {
-  if (count === 0 || Math.hypot(dx, dy) < deadZone) return null
-  const angle = Math.atan2(dy, dx) + Math.PI / 2
-  const turn = (angle / (2 * Math.PI) + 1) % 1
-  return Math.round(turn * count) % count
-}
-
 /** Étiquette d'une case (pour le centre de la roue et les lecteurs d'écran). */
 export function wheelLabel(item: WheelItem): string {
   if (item.kind === 'subject') return item.subject.label
   if (item.kind === 'more') return 'Plus…'
   if (item.kind === 'search') return 'Chercher'
+  if (item.kind === 'back') return 'Retour'
   return item.label
 }
 
 export function wheelEmoji(item: WheelItem): string {
   if (item.kind === 'subject') return item.subject.emoji ?? '🏷️'
   if (item.kind === 'more') return '➕'
-  if (item.kind === 'search') return '🔎'
+  if (item.kind === 'search') return '⌨️'
+  if (item.kind === 'back') return '↩︎'
   return item.emoji
 }
 
@@ -177,5 +156,90 @@ export function wheelColor(item: WheelItem): string {
 
 /** Une case qui ouvre une roue plus précise, au lieu de poser quelque chose. */
 export function opensSubWheel(item: WheelItem): boolean {
+  if (item.kind === 'back') return false
   return item.kind === 'group' || item.kind === 'more' || (item.kind === 'category' && item.hasSubjects)
+}
+
+// ── L'éventail (retour du 03/12) ────────────────────────────────────────────
+//
+// Une roue complète se cache en partie sous le pouce. L'éventail ne s'ouvre que d'un
+// côté : vers la gauche quand le pouce est sur la moitié droite de l'écran, vers la
+// droite sinon. On vise par proximité (la case la plus proche du doigt), et une case
+// « Retour » remonte d'un niveau.
+
+export type FanSide = 'left' | 'right'
+export type Offset = { x: number; y: number }
+
+/** Les cases d'un niveau de l'éventail : « Retour » en premier dès qu'on n'est plus au début (placé au point de départ). */
+export function fanItems(path: string[], subjects: SubjectOption[], page = 0): WheelItem[] {
+  const items = wheelItems(path, subjects, page)
+  return path.length > 0 ? [{ kind: 'back' }, ...items] : items
+}
+
+/** Diamètre d'une case (px) et écart minimal entre deux cases. */
+export const FAN_ITEM = 50
+const FAN_GAP = 6
+
+/** Le pouce est-il sur la moitié droite ? L'éventail s'ouvre alors vers la gauche. */
+export function fanSide(x: number, width: number): FanSide {
+  return x > width / 2 ? 'left' : 'right'
+}
+
+/**
+ * Position de chaque case par rapport au pouce, sur un arc qui évite le dessous du pouce
+ * (en bas, du côté de la main). Plus il y a de cases, plus l'arc est grand.
+ */
+export function fanLayout(count: number, side: FanSide, withBack = false): Offset[] {
+  // « Retour » se place au point de départ, là où était le pouce : une fois le doigt parti
+  // vers l'éventail, cette place est libre, et revenir au départ = revenir en arrière.
+  if (withBack) return [{ x: 0, y: 0 }, ...fanLayout(count - 1, side)]
+  if (count === 0) return []
+  const spanDeg = count <= 5 ? 110 : count <= 7 ? 135 : 155
+  const span = (spanDeg * Math.PI) / 180
+  const radius = Math.max(120, Math.ceil(((FAN_ITEM + FAN_GAP) * (count - 1)) / span))
+  const positions: Offset[] = []
+  for (let index = 0; index < count; index += 1) {
+    const t = count === 1 ? 0.5 : index / (count - 1)
+    // Côté gauche : la première case à gauche (un peu sous l'horizontale), les suivantes
+    // remontent jusqu'au-dessus du pouce. Côté droit : la même chose en miroir.
+    const angle = Math.PI - 0.3 + t * span
+    const x = Math.cos(angle) * radius
+    positions.push({ x: side === 'left' ? x : -x, y: Math.sin(angle) * radius })
+  }
+  return positions
+}
+
+/** La case la plus proche du doigt, s'il en est assez près. */
+export function nearestItem(finger: Offset, positions: Offset[], reach = FAN_ITEM): number | null {
+  let best: number | null = null
+  let bestDistance = reach
+  positions.forEach((point, index) => {
+    const distance = Math.hypot(finger.x - point.x, finger.y - point.y)
+    if (distance <= bestDistance) {
+      bestDistance = distance
+      best = index
+    }
+  })
+  return best
+}
+
+/**
+ * Où poser l'éventail pour qu'il tienne entièrement dans la zone (on garde le doigt comme
+ * point de départ ; si l'éventail déborde, il glisse juste assez pour rester visible).
+ */
+export function fitAnchor(
+  anchor: Offset,
+  positions: Offset[],
+  box: { width: number; height: number },
+): Offset {
+  const margin = FAN_ITEM / 2 + 8
+  const xs = positions.map((point) => anchor.x + point.x)
+  const ys = positions.map((point) => anchor.y + point.y)
+  let dx = 0
+  let dy = 0
+  if (Math.min(...xs) < margin) dx = margin - Math.min(...xs)
+  if (Math.max(...xs) > box.width - margin) dx = box.width - margin - Math.max(...xs)
+  if (Math.min(...ys) < margin) dy = margin - Math.min(...ys)
+  if (Math.max(...ys) > box.height - margin) dy = box.height - margin - Math.max(...ys)
+  return { x: anchor.x + dx, y: anchor.y + dy }
 }
