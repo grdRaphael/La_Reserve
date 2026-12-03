@@ -884,9 +884,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       )}
 
       <footer className="sort-controls">
-        <p className="gesture-help">
-          👆 la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard
-        </p>
+        <p className="gesture-help">👆 la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard</p>
         <Hand
           cards={hand}
           chosenIds={chosenIds}
