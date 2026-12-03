@@ -955,8 +955,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       )}
 
       <footer className="sort-controls">
-        <Hand cards={hand} chosenIds={chosenIds} onToggle={toggle} />
         <p className="gesture-help">← écarter · → garder · ↑ Expo + Insta (↖ Insta · ↗ Expo) · ↓ plus tard</p>
+        <Hand
+          cards={hand}
+          chosenIds={chosenIds}
+          nextSpot={freeSpot([
+            ...(draft?.subjects.flatMap((chosen) => (chosen.at ? [chosen.at] : [])) ?? []),
+            ...(draft?.categoryAt ? [draft.categoryAt] : []),
+          ])}
+          onToggle={toggle}
+        />
       </footer>
 
       {searching && (

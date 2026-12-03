@@ -30,6 +30,7 @@
     "src/lib/ambient.ts",
     "src/lib/photoContext.ts",
     "src/lib/wheel.ts",
-    "src/lib/throw.ts"
+    "src/lib/throw.ts",
+    "src/lib/cardColor.ts"
   ]
 }

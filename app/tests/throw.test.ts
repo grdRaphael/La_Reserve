@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isLightColor } from '../src/lib/cardColor'
 import { DEFAULT_SPOTS, freeSpot, isThrow, landing, toPercent, velocityOf } from '../src/lib/throw'
 
 const photo = { left: 0, top: 100, width: 400, height: 300 }
@@ -40,5 +41,14 @@ describe('place libre pour un autocollant posé d’un tap', () => {
     expect(freeSpot([])).toEqual(DEFAULT_SPOTS[0])
     const spot = freeSpot([{ x: 60, y: 70 }])
     expect(Math.hypot(spot.x - 60, spot.y - 70)).toBeGreaterThan(40)
+  })
+})
+
+describe('cartes de la main', () => {
+  it('écrit le nom en foncé sur une carte claire', () => {
+    expect(isLightColor('#F5F5F5')).toBe(true)
+    expect(isLightColor('#F4D35E')).toBe(true)
+    expect(isLightColor('#6B4F3A')).toBe(false)
+    expect(isLightColor('pas une couleur')).toBe(false)
   })
 })

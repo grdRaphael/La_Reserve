@@ -24,9 +24,11 @@
     "deploy:preview": "npm run build && wrangler deploy --env preview"
   },
   "dependencies": {
+    "@gsap/react": "^2.1.2",
     "@hono/zod-validator": "^0.9.1",
     "canvas-confetti": "^1.9.4",
     "drizzle-orm": "^0.45.4",
+    "gsap": "^3.15.1",
     "hono": "^4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
