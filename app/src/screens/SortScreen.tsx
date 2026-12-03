@@ -48,7 +48,6 @@ import { useSubjects } from '../lib/useSubjects'
 import {
   FAN_ITEM,
   type FanSide,
-  fanControls,
   fanItems,
   fanLayout,
   fanSide,
@@ -107,8 +106,8 @@ type WheelState = {
   side: FanSide
   /** Taille de la zone, pour garder l'éventail visible. */
   box: { width: number; height: number }
-  /** Case visée : son numéro, « back » (‹ Retour), « close » (✕ Fermer), ou rien. */
-  active: number | 'back' | 'close' | null
+  /** Case visée (son numéro), ou rien. Retour et Fermer sont des cases comme les autres. */
+  active: number | null
   /** Après un changement de niveau, on attend que le doigt bouge avant de viser. */
   armedFrom: Offset | null
   at: Offset | null
@@ -119,7 +118,7 @@ function fanGeometry(wheel: WheelState, subjects: SubjectOption[]) {
   const items = fanItems(wheel.path, subjects, wheel.page)
   const positions = fanLayout(items.length, wheel.side)
   const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
-  return { items, positions, anchor, controls: fanControls(positions) }
+  return { items, positions, anchor }
 }
 
 /** Le niveau suivant (ou précédent) après une case « catégorie », « famille », « Plus » ou « Retour ». */
@@ -523,12 +522,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const subjectsNow = useRef(subjects)
   subjectsNow.current = subjects
   const aimKey =
-    wheel?.mode === 'press' && typeof wheel.active === 'number'
+    wheel?.mode === 'press' && wheel.active !== null
       ? `${wheel.path.join('/')}#${wheel.page}#${wheel.active}`
       : null
   useEffect(() => {
     const aimed = wheelNow.current
-    if (!aimKey || !aimed || typeof aimed.active !== 'number') return
+    if (!aimKey || !aimed || aimed.active === null) return
     const item = fanGeometry(aimed, subjectsNow.current).items[aimed.active]
     if (!item) return
     vibrate(5)
@@ -570,14 +569,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     }
   }
 
-  /** Éventail par taps (carte 🎯) : une case ouvre le niveau suivant, ou pose et ferme. */
+  /** Éventail au toucher : une case ouvre le niveau suivant, Retour remonte, Fermer ferme, un sujet se pose. */
   const tapWheel = (index: number) => {
     if (!wheel) return
     const item = fanGeometry(wheel, subjects).items[index]
     if (!item) return
-    if (opensSubWheel(item) || item.kind === 'back') {
+    if (item.kind === 'close') {
+      setWheel(null)
+    } else if (opensSubWheel(item) || item.kind === 'back') {
       playPop(1.6)
-      setWheel(stepInto(wheel, item, null))
+      setWheel({ ...stepInto(wheel, item, null), mode: 'tap' })
     } else {
       setWheel(null)
       pickWheelItem(item, null)
@@ -642,15 +643,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
           ) {
             return value
           }
-          const { positions, anchor, controls } = fanGeometry(value, subjects)
-          const relative = { x: finger.x - anchor.x, y: finger.y - anchor.y }
-          const near = (point: Offset) => Math.hypot(relative.x - point.x, relative.y - point.y) <= 26
-          const active =
-            value.path.length > 0 && near(controls.back)
-              ? 'back'
-              : near(controls.close)
-                ? 'close'
-                : nearestItem(relative, positions, FAN_ITEM * 0.95)
+          const { positions, anchor } = fanGeometry(value, subjects)
+          const active = nearestItem(
+            { x: finger.x - anchor.x, y: finger.y - anchor.y },
+            positions,
+            FAN_ITEM * 0.95,
+          )
           if (active === value.active && !value.armedFrom) return value
           return { ...value, armedFrom: null, active }
         })
@@ -664,16 +662,12 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (started.mode === 'wheel') {
         const current = wheelNow.current
         if (!current) return
-        if (current.active === 'close') {
+        const item =
+          current.active === null ? undefined : fanGeometry(current, subjects).items[current.active]
+        if (item?.kind === 'close') {
           setWheel(null)
           return
         }
-        const item: WheelItem | undefined =
-          current.active === 'back'
-            ? { kind: 'back' }
-            : typeof current.active === 'number'
-              ? fanGeometry(current, subjects).items[current.active]
-              : undefined
         if (!item) {
           // Doigt levé sans rien viser : l'éventail reste ouvert, on choisit au toucher.
           setWheel({ ...current, mode: 'tap', active: null, armedFrom: null })
@@ -796,7 +790,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
     if (!wheel || !fan) return ''
-    const aimed = typeof wheel.active === 'number' ? fan.items[wheel.active] : undefined
+    const aimed = wheel.active === null ? undefined : fan.items[wheel.active]
     if (aimed && wheel.mode === 'press') return `${wheelEmoji(aimed)} ${wheelLabel(aimed)}`
     const names: string[] = []
     wheel.path.forEach((id, depth) => {
@@ -915,15 +909,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
               positions={fan.positions}
               anchor={fan.anchor}
               active={wheel.active}
-              controls={fan.controls}
-              canGoBack={wheel.path.length > 0}
               level={`${wheel.path.join('/')}#${wheel.page}`}
               interactive={wheel.mode === 'tap'}
               onPick={tapWheel}
-              onBack={() => {
-                playPop(1.6)
-                setWheel(stepInto(wheel, { kind: 'back' }, null))
-              }}
               onClose={() => setWheel(null)}
             />
           </>

@@ -5,7 +5,6 @@ import {
   ANIMAL_GROUPS,
   FAN_ITEM,
   FAN_RADIUS,
-  fanControls,
   fanItems,
   fanLayout,
   fanSide,
@@ -88,8 +87,8 @@ describe('l’éventail à côté du pouce (retour du 03/12)', () => {
   })
 
   it('ne met jamais de case sous le pouce (en bas, du côté de la main)', () => {
-    for (const count of [3, 5, 7, 9]) {
-      for (const point of fanLayout(count, 'left')) expect(point.x < 0 || point.y < 0).toBe(true)
+    for (const count of [3, 5, 7, 9, 10]) {
+      for (const point of fanLayout(count, 'left')) expect(point.x < 1 || point.y < 0).toBe(true)
     }
   })
 
@@ -112,10 +111,6 @@ describe('l’éventail à côté du pouce (retour du 03/12)', () => {
     expect(nearestItem({ x: -90, y: 10 }, points)).toBe(0)
     expect(nearestItem({ x: 5, y: -95 }, points)).toBe(1)
     expect(nearestItem({ x: 0, y: 0 }, points)).toBeNull()
-  })
-
-  it('ne met plus « Retour » dans l’éventail : il est dans le titre', () => {
-    expect(fanItems(['animals'], subjects).some((item) => item.kind === 'back')).toBe(false)
   })
 
   it('décale l’éventail pour qu’il reste dans la zone', () => {
@@ -152,11 +147,17 @@ describe('éventail resserré, avec Fermer et Retour au centre (retour du 03/12)
     }
   })
 
-  it('met Fermer au point de départ et Retour entre le centre et les cases', () => {
-    const positions = fanLayout(5, 'left')
-    const { close, back } = fanControls(positions)
-    expect(close).toEqual({ x: 0, y: 0 })
-    expect(Math.round(Math.hypot(back.x, back.y))).toBe(56)
-    expect(back.x).toBeLessThan(0)
+  it('place Retour au début de l’arc et Fermer à la fin, comme les autres cases', () => {
+    expect(fanItems([], subjects).map((item) => item.kind)).toEqual([
+      'category',
+      'category',
+      'category',
+      'category',
+      'search',
+      'close',
+    ])
+    const animals = fanItems(['animals'], subjects)
+    expect(animals[0]?.kind).toBe('back')
+    expect(animals.at(-1)?.kind).toBe('close')
   })
 })

@@ -15,6 +15,7 @@ export type WheelItem =
   | { kind: 'more'; page: number }
   | { kind: 'search' }
   | { kind: 'back' }
+  | { kind: 'close' }
 
 /** Au-delà, une roue devient difficile à viser. */
 export const WHEEL_MAX = 8
@@ -143,6 +144,7 @@ export function wheelLabel(item: WheelItem): string {
   if (item.kind === 'more') return 'Plus…'
   if (item.kind === 'search') return 'Chercher'
   if (item.kind === 'back') return 'Retour'
+  if (item.kind === 'close') return 'Fermer'
   return item.label
 }
 
@@ -151,18 +153,21 @@ export function wheelEmoji(item: WheelItem): string {
   if (item.kind === 'more') return '➕'
   if (item.kind === 'search') return '⌨️'
   if (item.kind === 'back') return '↩︎'
+  if (item.kind === 'close') return '✕'
   return item.emoji
 }
 
 export function wheelColor(item: WheelItem): string {
   if (item.kind === 'subject') return item.subject.color ?? '#8D99AE'
   if (item.kind === 'category' || item.kind === 'group') return item.color
+  if (item.kind === 'close') return '#5A5470'
+  if (item.kind === 'back') return '#7A7396'
   return '#8D99AE'
 }
 
 /** Une case qui ouvre une roue plus précise, au lieu de poser quelque chose. */
 export function opensSubWheel(item: WheelItem): boolean {
-  if (item.kind === 'back') return false
+  if (item.kind === 'back' || item.kind === 'close') return false
   return item.kind === 'group' || item.kind === 'more' || (item.kind === 'category' && item.hasSubjects)
 }
 
@@ -177,17 +182,24 @@ export type FanSide = 'left' | 'right'
 export type Offset = { x: number; y: number }
 
 /**
- * Les cases d'un niveau de l'éventail. « Retour » n'en fait plus partie (retour du 03/12) :
- * il est dans le titre, en haut de l'écran, loin du pouce.
+ * Les cases d'un niveau de l'éventail (retour du 03/12) : « Retour » au début de l'arc
+ * (dès le deuxième niveau) et « Fermer » à la fin, placés comme les autres cases, jamais au
+ * centre où le doigt arrive.
  */
 export function fanItems(path: string[], subjects: SubjectOption[], page = 0): WheelItem[] {
-  return wheelItems(path, subjects, page)
+  const items = wheelItems(path, subjects, page)
+  return [...(path.length > 0 ? [{ kind: 'back' } as const] : []), ...items, { kind: 'close' }]
+}
+
+/** Retour et Fermer : ils n'agissent qu'au toucher ou au doigt relâché, jamais en passant dessus. */
+export function isControl(item: WheelItem): boolean {
+  return item.kind === 'back' || item.kind === 'close'
 }
 
 /** Diamètre d'une case (px) et écart minimal entre deux cases. */
 export const FAN_ITEM = 54
 /** Place pour le nom, courbé autour de chaque case. */
-const FAN_GAP = 14
+const FAN_GAP = 10
 
 /** Le pouce est-il sur la moitié droite ? L'éventail s'ouvre alors vers la gauche. */
 export function fanSide(x: number, width: number): FanSide {
@@ -204,10 +216,10 @@ export const FAN_RADIUS = 115
 export function fanLayout(count: number, side: FanSide): Offset[] {
   if (count === 0) return []
   const spacing = FAN_ITEM + FAN_GAP
-  // On ouvre l'arc autant qu'il faut pour garder les cases près du pouce (jusqu'à 190°),
+  // On ouvre l'arc autant qu'il faut pour garder les cases près du pouce (jusqu'à 200°),
   // et on n'éloigne les cases que si l'arc ne suffit plus.
   const wanted = count === 1 ? 0 : (spacing * (count - 1)) / FAN_RADIUS
-  const span = Math.min(Math.max(wanted, (80 * Math.PI) / 180), (190 * Math.PI) / 180)
+  const span = Math.min(Math.max(wanted, (80 * Math.PI) / 180), (200 * Math.PI) / 180)
   const radius = Math.max(FAN_RADIUS, count === 1 ? 0 : Math.ceil((spacing * (count - 1)) / span))
   const positions: Offset[] = []
   for (let index = 0; index < count; index += 1) {
@@ -219,25 +231,6 @@ export function fanLayout(count: number, side: FanSide): Offset[] {
     positions.push({ x: side === 'left' ? x : -x, y: Math.sin(angle) * radius })
   }
   return positions
-}
-
-/** Distance du bouton « Retour » au pouce : entre le centre (Fermer) et les cases. */
-const BACK_DISTANCE = 56
-
-/**
- * Les deux boutons du centre : ✕ Fermer au point de départ, ‹ Retour juste à côté, vers
- * l'éventail. Le doigt levé (roue ouverte), ces places sont visibles.
- */
-export function fanControls(positions: Offset[]): { close: Offset; back: Offset } {
-  const sum = positions.reduce((total, point) => ({ x: total.x + point.x, y: total.y + point.y }), {
-    x: 0,
-    y: 0,
-  })
-  const length = Math.hypot(sum.x, sum.y) || 1
-  return {
-    close: { x: 0, y: 0 },
-    back: { x: (sum.x / length) * BACK_DISTANCE, y: (sum.y / length) * BACK_DISTANCE },
-  }
 }
 
 /** La case la plus proche du doigt, s'il en est assez près. */
