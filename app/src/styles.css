@@ -1663,3 +1663,59 @@ h1 {
 .hand-card.light .hand-label {
   text-shadow: none;
 }
+
+/* ── Agrandir et loupe (retour du 04/12) ─────────────────────────────── */
+
+.zoom-button {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sort.swiping .zoom-button {
+  opacity: 0;
+}
+
+.loupe {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  background: #000;
+  pointer-events: none;
+  animation: fan-fade 140ms ease-out both;
+}
+
+.loupe-photo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  will-change: transform;
+}
+
+.loupe-hint {
+  position: absolute;
+  left: 50%;
+  bottom: max(env(safe-area-inset-bottom), 18px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}

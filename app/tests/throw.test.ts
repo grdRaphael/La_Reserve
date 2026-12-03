@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isLightColor } from '../src/lib/cardColor'
+import { loupeOffset } from '../src/lib/loupe'
 import { DEFAULT_SPOTS, freeSpot, isThrow, landing, toPercent, velocityOf } from '../src/lib/throw'
 
 const photo = { left: 0, top: 100, width: 400, height: 300 }
@@ -50,5 +51,19 @@ describe('cartes de la main', () => {
     expect(isLightColor('#F4D35E')).toBe(true)
     expect(isLightColor('#6B4F3A')).toBe(false)
     expect(isLightColor('pas une couleur')).toBe(false)
+  })
+})
+
+describe('loupe (appui long)', () => {
+  it('montre le coin de la photo vers lequel le doigt se trouve', () => {
+    const view = { width: 400, height: 800 }
+    const image = { width: 1000, height: 1500 }
+    expect(loupeOffset({ x: 0, y: 0 }, view, image)).toEqual({ x: -0, y: -0 })
+    expect(loupeOffset({ x: 400, y: 800 }, view, image)).toEqual({ x: -600, y: -700 })
+    expect(loupeOffset({ x: 900, y: 400 }, view, image).x).toBe(-600)
+  })
+
+  it('centre en hauteur une photo plus basse que l’écran', () => {
+    expect(loupeOffset({ x: 0, y: 0 }, { width: 400, height: 800 }, { width: 1000, height: 600 }).y).toBe(100)
   })
 })

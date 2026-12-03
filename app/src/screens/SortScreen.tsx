@@ -42,17 +42,14 @@ import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
 import {
-  FAN_ITEM,
   type FanSide,
   fanItems,
   fanLayout,
   fanSide,
   fitAnchor,
-  nearestItem,
   type Offset,
   opensSubWheel,
   type WheelItem,
-  wheelEmoji,
   wheelItems,
   wheelLabel,
 } from '../lib/wheel'
@@ -62,6 +59,7 @@ import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
+import { Loupe } from './sort/Loupe'
 import { QuickTags } from './sort/QuickTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
@@ -72,39 +70,29 @@ const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
 type Feedback = { key: number; emoji: string; text: string; color: string }
 
-/** Appui long sur la photo : au bout de ce délai sans bouger, la rangée des sujets apparaît. */
+/** Appui long sur la photo : au bout de ce délai sans bouger, la loupe apparaît. */
 const LONG_PRESS_MS = 380
-/** Un tap court sur la photo l'ouvre en grand. */
-const TAP_MS = 300
 /** Temps de l'envol de la carte avant la photo suivante. */
 const FLY_MS = 200
-/** Doigt arrêté sur une catégorie (ou « Retour ») : au bout de ce délai, l'éventail change de niveau. */
-const DWELL_MS = 260
-/** Après un changement de niveau, le doigt doit bouger d'autant avant de viser une case. */
-const REARM_DISTANCE = 18
 /** Combo : photos enchaînées à moins de ce délai l'une de l'autre (idée de Candy Crush). */
 const COMBO_GAP_MS = 12_000
 
 /**
- * L'éventail ouvert (retour du 03/12) : l'appui long l'ouvre et il reste ouvert, on choisit
- * au toucher (« tap »). Tant que le doigt n'est pas levé (« press »), on peut aussi glisser
- * d'instinct vers une case et relâcher dessus. La carte 🎯 l'ouvre directement au toucher.
- * `path` = le niveau (catégorie, famille), `at` = où coller le sujet.
+ * L'éventail ouvert (retour du 04/12) : un simple toucher sur la photo l'ouvre, là où on a
+ * touché, et on choisit au toucher. `path` = le niveau (catégorie, famille), `at` = où
+ * coller le sujet sur la photo (là où on a touché, sur l'animal).
  */
 type WheelState = {
-  mode: 'press' | 'tap'
   path: string[]
   page: number
-  /** Le pouce (point de départ de l'éventail), en px dans la zone de la photo. */
+  /** Le point touché (départ de l'éventail), en px dans la zone de la photo. */
   thumb: Offset
   side: FanSide
   /** Taille de la zone, pour garder l'éventail visible. */
   box: { width: number; height: number }
-  /** Case visée (son numéro), ou rien. Retour et Fermer sont des cases comme les autres. */
-  active: number | null
-  /** Après un changement de niveau, on attend que le doigt bouge avant de viser. */
-  armedFrom: Offset | null
   at: Offset | null
+  /** Heure d'ouverture : le « clic » qui suit le toucher ne doit pas la refermer aussitôt. */
+  openedAt: number
 }
 
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
@@ -116,11 +104,10 @@ function fanGeometry(wheel: WheelState, subjects: SubjectOption[]) {
 }
 
 /** Le niveau suivant (ou précédent) après une case « catégorie », « famille », « Plus » ou « Retour ». */
-function stepInto(wheel: WheelState, item: WheelItem, finger: Offset | null): WheelState {
-  const base = { ...wheel, active: null, armedFrom: finger }
-  if (item.kind === 'back') return { ...base, path: wheel.path.slice(0, -1), page: 0 }
-  if (item.kind === 'more') return { ...base, page: item.page }
-  if ('id' in item) return { ...base, path: [...wheel.path, item.id], page: 0 }
+function stepInto(wheel: WheelState, item: WheelItem): WheelState {
+  if (item.kind === 'back') return { ...wheel, path: wheel.path.slice(0, -1), page: 0 }
+  if (item.kind === 'more') return { ...wheel, page: item.page }
+  if ('id' in item) return { ...wheel, path: [...wheel.path, item.id], page: 0 }
   return wheel
 }
 
@@ -128,7 +115,7 @@ type Gesture = {
   x: number
   y: number
   startedAt: number
-  mode: 'pending' | 'swipe' | 'wheel'
+  mode: 'pending' | 'swipe' | 'loupe'
   timer: ReturnType<typeof setTimeout> | null
 }
 
@@ -178,6 +165,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [zooming, setZooming] = useState(false)
+  /** Loupe (appui long) : position du doigt à l'écran, ou rien. */
+  const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [searching, setSearching] = useState(false)
   /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
@@ -501,38 +490,6 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const chosenIds = new Set(draft?.subjects.map((subject) => subject.id) ?? [])
   const hand = cardsInHand(suggestions, subjects, chosenIds)
 
-  const lastFinger = useRef<Offset>({ x: 0, y: 0 })
-  /** L'éventail tel qu'il est maintenant (les gestes rapides ne doivent pas lire un état périmé). */
-  const wheelNow = useRef<WheelState | null>(null)
-  wheelNow.current = wheel
-
-  // En glissant (doigt toujours posé), s'arrêter un instant sur une catégorie l'ouvre.
-  // Retour et Fermer, eux, ne réagissent qu'au doigt relâché ou au toucher. Le délai ne
-  // dépend que de la case visée : un nouvel affichage de l'écran ne le relance pas.
-  const subjectsNow = useRef(subjects)
-  subjectsNow.current = subjects
-  const aimKey =
-    wheel?.mode === 'press' && wheel.active !== null
-      ? `${wheel.path.join('/')}#${wheel.page}#${wheel.active}`
-      : null
-  useEffect(() => {
-    const aimed = wheelNow.current
-    if (!aimKey || !aimed || aimed.active === null) return
-    const item = fanGeometry(aimed, subjectsNow.current).items[aimed.active]
-    if (!item) return
-    vibrate(5)
-    if (!opensSubWheel(item)) return
-    const timer = setTimeout(() => {
-      playPop(1.6)
-      setWheel((value) =>
-        value && value.active === aimed.active && value.path === aimed.path && value.page === aimed.page
-          ? stepInto(value, item, lastFinger.current)
-          : value,
-      )
-    }, DWELL_MS)
-    return () => clearTimeout(timer)
-  }, [aimKey])
-
   /** Position sur la photo (en %) d'un point de l'écran, pour y coller l'autocollant. */
   const onPhoto = (clientX: number, clientY: number) => {
     const photo = document.querySelector('.sort-card.on-top')?.getBoundingClientRect()
@@ -568,21 +525,21 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       setWheel(null)
     } else if (opensSubWheel(item) || item.kind === 'back') {
       playPop(1.6)
-      setWheel({ ...stepInto(wheel, item, null), mode: 'tap' })
+      setWheel(stepInto(wheel, item))
     } else {
       setWheel(null)
-      pickWheelItem(item, null)
+      pickWheelItem(item, wheel.at)
     }
   }
 
-  /** Glisser la photo (une direction = une décision), appui long (la roue), tap (zoom). */
+  /**
+   * Sur la photo (retour du 04/12) : toucher = la roue, là où on a touché ; glisser = une
+   * décision ; appui long = la loupe, tant que le doigt reste posé.
+   */
   const stageHandlers = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (!queue.getState().current || flying.current || wheel) return
       capturePointer(event)
-      const box = event.currentTarget.getBoundingClientRect()
-      const local = { x: event.clientX - box.left, y: event.clientY - box.top }
-      const at = onPhoto(event.clientX, event.clientY)
       const started: Gesture = {
         x: event.clientX,
         y: event.clientY,
@@ -592,20 +549,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       }
       started.timer = setTimeout(() => {
         if (gesture.current !== started || started.mode !== 'pending') return
-        started.mode = 'wheel'
+        started.mode = 'loupe'
         vibrate()
-        lastFinger.current = local
-        setWheel({
-          mode: 'press',
-          path: [],
-          page: 0,
-          thumb: local,
-          side: fanSide(local.x, box.width),
-          box: { width: box.width, height: box.height },
-          active: null,
-          armedFrom: null,
-          at,
-        })
+        setLoupe({ x: started.x, y: started.y })
       }, LONG_PRESS_MS)
       gesture.current = started
     },
@@ -620,60 +566,33 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         setDragging(true)
       }
       if (started.mode === 'swipe') setOffset({ x: dx, y: dy })
-      if (started.mode === 'wheel' && stage.current) {
-        // On vise la case la plus proche du doigt, toujours d'après l'état le plus récent.
-        const box = stage.current.getBoundingClientRect()
-        const finger = { x: event.clientX - box.left, y: event.clientY - box.top }
-        lastFinger.current = finger
-        setWheel((value) => {
-          if (value?.mode !== 'press') return value
-          if (
-            value.armedFrom &&
-            Math.hypot(finger.x - value.armedFrom.x, finger.y - value.armedFrom.y) < REARM_DISTANCE
-          ) {
-            return value
-          }
-          const { positions, anchor } = fanGeometry(value, subjects)
-          const active = nearestItem(
-            { x: finger.x - anchor.x, y: finger.y - anchor.y },
-            positions,
-            FAN_ITEM * 0.95,
-          )
-          if (active === value.active && !value.armedFrom) return value
-          return { ...value, armedFrom: null, active }
-        })
-      }
+      // La loupe suit le doigt : on explore la photo en le déplaçant.
+      if (started.mode === 'loupe') setLoupe({ x: event.clientX, y: event.clientY })
     },
     onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
       const started = gesture.current
       gesture.current = null
       if (!started) return
       if (started.timer) clearTimeout(started.timer)
-      if (started.mode === 'wheel') {
-        const current = wheelNow.current
-        if (!current) return
-        const item =
-          current.active === null ? undefined : fanGeometry(current, subjects).items[current.active]
-        if (item?.kind === 'close') {
-          setWheel(null)
-          return
-        }
-        if (!item) {
-          // Doigt levé sans rien viser : l'éventail reste ouvert, on choisit au toucher.
-          setWheel({ ...current, mode: 'tap', active: null, armedFrom: null })
-          return
-        }
-        if (opensSubWheel(item) || item.kind === 'back') {
-          playPop(1.6)
-          setWheel({ ...stepInto(current, item, null), mode: 'tap' })
-          return
-        }
-        setWheel(null)
-        pickWheelItem(item, current.at)
+      if (started.mode === 'loupe') {
+        setLoupe(null)
         return
       }
       if (started.mode === 'pending') {
-        if (performance.now() - started.startedAt < TAP_MS) setZooming(true)
+        // Un toucher : l'éventail s'ouvre là où on a touché (le sujet s'y collera).
+        const box = event.currentTarget.getBoundingClientRect()
+        const local = { x: started.x - box.left, y: started.y - box.top }
+        unlockAudio()
+        playPop(1.3)
+        setWheel({
+          path: [],
+          page: 0,
+          thumb: local,
+          side: fanSide(local.x, box.width),
+          box: { width: box.width, height: box.height },
+          at: onPhoto(started.x, started.y),
+          openedAt: performance.now(),
+        })
         return
       }
       setDragging(false)
@@ -685,7 +604,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       if (gesture.current?.timer) clearTimeout(gesture.current.timer)
       gesture.current = null
       setDragging(false)
-      if (wheelNow.current?.mode === 'press') setWheel(null)
+      setLoupe(null)
       setOffset({ x: 0, y: 0 })
     },
   }
@@ -781,8 +700,6 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
     if (!wheel || !fan) return ''
-    const aimed = wheel.active === null ? undefined : fan.items[wheel.active]
-    if (aimed && wheel.mode === 'press') return `${wheelEmoji(aimed)} ${wheelLabel(aimed)}`
     const names: string[] = []
     wheel.path.forEach((id, depth) => {
       const found = wheelItems(wheel.path.slice(0, depth), subjects).find(
@@ -892,6 +809,16 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             )
           })}
         </div>
+        {current && !wheel && (
+          <button
+            type="button"
+            className="zoom-button glass"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => setZooming(true)}
+          >
+            <span aria-hidden="true">⤢</span> Agrandir
+          </button>
+        )}
         {wheel && fan && (
           <>
             <p className="fan-caption">{fanCaption}</p>
@@ -899,11 +826,13 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
               items={fan.items}
               positions={fan.positions}
               anchor={fan.anchor}
-              active={wheel.active}
+              active={null}
               level={`${wheel.path.join('/')}#${wheel.page}`}
-              interactive={wheel.mode === 'tap'}
+              interactive
               onPick={tapWheel}
-              onClose={() => setWheel(null)}
+              onClose={() => {
+                if (performance.now() - wheel.openedAt > 350) setWheel(null)
+              }}
             />
           </>
         )}
@@ -955,7 +884,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       )}
 
       <footer className="sort-controls">
-        <p className="gesture-help">← écarter · → garder · ↑ Expo + Insta (↖ Insta · ↗ Expo) · ↓ plus tard</p>
+        <p className="gesture-help">
+          👆 la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard
+        </p>
         <Hand
           cards={hand}
           chosenIds={chosenIds}
@@ -987,6 +918,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         />
       )}
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}
+      {loupe && current && <Loupe photo={current} finger={loupe} />}
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
       )}
