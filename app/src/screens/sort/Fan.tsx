@@ -65,10 +65,8 @@ export function Fan({
   onPick: (index: number) => void
   onClose: () => void
 }) {
-  const reach = Math.max(...positions.map((point) => Math.hypot(point.x, point.y)), 0)
   const fan = (
     <div className="fan" style={{ left: anchor.x, top: anchor.y }}>
-      <span className="fan-glow" style={{ '--reach': `${reach}px` } as CSSProperties} />
       <div key={level} className="fan-level">
         {items.map((item, index) => {
           const position = positions[index] ?? { x: 0, y: 0 }

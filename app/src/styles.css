@@ -1541,9 +1541,9 @@ h1 {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgb(10 6 24 / 0.35);
+  /* Invisible (retour du 03/12 : le fond reste normal) ; il sert seulement à fermer d'un toucher. */
+  background: transparent;
   pointer-events: none;
-  animation: fan-fade 160ms ease-out both;
 }
 
 /* Doigt levé : le fond et les cases se touchent. Doigt posé : tout passe à la zone photo. */
@@ -1556,19 +1556,6 @@ h1 {
   position: absolute;
   width: 0;
   height: 0;
-}
-
-/* Halo doux derrière les cases : il part du pouce. */
-.fan-glow {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: calc(var(--reach) * 2 + 120px);
-  height: calc(var(--reach) * 2 + 120px);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(10 6 24 / 0.55), rgb(10 6 24 / 0.35) 70%, transparent);
-  transform: translate(-50%, -50%);
-  animation: fan-fade 180ms ease-out both;
 }
 
 .fan-item {
