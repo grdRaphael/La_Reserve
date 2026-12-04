@@ -34,7 +34,7 @@ body,
   place-content: center;
   justify-items: center;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 24px) 16px max(env(safe-area-inset-bottom), 24px);
+  padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px max(env(safe-area-inset-bottom), 24px);
   text-align: center;
 }
 
@@ -191,7 +191,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 10px) 14px 6px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 6px;
 }
 
 .sort-pill {
@@ -491,7 +491,7 @@ h1 {
 .subject-search-bar {
   display: flex;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 12px) 12px 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px;
   border-bottom: 1px solid var(--surface);
 }
 
@@ -625,7 +625,7 @@ h1 {
 
 .tags-screen {
   min-height: 100dvh;
-  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 24px);
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px max(env(safe-area-inset-bottom), 24px);
 }
 
 .tags-top {
@@ -802,7 +802,7 @@ h1 {
   z-index: 20;
   display: grid;
   align-items: start;
-  padding: max(env(safe-area-inset-top), 12px) 12px 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px;
   background: rgb(0 0 0 / 0.7);
 }
 
@@ -890,7 +890,7 @@ h1 {
   inset: 0;
   z-index: 20;
   overflow-y: auto;
-  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 16px);
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px max(env(safe-area-inset-bottom), 16px);
   background: var(--bg);
 }
 
@@ -1039,7 +1039,7 @@ h1 {
   display: grid;
   grid-template-rows: 1fr auto;
   gap: 12px;
-  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 16px);
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px max(env(safe-area-inset-bottom), 16px);
   background: #000;
 }
 
