@@ -126,9 +126,7 @@ h1 {
   flex-direction: column;
   /* Fond adaptatif (ticket n°30) : la couleur vient de la photo, le dégradé l'adoucit. */
   background-color: var(--ambient, #5b4b9a);
-  background-image:
-    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.07), transparent 70%),
-    linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
+  background-image: linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
   transition: background-color 600ms ease;
   overflow: hidden;
   user-select: none;
@@ -159,6 +157,14 @@ h1 {
   color: #fff;
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* En haut de l'écran, pas d'effet verre flouté (retour du 04/12 : « on peut enlever ce flou »). */
+.sort-top .glass,
+.sort-top .glass-round {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(255 255 255 / 0.16);
 }
 
 .glass-round {
