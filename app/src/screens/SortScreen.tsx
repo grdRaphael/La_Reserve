@@ -10,7 +10,7 @@ import {
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { PHOTOS_PER_MILESTONE, type TagKind } from '../../shared/constants'
-import { type Ambient, ambientCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
+import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
@@ -201,6 +201,20 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       live = false
     }
   }, [current, upcoming])
+
+  // La page et la barre de l'iPhone prennent la couleur du bas de l'écran (retour du 04/12).
+  useEffect(() => {
+    const edge = ambientEdgeCss(ambient)
+    const root = document.documentElement
+    const meta = document.querySelector('meta[name="theme-color"]')
+    const previous = meta?.getAttribute('content') ?? null
+    root.style.setProperty('--page-bg', edge)
+    meta?.setAttribute('content', edge)
+    return () => {
+      root.style.removeProperty('--page-bg')
+      if (previous) meta?.setAttribute('content', previous)
+    }
+  }, [ambient])
 
   // Nouvelle photo : fiche vierge, ou celle laissée en plein milieu (reprise exacte, ticket n°29).
   if (current && draft?.photoId !== current.id) {

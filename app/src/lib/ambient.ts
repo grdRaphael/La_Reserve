@@ -119,3 +119,11 @@ export async function ambientOf(photo: { id: string; thumbUrl: string }): Promis
   cache.set(photo.id, ambient)
   return ambient
 }
+
+/**
+ * Couleur du bas de l'écran de tri (le fond assombri par le dégradé), pour la page et la
+ * barre de l'iPhone : en app sur l'écran d'accueil, aucune bande d'une autre couleur.
+ */
+export function ambientEdgeCss(ambient: Ambient): string {
+  return `hsl(${ambient.hue} ${ambient.saturation}% ${Math.round(ambient.lightness * 0.58)}%)`
+}

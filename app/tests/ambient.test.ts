@@ -57,3 +57,10 @@ describe('fond adaptatif (ticket n°30)', () => {
     expect(ambientCss(bright)).toMatch(/^hsl\(\d+ \d+% \d+%\)$/)
   })
 })
+
+describe('couleur du bas de l’écran (app sur l’écran d’accueil, retour du 04/12)', () => {
+  it('reprend la teinte du fond, en plus sombre', async () => {
+    const { ambientEdgeCss } = await import('../src/lib/ambient')
+    expect(ambientEdgeCss({ hue: 262, saturation: 45, lightness: 38 })).toBe('hsl(262 45% 22%)')
+  })
+})

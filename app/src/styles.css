@@ -21,8 +21,11 @@ body,
 #root {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
+  /* En app sur l'écran d'accueil, le bas de l'iPhone (barre d'accueil) montre ce fond :
+     l'écran de tri lui donne la couleur du bas de son dégradé (retour du 04/12). */
+  background: var(--page-bg, var(--bg));
   color: var(--text);
+  transition: background-color 600ms ease;
 }
 
 .home {
@@ -124,7 +127,7 @@ h1 {
   /* Fond adaptatif (ticket n°30) : la couleur vient de la photo, le dégradé l'adoucit. */
   background-color: var(--ambient, #5b4b9a);
   background-image:
-    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.16), transparent 70%),
+    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.07), transparent 70%),
     linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
   transition: background-color 600ms ease;
   overflow: hidden;
