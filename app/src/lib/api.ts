@@ -44,6 +44,19 @@ export const postEvents: SendEvents = async (events) => {
   return (await res.json()) as EventsResponse
 }
 
+/**
+ * Tri infini (mode test, demande du 04/12) : demande au serveur de tout remettre à trier.
+ * Renvoie false là où ce mode n'existe pas (production) : on garde alors « Tout est trié ».
+ */
+export async function recyclePhotos(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/dev/recycle', { method: 'POST', cache: 'no-store' })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 /** Envoie du JSON à l'API et lit la réponse (erreur si le serveur refuse). */
 async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {

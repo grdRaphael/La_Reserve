@@ -98,6 +98,20 @@ export class PhotoQueue {
     return this.starting
   }
 
+  /**
+   * Nouveau tour (mode test « tri infini », demande du 04/12) : le serveur a remis toutes les
+   * photos à trier ; la file oublie ce qu'elle a déjà montré ou traité et repart du début.
+   */
+  restart(): Promise<void> {
+    this.buffer = []
+    this.shown = new Set()
+    this.handled = new Set()
+    this.cursor = undefined
+    this.update({ current: null, next: null, loading: true, error: null })
+    this.starting = this.refill().then(() => this.promote())
+    return this.starting
+  }
+
   /** Passe à la photo suivante, sans rien décider pour la photo actuelle (elle reviendra). */
   advance(): PhotoCard | null {
     this.promote()

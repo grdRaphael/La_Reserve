@@ -31,6 +31,8 @@ name = "la-reserve-preview"
 
 [env.preview.vars]
 APP_ENV = "preview"
+# Tri infini pendant les tests : à retirer avant la vraie utilisation (jamais en production).
+ENDLESS_SORT = "true"
 
 [[env.preview.d1_databases]]
 binding = "DB"

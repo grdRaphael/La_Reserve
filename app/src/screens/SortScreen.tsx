@@ -11,7 +11,7 @@ import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { PHOTOS_PER_MILESTONE, type TagKind } from '../../shared/constants'
 import { type Ambient, ambientCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
-import { createTag } from '../lib/api'
+import { createTag, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
@@ -671,6 +671,29 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
+
+  /**
+   * Tri infini (mode test, demande du 04/12) : tout est trié → on attend que les derniers
+   * gestes soient partis, le serveur remet tout à trier, et un nouveau tour commence. En
+   * production, la route n'existe pas : on reste sur « Bravo, tout est trié ».
+   */
+  const [endlessOff, setEndlessOff] = useState(false)
+  const recycling = useRef(false)
+  useEffect(() => {
+    if (!done || endlessOff || recycling.current) return
+    recycling.current = true
+    void (async () => {
+      // Les derniers gestes doivent arriver avant la remise à zéro, sinon ils la défont.
+      for (let tries = 0; tries < 10 && outbox.getState().pending > 0; tries += 1) {
+        await outbox.flush()
+        if (outbox.getState().pending > 0) await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+      const recycled = outbox.getState().pending === 0 && (await recyclePhotos())
+      if (recycled) await queue.restart()
+      else setEndlessOff(true)
+      recycling.current = false
+    })()
+  }, [done, endlessOff, queue])
   const reading = dragging ? readSwipe(offset.x, offset.y) : null
   const look = reading?.action ? SWIPE_LOOK[reading.action] : null
   const stickers: Sticker[] = (draft?.subjects ?? []).flatMap((chosen, index) => {
@@ -863,11 +886,13 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         )}
         {!state.current && (
           <p className="sort-message">
-            {done
-              ? 'Bravo, tout est trié ! 🎉'
-              : state.error
-                ? 'Impossible de charger les photos. Vérifie la connexion.'
-                : 'Chargement des photos…'}
+            {done && !endlessOff
+              ? '🔁 Tout est trié ! Mode test : on recommence…'
+              : done
+                ? 'Bravo, tout est trié ! 🎉'
+                : state.error
+                  ? 'Impossible de charger les photos. Vérifie la connexion.'
+                  : 'Chargement des photos…'}
           </p>
         )}
       </div>

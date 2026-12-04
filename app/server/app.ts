@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { HealthResponse } from '../shared/health'
 import type { AppEnv } from './env'
 import { backupRoutes } from './routes/backup'
+import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
 import { importRoutes } from './routes/import'
 import { imageRoutes, photoRoutes } from './routes/photos'
@@ -48,6 +49,7 @@ export function createApp() {
   app.route('/progress', progressRoutes)
   app.route('/', backupRoutes)
   app.route('/import', importRoutes)
+  app.route('/dev', devRoutes)
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
 

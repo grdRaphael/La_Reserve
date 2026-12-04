@@ -88,6 +88,20 @@ describe('file des photos', () => {
     expect(seen).toEqual(['p1', 'p2', 'p3', 'p1', 'p2', 'p3'])
   })
 
+  it('repart de zéro pour un nouveau tour en mode test (tri infini)', async () => {
+    const { fetchBatch } = fakeServer(3)
+    const queue = new PhotoQueue({ fetchBatch, preload: async () => {} })
+    await queue.start()
+    queue.complete()
+    queue.complete()
+    queue.complete()
+    await flush()
+    await queue.restart()
+    await flush()
+    expect(queue.getState().current?.id).toBe('p1')
+    expect(queue.getState().remaining).toBe(3)
+  })
+
   it('indique qu’il n’y a plus rien à trier', async () => {
     const { fetchBatch } = fakeServer(0)
     const queue = new PhotoQueue({ fetchBatch, preload: async () => {} })

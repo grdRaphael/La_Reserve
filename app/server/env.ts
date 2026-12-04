@@ -10,6 +10,11 @@ export interface Env {
   IMAGE_SIGNING_KEY?: string
   /** Secret du script d'import, envoyé en « Authorization: Bearer … » (secret Cloudflare). */
   IMPORT_TOKEN?: string
+  /**
+   * « true » : tri infini pour les tests (tout repart à trier une fois fini). Préversion et
+   * ordinateur seulement, jamais en production (voir routes/dev.ts).
+   */
+  ENDLESS_SORT?: string
 }
 
 export type AppEnv = { Bindings: Env }
