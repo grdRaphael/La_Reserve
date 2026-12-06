@@ -22,6 +22,19 @@ function Schematic({ id }: { id: WheelStyleId }) {
         dots(4, 40, 135, 90).map((dot) => (
           <circle key={`${dot.x}-${dot.y}`} cx={dot.x + 40} cy={dot.y} r="9" className="dot" />
         ))}
+      {id === 'option' &&
+        [-2, -1, 0, 1, 2].map((step) => (
+          <rect
+            key={step}
+            x={22 + step * step * 4}
+            y={36 + step * 13}
+            width={step === 0 ? 40 : 32}
+            height={step === 0 ? 10 : 7}
+            rx="4"
+            className="dot"
+            opacity={1 - Math.abs(step) * 0.3}
+          />
+        ))}
       <circle
         cx={id === 'ring' ? 40 : id === 'arc' || id === 'arc-glass' ? 68 : 50}
         cy={id === 'ring' ? 40 : id === 'arc' || id === 'arc-glass' ? 62 : 54}

@@ -6,7 +6,14 @@ import { isWheelStyle, ringLayout, WHEEL_STYLES } from '../src/lib/wheelStyles'
 
 describe('les styles de roue (retour du 06/12)', () => {
   it('propose les styles maison, dont l’éventail actuel et le grand arc', () => {
-    expect(WHEEL_STYLES.map((style) => style.id)).toEqual(['fan', 'glass', 'ring', 'arc', 'arc-glass'])
+    expect(WHEEL_STYLES.map((style) => style.id)).toEqual([
+      'fan',
+      'glass',
+      'ring',
+      'arc',
+      'arc-glass',
+      'option',
+    ])
     // Un ancien choix (Pie Menu, ray-menu) n'est plus reconnu : on revient à l'éventail.
     expect(isWheelStyle('pie')).toBe(false)
     expect(isWheelStyle('ray-bubbles')).toBe(false)

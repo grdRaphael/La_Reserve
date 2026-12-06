@@ -1,7 +1,15 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/dev-dist", "!**/.wrangler", "!**/node_modules", "!**/migrations/meta"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/dev-dist",
+      "!**/.wrangler",
+      "!**/node_modules",
+      "!**/migrations/meta",
+      "!**/src/vendor"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -18,7 +26,15 @@
   },
   "linter": {
     "enabled": true,
-    "rules": { "preset": "recommended" }
+    "rules": {
+      "preset": "recommended"
+    }
   },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
 }

@@ -33,7 +33,7 @@ import {
   type Verdict,
 } from '../lib/sortFlow'
 import { onServerResponse, outbox, record } from '../lib/sortSession'
-import { playPop, playWhoosh, unlockAudio, vibrate } from '../lib/sound'
+import { vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { capturePointer, readSwipe, SWIPE_LOOK, type SwipeAction, TAP_DISTANCE } from '../lib/swipe'
 import { DEFAULT_SPOTS, freeSpot } from '../lib/throw'
@@ -66,6 +66,7 @@ import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
+import { OptionArc } from './sort/OptionArc'
 import { PhotoTags } from './sort/PhotoTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
@@ -339,16 +340,11 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
     setLater((key) => key + 1)
   }, [queue])
 
-  /** Sons et confettis d'une décision. */
+  /** Confettis d’une décision. */
   const celebrateDecision = useCallback(
     (verdict: Verdict | 'reject' | 'later', decided: Draft | null) => {
-      unlockAudio()
-      if (verdict === 'reject' || verdict === 'later') {
-        playWhoosh()
-        return
-      }
+      if (verdict === 'reject' || verdict === 'later') return
       vibrate()
-      playPop(1 + Math.min(combo.count, 8) * 0.07)
       if ((verdict === 'love' || verdict === 'expo') && decided) {
         // « Waouh » : grand feu d'artifice aux couleurs des sujets (ticket n°26).
         const colors = mixedColors(
@@ -362,7 +358,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         cheer(verdict === 'expo' ? '🖼️' : '😍', '#FF8FAB')
       }
     },
-    [combo.count, subjects, cheer],
+    [subjects, cheer],
   )
 
   /**
@@ -414,10 +410,8 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       at?: { x: number; y: number },
     ) => {
       if (!draft) return
-      unlockAudio()
       const wasChosen = draft.subjects.some((chosen) => chosen.id === subject.id)
       if (!wasChosen) {
-        playPop(0.85 + Math.random() * 0.2)
         vibrate()
         // Plusieurs sujets : leurs couleurs se mélangent dans le feu d'artifice (ticket n°26).
         const chosen = [...draft.subjects.map((c) => subjects.find((s) => s.id === c.id)), subject].filter(
@@ -460,9 +454,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const toggleQuick = useCallback(
     (tag: Pick<TagDto, 'id' | 'kind'>) => {
       if (!draft || tag.kind === 'subject') return
-      unlockAudio()
-      const wasApplied = draft.quickTags.some((applied) => applied.id === tag.id)
-      if (!wasApplied) playPop(1.5)
       setDraft(toggleQuickTag(draft, { id: tag.id, kind: tag.kind }))
     },
     [draft],
@@ -487,8 +478,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   /** Rouvrir une photo déjà triée ou écartée (ticket n°22) : elle repart de zéro. */
   const reopen = useCallback(
     (entry: HistoryEntry) => {
-      unlockAudio()
-      playWhoosh()
       record({ type: 'photo.reset', photoId: entry.photo.id })
       removeFromHistory(entry.photo.id)
       if (entry.session) uncount(entry.session)
@@ -541,8 +530,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
     if (item.kind === 'subject') {
       if (!chosenIds.has(item.subject.id)) toggle(item.subject, 'search', null, at ?? undefined)
     } else if (item.kind === 'category') {
-      unlockAudio()
-      playPop(0.9)
       vibrate()
       cheer(item.emoji, item.color)
       setDraft({ ...draft, category: item.category, categoryAt: at ?? { x: 50, y: 46 } })
@@ -564,7 +551,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
     if (item.kind === 'close') {
       setWheel(null)
     } else if (opensSubWheel(item) || item.kind === 'back') {
-      playPop(1.6)
       setWheel(stepInto(wheel, item))
     } else {
       setWheel(null)
@@ -622,8 +608,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         // Un toucher : l'éventail s'ouvre là où on a touché (le sujet s'y collera).
         const box = event.currentTarget.getBoundingClientRect()
         const local = { x: started.x - box.left, y: started.y - box.top }
-        unlockAudio()
-        playPop(1.3)
         setWheel({
           path: [],
           page: 0,
@@ -889,6 +873,26 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             }}
           />
         )}
+        {wheel && fan && wheelStyle === 'option' && (
+          <OptionArc
+            items={fan.items}
+            side={wheel.side}
+            level={`${wheel.path.join('/')}#${wheel.page}`}
+            caption={fanCaption}
+            appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
+            onPick={tapWheel}
+            onLongPress={(index) => {
+              const item = fan.items[index]
+              if (item && caseKey(item)) {
+                vibrate()
+                setCaseMenu(item)
+              }
+            }}
+            onClose={() => {
+              if (performance.now() - wheel.openedAt > 350) setWheel(null)
+            }}
+          />
+        )}
         {wheel && fan && (wheelStyle === 'fan' || wheelStyle === 'glass' || wheelStyle === 'ring') && (
           <>
             {fanCaption && <p className="fan-caption">{fanCaption}</p>}
@@ -1028,7 +1032,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           lastGoal={lastGoal}
           remaining={state.remaining}
           onStart={(goal) => {
-            unlockAudio()
             startSortSession(goal, tokens)
             setSessionDialog(null)
           }}

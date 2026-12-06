@@ -1,6 +1,8 @@
 import {
   type CSSProperties,
+  lazy,
   type PointerEvent as ReactPointerEvent,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -16,6 +18,24 @@ import {
   wheelLabel,
 } from '../../lib/wheel'
 import { Emoji } from '../../ui/Emoji'
+
+/** Les Glass Icons de React Bits (WebGL) : chargées seulement si ce style est choisi. */
+const GlassIcons = lazy(() => import('../../vendor/react-bits/GlassIcons'))
+
+/** Dégradé de la plaque : la couleur de la case, éclaircie en haut à gauche. */
+export function plateGradient(color: string): string {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1]
+  if (!hex) return color
+  const light = [0, 2, 4]
+    .map((at) => {
+      const channel = Number.parseInt(hex.slice(at, at + 2), 16)
+      return Math.round(channel + (255 - channel) * 0.35)
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')
+  return `linear-gradient(135deg, #${light}, ${color})`
+}
 
 /** Durée d'un appui long sur une case (ms), comme l'éventail. */
 const LONG_PRESS_MS = 480
@@ -149,6 +169,28 @@ export function ArcWheel({
     >
       {caption && <p className="arc-caption">{caption}</p>}
       <div key={level} className="arc-level">
+        {skin === 'glass' && (
+          <Suspense fallback={null}>
+            <GlassIcons
+              className="arc-glass-icons"
+              size={layout.size}
+              labels="none"
+              plate="tilt"
+              tilt={24}
+              hover="lift"
+              active={aimed}
+              items={shown.map(({ item }, slot) => ({
+                id: slot,
+                icon: <Emoji char={wheelEmoji(item)} />,
+                color: plateGradient(wheelColor(item)),
+                style: {
+                  left: layout.centers[slot].x - layout.size / 2,
+                  top: layout.centers[slot].y - layout.size / 2,
+                },
+              }))}
+            />
+          </Suspense>
+        )}
         {shown.map(({ item }, slot) => {
           const center = layout.centers[slot]
           const scale = finger ? magnify(Math.abs(center.y - finger.y), layout.size) : 1
@@ -166,7 +208,7 @@ export function ArcWheel({
           return (
             <div key={key} className={slot === aimed ? 'arc-item active' : 'arc-item'} style={style}>
               <span className="arc-bubble">
-                <Emoji char={wheelEmoji(item)} className="arc-emoji" />
+                {skin !== 'glass' && <Emoji char={wheelEmoji(item)} className="arc-emoji" />}
                 {applied && (
                   <span className="fan-check" aria-hidden="true">
                     ✓

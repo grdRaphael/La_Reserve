@@ -2844,7 +2844,8 @@ img.emoji-3d {
 }
 
 /* ── Grand arc (retour du 06/12) : de grandes bulles sur toute la hauteur, côté pouce ── */
-.arc-layer {
+.arc-layer,
+.option-layer {
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -2856,7 +2857,8 @@ img.emoji-3d {
 }
 
 /* Un voile sombre du côté de l'arc : les noms se lisent sur n'importe quelle photo. */
-.arc-layer.right {
+.arc-layer.right,
+.option-layer.right {
   background: linear-gradient(
     to left,
     rgb(12 8 26 / 0.92) 0,
@@ -2865,7 +2867,8 @@ img.emoji-3d {
   );
 }
 
-.arc-layer.left {
+.arc-layer.left,
+.option-layer.left {
   background: linear-gradient(
     to right,
     rgb(12 8 26 / 0.92) 0,
@@ -2993,67 +2996,115 @@ img.emoji-3d {
   color: #1b1530;
 }
 
-/* Grand arc en verre (retour du 06/12, inspiré des Glass Icons de React Bits) : une plaque
-   de couleur inclinée derrière, une tuile de verre dépoli devant, l'icône 3D posée dessus.
-   La tuile floute la plaque : la couleur transparaît à travers le verre. */
-.arc-layer.glass .arc-item::before {
-  content: "";
+/* Grand arc en verre (retour du 06/12) : les vraies Glass Icons de React Bits (verre
+   biseauté en WebGL, src/vendor/react-bits). Elles dessinent les tuiles ; les cases de l'arc
+   ne gardent que le nom et la coche. */
+.arc-layer .arc-glass-icons {
   position: absolute;
-  inset: 6%;
-  border-radius: 30%;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--item-color) 70%, #fff),
-    color-mix(in srgb, var(--item-color) 80%, #000)
-  );
-  box-shadow: 0 10px 22px rgb(0 0 0 / 0.35);
-  rotate: 14deg;
-  translate: -12% -10%;
-  transition:
-    rotate 220ms cubic-bezier(0.2, 0.9, 0.3, 1.3),
-    translate 220ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  inset: 0;
+  display: block;
+  max-width: none;
+  margin: 0;
 }
 
-.arc-layer.glass.left .arc-item::before {
-  rotate: -14deg;
-  translate: 12% -10%;
+.arc-glass-icons .glass-icon {
+  position: absolute;
+}
+
+.arc-glass-icons .glass-icon-glyph {
+  width: 62%;
+  height: 62%;
+}
+
+.arc-glass-icons .glass-icon-glyph img.emoji-3d,
+.arc-glass-icons .glass-icon-glyph > span {
+  width: 100%;
+  height: 100%;
+  font-size: calc(var(--glass-icons-size) * 0.5);
+  line-height: 1;
+  text-align: center;
 }
 
 .arc-layer.glass .arc-bubble {
-  border: 1px solid rgb(255 255 255 / 0.45);
-  border-radius: 30%;
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.08) 60%);
-  backdrop-filter: blur(12px) saturate(1.6);
-  -webkit-backdrop-filter: blur(12px) saturate(1.6);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.65),
-    inset 0 -10px 18px rgb(255 255 255 / 0.05),
-    0 14px 26px rgb(0 0 0 / 0.3);
-  transition: translate 220ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  visibility: hidden;
 }
 
-/* Visée : la plaque s'incline davantage et la tuile se soulève. */
-.arc-layer.glass .arc-item.active::before {
-  rotate: 24deg;
-  translate: -18% -14%;
+.arc-layer.glass .arc-bubble .fan-check {
+  visibility: visible;
 }
 
-.arc-layer.glass.left .arc-item.active::before {
-  rotate: -24deg;
-  translate: 18% -14%;
+.arc-layer.glass .arc-item {
+  /* Les tuiles ne grossissent pas (elles se soulèvent) : le nom suit sans s'agrandir. */
+  scale: 1;
 }
 
-.arc-layer.glass .arc-item.active .arc-bubble {
-  translate: 0 -4px;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.8),
-    0 0 0 3px rgb(255 255 255 / 0.35),
-    0 18px 30px rgb(0 0 0 / 0.35);
+/* La molette (retour du 06/12) : l'Option Wheel de React Bits, du côté du pouce. Ses
+   propres styles arrivent après les nôtres : sélecteurs à deux classes pour passer devant. */
+.option-column {
+  position: absolute;
+  top: 6%;
+  bottom: 6%;
+  width: 82%;
+}
+
+.option-layer.right .option-column {
+  right: 0;
+}
+
+.option-layer.left .option-column {
+  left: 0;
+}
+
+.option-layer .option-wheel__item {
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.option-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px 6px 8px;
+  border-radius: 999px;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.option-layer.right .option-row {
+  flex-direction: row-reverse;
+  padding: 6px 8px 6px 16px;
+}
+
+.option-layer .option-wheel__item--selected .option-row {
+  background: #fff;
+  color: #1b1530;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.35);
+}
+
+.option-layer img.emoji-3d.option-emoji,
+.option-emoji {
+  width: 1.9em;
+  height: 1.9em;
+  font-size: inherit;
+  vertical-align: middle;
+}
+
+.option-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ok, #2ec4b6);
+  color: #fff;
+  font-size: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .arc-item,
-  .arc-layer {
+  .arc-layer,
+  .option-layer {
     animation: none;
   }
 }
