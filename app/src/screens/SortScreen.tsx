@@ -764,7 +764,8 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const fanCaption = (() => {
     if (!wheel) return ''
     const names = wheelTrail(wheelConfig, wheel.path).filter(Boolean)
-    return names.length > 0 ? names.join(' › ') : 'Qu’est-ce qu’on voit ?'
+    // À la racine, rien (retour du 06/12 : « Qu'est-ce qu'on voit ? » ne servait à rien).
+    return names.join(' › ')
   })()
 
   return (
@@ -867,8 +868,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             <span aria-hidden="true">⤢</span> Agrandir
           </button>
         )}
-        {wheel && fan && wheelStyle === 'arc' && (
+        {wheel && fan && (wheelStyle === 'arc' || wheelStyle === 'arc-glass') && (
           <ArcWheel
+            skin={wheelStyle === 'arc-glass' ? 'glass' : 'marble'}
             items={fan.items}
             side={wheel.side}
             level={`${wheel.path.join('/')}#${wheel.page}`}
@@ -887,9 +889,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             }}
           />
         )}
-        {wheel && fan && wheelStyle !== 'arc' && (
+        {wheel && fan && (wheelStyle === 'fan' || wheelStyle === 'glass' || wheelStyle === 'ring') && (
           <>
-            <p className="fan-caption">{fanCaption}</p>
+            {fanCaption && <p className="fan-caption">{fanCaption}</p>}
             <Fan
               variant={wheelStyle}
               items={fan.items}

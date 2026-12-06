@@ -6,7 +6,7 @@ import { FAN_ITEM, FAN_RADIUS, type Offset } from './wheel'
  * Après essai, on garde les trois styles maison (l'éventail, en verre, en anneau) ; ceux
  * des bibliothèques Pie Menu et ray-menu ont été retirés le 06/12.
  */
-export type WheelStyleId = 'fan' | 'glass' | 'ring' | 'arc'
+export type WheelStyleId = 'fan' | 'glass' | 'ring' | 'arc' | 'arc-glass'
 
 export const WHEEL_STYLES: readonly {
   id: WheelStyleId
@@ -28,6 +28,11 @@ export const WHEEL_STYLES: readonly {
     id: 'arc',
     label: 'Grand arc',
     hint: 'De grandes bulles sur toute la hauteur de l’écran, côté pouce, les noms écrits à plat. On touche, ou on glisse le long de l’arc.',
+  },
+  {
+    id: 'arc-glass',
+    label: 'Grand arc en verre',
+    hint: 'Le grand arc, en tuiles de verre dépoli posées sur une plaque de couleur inclinée (inspiré des Glass Icons de React Bits).',
   },
 ]
 

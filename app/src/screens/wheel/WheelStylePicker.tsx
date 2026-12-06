@@ -18,13 +18,13 @@ function Schematic({ id }: { id: WheelStyleId }) {
         dots(8, 26, -90, 360).map((dot) => (
           <circle key={`${dot.x}-${dot.y}`} cx={dot.x} cy={dot.y} r="6" className="dot" />
         ))}
-      {id === 'arc' &&
+      {(id === 'arc' || id === 'arc-glass') &&
         dots(4, 40, 135, 90).map((dot) => (
           <circle key={`${dot.x}-${dot.y}`} cx={dot.x + 40} cy={dot.y} r="9" className="dot" />
         ))}
       <circle
-        cx={id === 'ring' ? 40 : id === 'arc' ? 68 : 50}
-        cy={id === 'ring' ? 40 : id === 'arc' ? 62 : 54}
+        cx={id === 'ring' ? 40 : id === 'arc' || id === 'arc-glass' ? 68 : 50}
+        cy={id === 'ring' ? 40 : id === 'arc' || id === 'arc-glass' ? 62 : 54}
         r="4"
         className="finger"
       />

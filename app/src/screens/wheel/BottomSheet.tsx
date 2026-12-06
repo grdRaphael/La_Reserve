@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
-/** Feuille qui monte du bas (écran « Ma roue ») : ajouter, actions, déplacer, modifier. */
+/**
+ * Feuille qui monte du bas (écran « Ma roue ») : ajouter, actions, déplacer, modifier.
+ * Rendue dans <body>, comme le grand arc : l'écran de tri est en `position: fixed`, ce qui
+ * enfermerait la feuille sous l'arc quel que soit son z-index.
+ */
 export function BottomSheet({
   title,
   onClose,
@@ -10,7 +15,7 @@ export function BottomSheet({
   onClose: () => void
   children: ReactNode
 }) {
-  return (
+  return createPortal(
     <div className="wheel-sheet-layer">
       <button type="button" className="wheel-sheet-backdrop" onClick={onClose} aria-label="Fermer" />
       <div className="wheel-sheet" role="dialog" aria-label={title}>
@@ -22,6 +27,7 @@ export function BottomSheet({
         </header>
         <div className="wheel-sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

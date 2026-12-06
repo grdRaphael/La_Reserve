@@ -48,7 +48,10 @@ export function ArcWheel({
   onPick,
   onLongPress,
   onClose,
+  skin = 'marble',
 }: {
+  /** Billes brillantes, ou tuiles de verre sur une plaque de couleur (retour du 06/12). */
+  skin?: 'marble' | 'glass'
   items: WheelItem[]
   side: FanSide
   /** Change à chaque niveau : l'arc rejoue son apparition. */
@@ -139,12 +142,12 @@ export function ArcWheel({
 
   return createPortal(
     <div
-      className={onRight ? 'arc-layer right' : 'arc-layer left'}
+      className={`arc-layer ${onRight ? 'right' : 'left'}${skin === 'glass' ? ' glass' : ''}`}
       role="dialog"
       aria-label="Choisir un sujet"
       {...handlers}
     >
-      <p className="arc-caption">{caption}</p>
+      {caption && <p className="arc-caption">{caption}</p>}
       <div key={level} className="arc-level">
         {shown.map(({ item }, slot) => {
           const center = layout.centers[slot]
