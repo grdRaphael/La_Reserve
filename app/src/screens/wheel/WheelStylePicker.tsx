@@ -18,7 +18,16 @@ function Schematic({ id }: { id: WheelStyleId }) {
         dots(8, 26, -90, 360).map((dot) => (
           <circle key={`${dot.x}-${dot.y}`} cx={dot.x} cy={dot.y} r="6" className="dot" />
         ))}
-      <circle cx={id === 'ring' ? 40 : 50} cy={id === 'ring' ? 40 : 54} r="4" className="finger" />
+      {id === 'arc' &&
+        dots(4, 40, 135, 90).map((dot) => (
+          <circle key={`${dot.x}-${dot.y}`} cx={dot.x + 40} cy={dot.y} r="9" className="dot" />
+        ))}
+      <circle
+        cx={id === 'ring' ? 40 : id === 'arc' ? 68 : 50}
+        cy={id === 'ring' ? 40 : id === 'arc' ? 62 : 54}
+        r="4"
+        className="finger"
+      />
     </svg>
   )
 }

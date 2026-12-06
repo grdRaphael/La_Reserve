@@ -1,0 +1,203 @@
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { arcLayout, magnify, nearestArcItem } from '../../lib/arcLayout'
+import {
+  type FanSide,
+  type Offset,
+  type WheelItem,
+  wheelColor,
+  wheelEmoji,
+  wheelLabel,
+} from '../../lib/wheel'
+import { Emoji } from '../../ui/Emoji'
+
+/** Durée d'un appui long sur une case (ms), comme l'éventail. */
+const LONG_PRESS_MS = 480
+/** Au-delà, le doigt glisse : ce n'est plus un appui long. */
+const MOVE_TOLERANCE = 10
+
+function useScreen() {
+  const [screen, setScreen] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
+  useEffect(() => {
+    const update = () => setScreen({ width: window.innerWidth, height: window.innerHeight })
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+  return screen
+}
+
+/**
+ * Le « grand arc » (retour du 06/12) : de grandes bulles sur un arc qui prend presque
+ * toute la hauteur de l'écran, collé au bord du côté du pouce, avec les noms écrits à plat
+ * à côté. La bulle sous le doigt grossit (comme le Dock du Mac) ; on peut toucher une
+ * bulle, ou poser le doigt et glisser le long de l'arc puis relâcher sur la bonne.
+ * Toucher à côté ferme ; appui long = les options de la case.
+ */
+export function ArcWheel({
+  items,
+  side,
+  level,
+  caption,
+  appliedIds,
+  onPick,
+  onLongPress,
+  onClose,
+}: {
+  items: WheelItem[]
+  side: FanSide
+  /** Change à chaque niveau : l'arc rejoue son apparition. */
+  level: string
+  caption: string
+  appliedIds?: Set<string>
+  /** Index dans `items`. */
+  onPick: (index: number) => void
+  onLongPress?: (index: number) => void
+  onClose: () => void
+}) {
+  const screen = useScreen()
+  // « Fermer » est inutile : toucher à côté ferme.
+  const shown = items.map((item, index) => ({ item, index })).filter(({ item }) => item.kind !== 'close')
+  const layout = arcLayout(shown.length, side, screen)
+  const onRight = side === 'left'
+
+  const [finger, setFinger] = useState<Offset | null>(null)
+  const press = useRef<{
+    start: Offset
+    target: number | null
+    timer: ReturnType<typeof setTimeout> | null
+  } | null>(null)
+  const longPressed = useRef(false)
+  /** Les noms affichés : on vise d'après leur vraie largeur. */
+  const labels = useRef<(HTMLSpanElement | null)[]>([])
+  const labelWidths = () => labels.current.slice(0, shown.length).map((label) => label?.offsetWidth ?? 0)
+  const aimAt = (point: Offset) => nearestArcItem(layout, side, point, labelWidths())
+  const clearTimer = () => {
+    if (press.current?.timer) clearTimeout(press.current.timer)
+    if (press.current) press.current.timer = null
+  }
+  // Roue fermée pendant un appui : l'appui long ne se déclenche plus.
+  useEffect(
+    () => () => {
+      if (press.current?.timer) clearTimeout(press.current.timer)
+    },
+    [],
+  )
+
+  const pointOf = (event: ReactPointerEvent) => ({ x: event.clientX, y: event.clientY })
+  const aimed = finger ? aimAt(finger) : null
+
+  const handlers = {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.stopPropagation()
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId)
+      } catch {
+        // Doigt déjà levé : rien à suivre.
+      }
+      const point = pointOf(event)
+      const target = aimAt(point)
+      longPressed.current = false
+      press.current = { start: point, target, timer: null }
+      setFinger(point)
+      if (target !== null && onLongPress) {
+        press.current.timer = setTimeout(() => {
+          longPressed.current = true
+          onLongPress(shown[target].index)
+        }, LONG_PRESS_MS)
+      }
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!press.current) return
+      const point = pointOf(event)
+      const { start } = press.current
+      if (Math.hypot(point.x - start.x, point.y - start.y) > MOVE_TOLERANCE) clearTimer()
+      setFinger(point)
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.stopPropagation()
+      const started = press.current
+      clearTimer()
+      press.current = null
+      setFinger(null)
+      if (!started || longPressed.current) return
+      const target = aimAt(pointOf(event))
+      if (target !== null) onPick(shown[target].index)
+      else if (started.target === null) onClose()
+    },
+    onPointerCancel: () => {
+      clearTimer()
+      press.current = null
+      setFinger(null)
+    },
+  }
+
+  return createPortal(
+    <div
+      className={onRight ? 'arc-layer right' : 'arc-layer left'}
+      role="dialog"
+      aria-label="Choisir un sujet"
+      {...handlers}
+    >
+      <p className="arc-caption">{caption}</p>
+      <div key={level} className="arc-level">
+        {shown.map(({ item }, slot) => {
+          const center = layout.centers[slot]
+          const scale = finger ? magnify(Math.abs(center.y - finger.y), layout.size) : 1
+          const applied = item.kind === 'quick' && (appliedIds?.has(item.tag.id) ?? false)
+          const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : slot}`
+          const style = {
+            left: center.x,
+            top: center.y,
+            '--size': `${layout.size}px`,
+            '--s': scale,
+            '--i': slot,
+            '--item-color': wheelColor(item),
+            zIndex: Math.round(scale * 10),
+          } as CSSProperties
+          return (
+            <div key={key} className={slot === aimed ? 'arc-item active' : 'arc-item'} style={style}>
+              <span className="arc-bubble">
+                <Emoji char={wheelEmoji(item)} className="arc-emoji" />
+                {applied && (
+                  <span className="fan-check" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+              </span>
+              <span
+                className="arc-label"
+                ref={(element) => {
+                  labels.current[slot] = element
+                }}
+              >
+                {wheelLabel(item)}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      {/* Pour les lecteurs d'écran et le clavier : les mêmes cases, en boutons. */}
+      <ul className="sr-only">
+        {shown.map(({ item, index }) => (
+          <li key={`a11y-${index}`}>
+            <button type="button" onClick={() => onPick(index)}>
+              {wheelLabel(item)}
+            </button>
+          </li>
+        ))}
+        <li>
+          <button type="button" onClick={onClose}>
+            Fermer la roue
+          </button>
+        </li>
+      </ul>
+    </div>,
+    document.body,
+  )
+}

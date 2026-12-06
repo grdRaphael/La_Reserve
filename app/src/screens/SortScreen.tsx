@@ -57,6 +57,7 @@ import {
 } from '../lib/wheel'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
+import { ArcWheel } from './sort/ArcWheel'
 import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
@@ -866,7 +867,27 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             <span aria-hidden="true">⤢</span> Agrandir
           </button>
         )}
-        {wheel && fan && (
+        {wheel && fan && wheelStyle === 'arc' && (
+          <ArcWheel
+            items={fan.items}
+            side={wheel.side}
+            level={`${wheel.path.join('/')}#${wheel.page}`}
+            caption={fanCaption}
+            appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
+            onPick={tapWheel}
+            onLongPress={(index) => {
+              const item = fan.items[index]
+              if (item && caseKey(item)) {
+                vibrate()
+                setCaseMenu(item)
+              }
+            }}
+            onClose={() => {
+              if (performance.now() - wheel.openedAt > 350) setWheel(null)
+            }}
+          />
+        )}
+        {wheel && fan && wheelStyle !== 'arc' && (
           <>
             <p className="fan-caption">{fanCaption}</p>
             <Fan
