@@ -32,11 +32,13 @@ import {
   updateFolder,
 } from '../lib/wheelEdit'
 import { editorLayout, movedOrder, nearestSlot } from '../lib/wheelEditor'
+import { Emoji } from '../ui/Emoji'
 import { BubbleFace } from './sort/Fan'
 import { BottomSheet } from './wheel/BottomSheet'
 import { CustomCaseForm, type CustomKind, DEFAULT_CUSTOM_EMOJI } from './wheel/CustomCaseForm'
 import { FolderForm } from './wheel/FolderForm'
 import { type NodeLook, nodeLook } from './wheel/nodeLook'
+import { WheelStylePicker } from './wheel/WheelStylePicker'
 
 /** Marge pour une case et son nom courbé (comme fitAnchor). */
 const MARGIN = FAN_ITEM / 2 + 22
@@ -93,6 +95,7 @@ type Sheet =
   | { kind: 'new-folder' }
   | { kind: 'new-tag' }
   | { kind: 'edit-tag'; id: string }
+  | { kind: 'style' }
 
 type TrayTab = 'tags' | 'subjects' | 'more'
 
@@ -538,7 +541,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
       {...chipHandlers(chip)}
     >
       <span className="tray-chip-emoji" aria-hidden="true">
-        {chip.look.emoji}
+        <Emoji char={chip.look.emoji} />
       </span>
       {chip.look.label}
       {chip.status && <small>{chip.status}</small>}
@@ -560,6 +563,9 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         <span className="wheel-saved" aria-live="polite">
           {pending ? 'Envoi…' : 'Enregistré'}
         </span>
+        <button type="button" className="wheel-style-open" onClick={() => setSheet({ kind: 'style' })}>
+          <Emoji char="🎨" /> Style
+        </button>
       </header>
 
       <div className="wheel-editor-main">
@@ -733,7 +739,8 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
           >
             {drag?.source === 'node' ? (
               <p className="wheel-tray-drop">
-                🗑 Glisser ici pour retirer « {nodeLook(dragged ?? { type: 'search' }, data).label} »
+                <Emoji char="🗑" /> Glisser ici pour retirer «{' '}
+                {nodeLook(dragged ?? { type: 'search' }, data).label} »
               </p>
             ) : (
               <>
@@ -799,7 +806,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                       {subjectGroups.map((group) => (
                         <div key={group.category.id}>
                           <h3 className="tray-group">
-                            {group.category.emoji} {group.category.label}
+                            <Emoji char={group.category.emoji} /> {group.category.label}
                           </h3>
                           <div className="tray-chips">{group.chips.map(renderChip)}</div>
                         </div>
@@ -814,7 +821,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                         disabled={!canAddFolder(path)}
                         onClick={() => setSheet({ kind: 'new-folder' })}
                       >
-                        📁 Nouveau dossier
+                        <Emoji char="📁" /> Nouveau dossier
                       </button>
                       {moreChips.map(renderChip)}
                     </div>
@@ -854,7 +861,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
           aria-hidden="true"
         >
           <span className="fan-bubble">
-            <span className="fan-emoji">{drag.chip.look.emoji}</span>
+            <Emoji char={drag.chip.look.emoji} className="fan-emoji" />
           </span>
         </span>
       )}
@@ -873,14 +880,14 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                     setPath([...path, sheetNode.id])
                   }}
                 >
-                  📂 Ouvrir
+                  <Emoji char="📂" /> Ouvrir
                 </button>
                 <button
                   type="button"
                   className="sort-link"
                   onClick={() => setSheet({ kind: 'edit', index: sheet.index })}
                 >
-                  ✏️ Nom, emoji, couleur, catégorie
+                  <Emoji char="✏️" /> Nom, emoji, couleur, catégorie
                 </button>
               </>
             )}
@@ -890,7 +897,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                 className="sort-link"
                 onClick={() => setSheet({ kind: 'edit-tag', id: sheetNode.id })}
               >
-                ✏️ Nom, icône, couleur
+                <Emoji char="✏️" /> Nom, icône, couleur
               </button>
             )}
             {path.length > 0 && (
@@ -903,7 +910,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                   setSheet(null)
                 }}
               >
-                ⭐ Mettre dans la roue de départ
+                <Emoji char="⭐" /> Mettre dans la roue de départ
               </button>
             )}
             <button
@@ -922,7 +929,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                 setSheet(null)
               }}
             >
-              🗑 Retirer de la roue
+              <Emoji char="🗑" /> Retirer de la roue
             </button>
           </div>
         </BottomSheet>
@@ -968,7 +975,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                   setSheet(null)
                 }}
               >
-                {target.emoji} {target.label}
+                <Emoji char={target.emoji} /> {target.label}
               </button>
             ))}
           </div>
@@ -988,6 +995,17 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                 `Dossier « ${fields.label} » créé`,
               )
               setSheet(null)
+            }}
+          />
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'style' && (
+        <BottomSheet title="Style de roue" onClose={() => setSheet(null)}>
+          <WheelStylePicker
+            onPicked={(label) => {
+              setSheet(null)
+              setNotice({ text: `Style « ${label} » choisi : essaie-le au tri.`, undo: null })
             }}
           />
         </BottomSheet>

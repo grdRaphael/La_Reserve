@@ -2,6 +2,7 @@ import { type CSSProperties, useCallback, useEffect, useState } from 'react'
 import type { TagDto } from '../../shared/api'
 import type { TagKind } from '../../shared/constants'
 import { deleteTag, getTags, mergeTag, updateTag } from '../lib/api'
+import { Emoji } from '../ui/Emoji'
 
 const KIND_LABELS: Record<TagKind, string> = {
   subject: 'Sujets',
@@ -103,7 +104,7 @@ export function TagsScreen({ onClose }: { onClose: () => void }) {
                       style={{ '--tag-color': tag.color ?? '#8D99AE' } as CSSProperties}
                       aria-hidden="true"
                     >
-                      {tag.emoji ?? ''}
+                      <Emoji char={tag.emoji} />
                     </span>
                     <span className="tag-name">
                       {tag.label}

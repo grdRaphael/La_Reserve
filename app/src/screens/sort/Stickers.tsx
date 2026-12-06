@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Emoji } from '../../ui/Emoji'
 
 export type Sticker = {
   key: string
@@ -32,7 +33,7 @@ export function Stickers({ stickers }: { stickers: Sticker[] }) {
             } as CSSProperties
           }
         >
-          <span className="sticker-emoji">{sticker.emoji}</span>
+          <Emoji char={sticker.emoji} className="sticker-emoji" />
           <span className="sticker-label">{sticker.label}</span>
         </span>
       ))}

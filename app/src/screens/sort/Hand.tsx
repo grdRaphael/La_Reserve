@@ -14,6 +14,7 @@ import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer, TAP_DISTANCE } from '../../lib/swipe'
 import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/throw'
 import { shortLabel } from '../../lib/wheel'
+import { Emoji, fluentizeElement } from '../../ui/Emoji'
 
 gsap.registerPlugin(useGSAP, MotionPathPlugin)
 
@@ -57,6 +58,7 @@ function launchToken(subject: SubjectOption, from: Point, to: Point, onLand: () 
   const token = document.createElement('div')
   token.className = 'card-token'
   token.textContent = subject.emoji ?? '🏷️'
+  fluentizeElement(token)
   token.style.left = `${from.x}px`
   token.style.top = `${from.y}px`
   token.style.setProperty('--token-color', subject.color ?? '#F2A93B')
@@ -339,7 +341,7 @@ export function Hand({
             onClick={(event) => play(subject, event.currentTarget)}
           >
             <span className="hand-emoji" aria-hidden="true">
-              {subject.emoji ?? '🏷️'}
+              <Emoji char={subject.emoji ?? '🏷️'} />
             </span>
             <span className="hand-label">{shortLabel(subject.label)}</span>
             {chosen && (

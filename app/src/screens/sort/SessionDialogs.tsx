@@ -1,5 +1,6 @@
 import { SESSION_GOALS, type SessionGoal, type SortSession, topSubjects } from '../../lib/session'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
+import { Emoji } from '../../ui/Emoji'
 
 /** « Une petite partie ? » (ticket n°29) : 10, 20, 50 photos, ou sans limite. */
 export function SessionStart({
@@ -16,7 +17,7 @@ export function SessionStart({
   return (
     <div className="session-dialog" role="dialog" aria-label="Nouvelle partie">
       <p className="celebration-emoji" aria-hidden="true">
-        🦁
+        <Emoji char="🦁" />
       </p>
       <h2>Une petite partie ?</h2>
       <p className="session-sub">{remaining} photos t'attendent. Combien pour cette fois ?</p>
@@ -65,7 +66,7 @@ export function SessionEnd({
   return (
     <div className="session-dialog" role="dialog" aria-label="Partie terminée">
       <p className="celebration-emoji" aria-hidden="true">
-        🎉
+        <Emoji char="🎉" />
       </p>
       <h2>Partie terminée !</h2>
       <ul className="session-summary">
@@ -75,11 +76,15 @@ export function SessionEnd({
         </li>
         {session.waouh > 0 && (
           <li>
-            {session.waouh} coup{session.waouh > 1 ? 's' : ''} de cœur « Waouh » 😍
+            {session.waouh} coup{session.waouh > 1 ? 's' : ''} de cœur « Waouh » <Emoji char="😍" />
           </li>
         )}
         {favourites.length > 0 && <li>{favourites.join(' · ')}</li>}
-        {earned > 0 && <li>+{earned} 🪙</li>}
+        {earned > 0 && (
+          <li>
+            +{earned} <Emoji char="🪙" />
+          </li>
+        )}
       </ul>
       <p className="session-sub">Tout est enregistré. Reviens quand tu veux.</p>
       <div className="session-goals">

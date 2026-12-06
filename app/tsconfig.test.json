@@ -34,6 +34,8 @@
     "src/lib/cardColor.ts",
     "src/lib/loupe.ts",
     "src/lib/wheelEdit.ts",
-    "src/lib/wheelEditor.ts"
+    "src/lib/wheelEditor.ts",
+    "src/lib/wheelStyles.ts",
+    "src/lib/fluentEmoji.ts"
   ]
 }

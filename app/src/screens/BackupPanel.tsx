@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { BackupInfo } from '../../shared/backup'
 import { apiGet } from '../lib/api'
 import { autoBackup, exportCsv, exportJson } from '../lib/backupClient'
+import { Emoji } from '../ui/Emoji'
 
 /**
  * Sauvegarde (ticket n°27) : la sauvegarde automatique de la semaine se fait toute seule
@@ -57,7 +58,13 @@ export function BackupPanel() {
           disabled={busy !== null}
           onClick={() => run('csv', exportCsv)}
         >
-          {busy === 'csv' ? 'Export…' : '⬇️ Export Excel (CSV)'}
+          {busy === 'csv' ? (
+            'Export…'
+          ) : (
+            <>
+              <Emoji char="⬇️" /> Export Excel (CSV)
+            </>
+          )}
         </button>
         <button
           type="button"
@@ -65,7 +72,13 @@ export function BackupPanel() {
           disabled={busy !== null}
           onClick={() => run('json', exportJson)}
         >
-          {busy === 'json' ? 'Export…' : '⬇️ Sauvegarde complète (JSON)'}
+          {busy === 'json' ? (
+            'Export…'
+          ) : (
+            <>
+              <Emoji char="⬇️" /> Sauvegarde complète (JSON)
+            </>
+          )}
         </button>
       </div>
       {error && <p className="ko">{error}</p>}

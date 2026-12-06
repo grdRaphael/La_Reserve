@@ -8,6 +8,7 @@ import {
   wheelEmoji,
   wheelLabel,
 } from '../../lib/wheel'
+import { Emoji } from '../../ui/Emoji'
 
 /** Rayon du cercle sur lequel le nom s'enroule autour de la case. */
 const LABEL_RADIUS = FAN_ITEM / 2 + 9
@@ -62,7 +63,10 @@ export function Fan({
   onPick,
   onLongPress,
   onClose,
+  variant = 'fan',
 }: {
+  /** Habillage (retour du 06/12) : éventail, éventail en verre, ou anneau autour du doigt. */
+  variant?: 'fan' | 'glass' | 'ring'
   items: WheelItem[]
   /** Place de chaque case par rapport au point de départ. */
   positions: Offset[]
@@ -88,7 +92,7 @@ export function Fan({
   }
 
   const fan = (
-    <div className="fan" style={{ left: anchor.x, top: anchor.y }}>
+    <div className={variant === 'fan' ? 'fan' : `fan ${variant}`} style={{ left: anchor.x, top: anchor.y }}>
       <div key={level} className="fan-level">
         {items.map((item, index) => {
           const position = positions[index] ?? { x: 0, y: 0 }
@@ -203,7 +207,7 @@ export function BubbleFace({
         </text>
       </svg>
       <span className="fan-bubble">
-        <span className="fan-emoji">{emoji}</span>
+        <Emoji char={emoji} className="fan-emoji" />
         {applied && (
           <span className="fan-check" aria-hidden="true">
             ✓

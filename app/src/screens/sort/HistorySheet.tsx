@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '../../lib/history'
+import { Emoji } from '../../ui/Emoji'
 
 /**
  * Historique des 50 dernières photos (ticket n°22) : un tap rouvre la photo pour la
@@ -30,7 +31,7 @@ export function HistorySheet({
               <button type="button" onClick={() => onReopen(entry)} aria-label={`Rouvrir : ${entry.summary}`}>
                 <img src={entry.photo.thumbUrl} alt="" loading="lazy" />
                 <span>
-                  {entry.emoji} {entry.summary}
+                  <Emoji char={entry.emoji} /> {entry.summary}
                 </span>
               </button>
             </li>

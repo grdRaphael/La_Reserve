@@ -27,6 +27,18 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
+            // Icônes Fluent 3D (retour du 06/12) : téléchargées une fois, puis gardées.
+            urlPattern: ({ url }) =>
+              url.hostname === 'cdn.jsdelivr.net' &&
+              url.pathname.startsWith('/npm/@lobehub/fluent-emoji-3d@'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'icones-3d',
+              expiration: { maxEntries: 600, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
             // Miniatures : gardées sur le téléphone (galeries, retour en arrière).
             // ignoreSearch : le lien signé change chaque jour, mais l'image reste la même.
             urlPattern: ({ url }) => url.pathname.startsWith('/api/img/thumb/'),

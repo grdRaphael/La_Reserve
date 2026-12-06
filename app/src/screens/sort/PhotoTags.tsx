@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { TagDto } from '../../../shared/api'
+import { Emoji } from '../../ui/Emoji'
 
 /**
  * Étiquettes perso posées sur la photo (retour du 04/12) : de petites pastilles en bas de
@@ -20,7 +21,7 @@ export function PhotoTags({ tags, onRemove }: { tags: TagDto[]; onRemove: (tag: 
           onClick={() => onRemove(tag)}
           aria-label={`Retirer l'étiquette ${tag.label}`}
         >
-          {tag.emoji ? `${tag.emoji} ` : ''}
+          {tag.emoji && <Emoji char={tag.emoji} />}
           {tag.label}
           <span aria-hidden="true">✕</span>
         </button>

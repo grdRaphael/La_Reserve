@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HealthResponse } from '../../shared/health'
 import { apiGet } from '../lib/api'
+import { Emoji } from '../ui/Emoji'
 import { BackupPanel } from './BackupPanel'
 
 type Status = { state: 'loading' } | { state: 'ready'; health: HealthResponse } | { state: 'error' }
@@ -34,7 +35,7 @@ export function Home({
   return (
     <main className="home">
       <div className="logo" aria-hidden="true">
-        🦁
+        <Emoji char="🦁" />
       </div>
       <h1>La Réserve</h1>
       <p className="subtitle">Trier ses photos de voyage comme on joue</p>
@@ -43,13 +44,13 @@ export function Home({
         Commencer le tri
       </button>
       <button type="button" className="sort-link" onClick={onOpenTags}>
-        🏷️ Mes tags
+        <Emoji char="🏷️" /> Mes tags
       </button>
       <button type="button" className="sort-link" onClick={onOpenWheel}>
-        🎡 Ma roue
+        <Emoji char="🎡" /> Ma roue
       </button>
       <button type="button" className="sort-link" onClick={onOpenTrash}>
-        🗑️ Corbeille
+        <Emoji char="🗑️" /> Corbeille
       </button>
 
       <section className="status" aria-live="polite">

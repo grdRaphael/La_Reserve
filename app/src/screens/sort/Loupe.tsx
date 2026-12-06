@@ -1,5 +1,6 @@
 import type { PhotoCard } from '../../../shared/api'
 import { loupeOffset } from '../../lib/loupe'
+import { Emoji } from '../../ui/Emoji'
 
 /** Grossissement de la loupe. */
 const ZOOM = 2.5
@@ -28,7 +29,9 @@ export function Loupe({ photo, finger }: { photo: PhotoCard; finger: { x: number
           transform: `translate(${offset.x}px, ${offset.y}px)`,
         }}
       />
-      <p className="loupe-hint">🔍 Déplace le doigt pour explorer · lâche pour revenir</p>
+      <p className="loupe-hint">
+        <Emoji char="🔍" /> Déplace le doigt pour explorer · lâche pour revenir
+      </p>
     </div>
   )
 }

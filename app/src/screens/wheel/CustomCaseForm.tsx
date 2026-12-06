@@ -1,6 +1,7 @@
-import { EmojiPicker } from 'frimousse'
+import { EmojiPicker, type EmojiPickerListEmojiProps } from 'frimousse'
 import { type CSSProperties, useState } from 'react'
 import type { TagKind } from '../../../shared/constants'
+import { Emoji } from '../../ui/Emoji'
 import { COLORS } from './FolderForm'
 
 export type CustomKind = Exclude<TagKind, 'subject'>
@@ -10,6 +11,15 @@ export type CustomFields = {
   emoji: string
   color: string
   kind: CustomKind
+}
+
+/** Chaque emoji du sélecteur, dessiné en 3D comme dans la roue. */
+function PickerEmoji({ emoji, ...props }: EmojiPickerListEmojiProps) {
+  return (
+    <button type="button" {...props} className="picker-emoji" data-active={emoji.isActive || undefined}>
+      <Emoji char={emoji.emoji} />
+    </button>
+  )
 }
 
 /** L'icône quand on n'en choisit pas : la petite étiquette. */
@@ -92,7 +102,7 @@ export function CustomCaseForm({
     >
       <div className="custom-preview" style={{ '--item-color': color } as CSSProperties}>
         <span className="fan-bubble">
-          <span className="fan-emoji">{emoji}</span>
+          <Emoji char={emoji} className="fan-emoji" />
         </span>
         <input
           value={label}
@@ -119,7 +129,7 @@ export function CustomCaseForm({
           <EmojiPicker.Viewport className="custom-picker-viewport">
             <EmojiPicker.Loading>Chargement des icônes…</EmojiPicker.Loading>
             <EmojiPicker.Empty>Aucune icône trouvée.</EmojiPicker.Empty>
-            <EmojiPicker.List />
+            <EmojiPicker.List components={{ Emoji: PickerEmoji }} />
           </EmojiPicker.Viewport>
         </EmojiPicker.Root>
       ) : (
@@ -134,7 +144,7 @@ export function CustomCaseForm({
               className={value === emoji ? 'custom-icon chosen' : 'custom-icon'}
               onClick={() => setEmoji(value)}
             >
-              {value}
+              <Emoji char={value} />
             </button>
           ))}
           <button type="button" className="custom-icon more" onClick={() => setBrowsing(true)}>

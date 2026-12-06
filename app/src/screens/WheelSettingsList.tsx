@@ -24,6 +24,7 @@ import {
   reorder,
   updateFolder,
 } from '../lib/wheelEdit'
+import { Emoji } from '../ui/Emoji'
 import { CreateTagSheet } from './sort/CreateTagSheet'
 import { BottomSheet } from './wheel/BottomSheet'
 import { FolderForm } from './wheel/FolderForm'
@@ -398,7 +399,7 @@ export function WheelSettingsList({ onClose }: { onClose: () => void }) {
                 disabled={!canAddFolder(path)}
                 onClick={() => setSheet({ kind: 'new-folder' })}
               >
-                📁 Nouveau dossier
+                <Emoji char="📁" /> Nouveau dossier
               </button>
               {!canAddFolder(path) && (
                 <p className="wheel-hint">Pas de dossier plus profond ici (4 niveaux au plus).</p>
@@ -491,14 +492,14 @@ export function WheelSettingsList({ onClose }: { onClose: () => void }) {
             {sheetNode.type === 'folder' && (
               <>
                 <button type="button" className="sort-link" onClick={() => setPath([...path, sheetNode.id])}>
-                  📂 Ouvrir
+                  <Emoji char="📂" /> Ouvrir
                 </button>
                 <button
                   type="button"
                   className="sort-link"
                   onClick={() => setSheet({ kind: 'edit', index: sheet.index })}
                 >
-                  ✏️ Nom, emoji, couleur, catégorie
+                  <Emoji char="✏️" /> Nom, emoji, couleur, catégorie
                 </button>
               </>
             )}
@@ -553,7 +554,7 @@ export function WheelSettingsList({ onClose }: { onClose: () => void }) {
                 setSheet(null)
               }}
             >
-              🗑 Retirer de la roue
+              <Emoji char="🗑" /> Retirer de la roue
             </button>
           </div>
         </BottomSheet>

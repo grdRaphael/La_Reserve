@@ -1,6 +1,7 @@
 import { useSortable } from '@dnd-kit/react/sortable'
 import type { CSSProperties } from 'react'
 import type { WheelNode } from '../../../shared/wheelConfig'
+import { Emoji } from '../../ui/Emoji'
 
 /** Ce qu'une ligne affiche d'une case de la roue. */
 export type RowLook = {
@@ -42,7 +43,7 @@ export function NodeRow({
         {index + 1}
       </span>
       <span className="tag-dot" aria-hidden="true">
-        {look.emoji}
+        <Emoji char={look.emoji} />
       </span>
       <span className="wheel-row-name">
         {look.label}

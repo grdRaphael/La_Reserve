@@ -4,6 +4,7 @@ import { PHOTOS_PER_MILESTONE } from '../../../shared/constants'
 import { celebrate, fireworkColors } from '../../lib/fireworks'
 import { playFanfare } from '../../lib/sound'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
+import { Emoji } from '../../ui/Emoji'
 
 /**
  * Grande célébration d'un palier (ticket n°28) : 10 photos d'un sujet, ou 50 photos
@@ -37,12 +38,12 @@ export function Celebration({
   return (
     <div className="celebration" role="dialog" aria-label="Palier atteint">
       <p className="celebration-emoji" aria-hidden="true">
-        {milestone.kind === 'subject' ? (subject?.emoji ?? '🎉') : '🎉'}
+        <Emoji char={milestone.kind === 'subject' ? (subject?.emoji ?? '🎉') : '🎉'} />
       </p>
       <h2>{title}</h2>
       <p className="celebration-sub">
         {milestone.kind === 'subject' ? `Palier ${milestone.level} atteint` : 'Palier de la Réserve atteint'}{' '}
-        · +{milestone.tokens} 🪙
+        · +{milestone.tokens} <Emoji char="🪙" />
       </p>
       <button type="button" className="primary" onClick={onClose}>
         Continuer

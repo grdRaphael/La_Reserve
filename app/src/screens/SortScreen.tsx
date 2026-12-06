@@ -42,6 +42,7 @@ import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
 import { useWheelConfig } from '../lib/useWheelConfig'
+import { useWheelStyle } from '../lib/useWheelStyle'
 import {
   type FanSide,
   fanItems,
@@ -54,6 +55,8 @@ import {
   type WheelSource,
   wheelTrail,
 } from '../lib/wheel'
+import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
+import { Emoji } from '../ui/Emoji'
 import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
@@ -63,6 +66,8 @@ import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
 import { PhotoTags } from './sort/PhotoTags'
+import { PieWheel } from './sort/PieWheel'
+import { RayWheel } from './sort/RayWheel'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
@@ -97,12 +102,14 @@ type WheelState = {
   at: Offset | null
   /** Heure d'ouverture : le « clic » qui suit le toucher ne doit pas la refermer aussitôt. */
   openedAt: number
+  /** Le point touché, en px dans l'écran (les roues des bibliothèques s'y ouvrent). */
+  client: Offset
 }
 
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
-function fanGeometry(wheel: WheelState, source: WheelSource) {
+function fanGeometry(wheel: WheelState, source: WheelSource, style: WheelStyleId) {
   const items = fanItems(source, wheel.path, wheel.page)
-  const positions = fanLayout(items.length, wheel.side)
+  const positions = style === 'ring' ? ringLayout(items.length) : fanLayout(items.length, wheel.side)
   const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
   return { items, positions, anchor }
 }
@@ -516,6 +523,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   /** Étiquettes perso de la roue : les plus récentes et les plus utilisées d'abord (ordre stable pendant la photo). */
   const wheelTags = rankQuickTags(quickTags, [], recentQuick)
   const wheelSource: WheelSource = { config: wheelConfig, subjects, quickTags: wheelTags }
+  const wheelStyle = useWheelStyle()
   const appliedTags = (draft?.quickTags ?? [])
     .map((applied) => quickTags.find((tag) => tag.id === applied.id))
     .filter((tag) => tag !== undefined)
@@ -554,7 +562,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   /** Éventail au toucher : une case ouvre le niveau suivant, Retour remonte, Fermer ferme, un sujet se pose. */
   const tapWheel = (index: number) => {
     if (!wheel) return
-    const item = fanGeometry(wheel, wheelSource).items[index]
+    const item = fanGeometry(wheel, wheelSource, wheelStyle).items[index]
     if (!item) return
     if (item.kind === 'close') {
       setWheel(null)
@@ -627,6 +635,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           box: { width: box.width, height: box.height },
           at: onPhoto(started.x, started.y),
           openedAt: performance.now(),
+          client: { x: started.x, y: started.y },
         })
         return
       }
@@ -754,7 +763,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       at: draft.categoryAt,
     })
   }
-  const fan = wheel ? fanGeometry(wheel, wheelSource) : null
+  const fan = wheel ? fanGeometry(wheel, wheelSource, wheelStyle) : null
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
     if (!wheel) return ''
@@ -787,7 +796,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
               <span>{state.remaining} à trier</span>
             )}
             <span className="sort-tokens" title="Tokens gagnés">
-              🪙 {tokens}
+              <Emoji char="🪙" /> {tokens}
             </span>
             {sync.pending > 0 && (
               <span
@@ -828,7 +837,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
           <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
-            <span className="swipe-hint-emoji">{look.emoji}</span>
+            <Emoji char={look.emoji} className="swipe-hint-emoji" />
             <span>{look.label}</span>
           </p>
         )}
@@ -862,10 +871,35 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             <span aria-hidden="true">⤢</span> Agrandir
           </button>
         )}
-        {wheel && fan && (
+        {wheel && fan && wheelStyle === 'pie' && (
+          <PieWheel
+            key={wheel.openedAt}
+            items={fan.items}
+            path={wheel.path}
+            client={wheel.client}
+            caption={fanCaption}
+            onPick={tapWheel}
+            onClose={() => setWheel(null)}
+          />
+        )}
+        {wheel && (wheelStyle === 'ray-slices' || wheelStyle === 'ray-bubbles') && (
+          <RayWheel
+            key={wheel.openedAt}
+            source={wheelSource}
+            client={wheel.client}
+            variant={wheelStyle === 'ray-slices' ? 'slice' : 'bubble'}
+            onPick={(item) => {
+              setWheel(null)
+              pickWheelItem(item, wheel.at)
+            }}
+            onClose={() => setWheel(null)}
+          />
+        )}
+        {wheel && fan && (wheelStyle === 'fan' || wheelStyle === 'glass' || wheelStyle === 'ring') && (
           <>
             <p className="fan-caption">{fanCaption}</p>
             <Fan
+              variant={wheelStyle}
               items={fan.items}
               positions={fan.positions}
               anchor={fan.anchor}
@@ -889,7 +923,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         )}
         {combo.count >= 2 && (
           <p key={combo.key} className="combo-badge">
-            🔥 Combo ×{combo.count}
+            <Emoji char="🔥" /> Combo ×{combo.count}
           </p>
         )}
         {later > 0 && (
@@ -909,7 +943,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             className="sort-cheer"
             style={{ '--cheer-color': feedback.color } as CSSProperties}
           >
-            <span aria-hidden="true">{feedback.emoji}</span> {feedback.text}
+            <Emoji char={feedback.emoji} /> {feedback.text}
           </p>
         )}
         {!state.current && (
@@ -937,7 +971,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       )}
 
       <footer className="sort-controls">
-        <p className="gesture-help">👆 la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard</p>
+        <p className="gesture-help">
+          <Emoji char="👆" /> la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard
+        </p>
         <Hand
           cards={hand}
           chosenIds={chosenIds}
@@ -1109,7 +1145,7 @@ function SubjectGauge({ subject, count }: { subject: SubjectOption | undefined; 
   const inLevel = count % PHOTOS_PER_MILESTONE || PHOTOS_PER_MILESTONE
   return (
     <p className="subject-gauge" style={{ '--gauge': inLevel / PHOTOS_PER_MILESTONE } as CSSProperties}>
-      {subject.emoji} {subject.label} {inLevel}/{PHOTOS_PER_MILESTONE}
+      <Emoji char={subject.emoji} /> {subject.label} {inLevel}/{PHOTOS_PER_MILESTONE}
     </p>
   )
 }

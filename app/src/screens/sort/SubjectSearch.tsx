@@ -1,6 +1,7 @@
 import { type CSSProperties, useRef, useState } from 'react'
 import { CATEGORIES } from '../../../shared/catalog'
 import { normalize, type SubjectOption, searchSubjects } from '../../lib/subjectSuggestions'
+import { Emoji } from '../../ui/Emoji'
 
 export function SubjectButton({
   subject,
@@ -20,7 +21,7 @@ export function SubjectButton({
       aria-pressed={selected}
     >
       <span className="choice-emoji" aria-hidden="true">
-        {subject.emoji ?? '🏷️'}
+        <Emoji char={subject.emoji ?? '🏷️'} />
       </span>
       <span className="choice-label">{subject.label}</span>
     </button>
@@ -74,7 +75,7 @@ export function SubjectSearch({
           return (
             <section key={category.id}>
               <h2>
-                {category.emoji} {category.label}
+                <Emoji char={category.emoji} /> {category.label}
               </h2>
               <div className="subject-search-items">
                 {inCategory.map((subject) => (

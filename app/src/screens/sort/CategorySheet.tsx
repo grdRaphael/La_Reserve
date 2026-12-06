@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { CATEGORIES, type CategoryId } from '../../../shared/catalog'
+import { Emoji } from '../../ui/Emoji'
 
 /**
  * Photo gardée sans aucun sujet (ticket n°30) : la catégorie ne peut pas se deviner, on la
@@ -27,7 +28,7 @@ export function CategorySheet({
               aria-keyshortcuts={String(index + 1)}
             >
               <span className="choice-emoji" aria-hidden="true">
-                {category.emoji}
+                <Emoji char={category.emoji} />
               </span>
               <span className="choice-label">{category.label}</span>
             </button>

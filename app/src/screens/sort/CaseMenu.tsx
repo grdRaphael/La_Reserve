@@ -2,6 +2,7 @@ import { CUSTOM_LABEL, type WheelConfig } from '../../../shared/wheelConfig'
 import { saveWheelConfig } from '../../lib/useWheelConfig'
 import { type WheelItem, wheelEmoji, wheelLabel, wheelTrail } from '../../lib/wheel'
 import { addNode, childrenAt, moveTo, nodeKey, placementOf, removeAt } from '../../lib/wheelEdit'
+import { Emoji } from '../../ui/Emoji'
 import { BottomSheet } from '../wheel/BottomSheet'
 
 /** La case de la roue (dans les réglages) qui correspond à ce qu'on voit dans l'éventail. */
@@ -67,7 +68,7 @@ export function CaseMenu({
               else if (node) run(addNode(config, [], node))
             }}
           >
-            ⭐ Mettre dans la roue de départ
+            <Emoji char="⭐" /> Mettre dans la roue de départ
           </button>
         )}
         {placed && index >= 0 && (
@@ -76,11 +77,11 @@ export function CaseMenu({
             className="sort-link danger"
             onClick={() => run(removeAt(config, placed, index))}
           >
-            🗑 Retirer de la roue
+            <Emoji char="🗑" /> Retirer de la roue
           </button>
         )}
         <button type="button" className="sort-link" onClick={onOpenWheel}>
-          🎡 Régler ma roue…
+          <Emoji char="🎡" /> Régler ma roue…
         </button>
       </div>
     </BottomSheet>
