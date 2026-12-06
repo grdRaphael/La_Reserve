@@ -49,18 +49,20 @@ import {
   fitAnchor,
   type Offset,
   opensSubWheel,
+  type QuickTagOption,
   type WheelItem,
   wheelItems,
   wheelLabel,
 } from '../lib/wheel'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
+import { CreateTagSheet } from './sort/CreateTagSheet'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
-import { QuickTags } from './sort/QuickTags'
+import { PhotoTags } from './sort/PhotoTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
@@ -96,8 +98,8 @@ type WheelState = {
 }
 
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
-function fanGeometry(wheel: WheelState, subjects: SubjectOption[]) {
-  const items = fanItems(wheel.path, subjects, wheel.page)
+function fanGeometry(wheel: WheelState, subjects: SubjectOption[], quickTags: QuickTagOption[]) {
+  const items = fanItems(wheel.path, subjects, wheel.page, quickTags)
   const positions = fanLayout(items.length, wheel.side)
   const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
   return { items, positions, anchor }
@@ -169,6 +171,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [searching, setSearching] = useState(false)
+  /** « Nouvelle » étiquette demandée depuis la roue. */
+  const [creatingTag, setCreatingTag] = useState(false)
   /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
   const [awaitingCategory, setAwaitingCategory] = useState<Verdict | null>(null)
   /** Glissement en cours : décalage de la photo, en pixels. */
@@ -444,7 +448,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
 
   /** Tag rapide posé ou retiré (ticket n°23). */
   const toggleQuick = useCallback(
-    (tag: TagDto) => {
+    (tag: Pick<TagDto, 'id' | 'kind'>) => {
       if (!draft || tag.kind === 'subject') return
       unlockAudio()
       const wasApplied = draft.quickTags.some((applied) => applied.id === tag.id)
@@ -503,6 +507,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     : []
   const chosenIds = new Set(draft?.subjects.map((subject) => subject.id) ?? [])
   const hand = cardsInHand(suggestions, subjects, chosenIds)
+  /** Étiquettes perso de la roue : les plus récentes et les plus utilisées d'abord (ordre stable pendant la photo). */
+  const wheelTags = rankQuickTags(quickTags, [], recentQuick)
+  const appliedTags = (draft?.quickTags ?? [])
+    .map((applied) => quickTags.find((tag) => tag.id === applied.id))
+    .filter((tag) => tag !== undefined)
 
   /** Position sur la photo (en %) d'un point de l'écran, pour y coller l'autocollant. */
   const onPhoto = (clientX: number, clientY: number) => {
@@ -527,13 +536,18 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       setDraft({ ...draft, category: item.id, categoryAt: at ?? { x: 50, y: 46 } })
     } else if (item.kind === 'search') {
       setSearching(true)
+    } else if (item.kind === 'quick') {
+      // Étiquette perso choisie dans la roue (retour du 04/12) : posée ou retirée.
+      toggleQuick(item.tag)
+    } else if (item.kind === 'create') {
+      setCreatingTag(true)
     }
   }
 
   /** Éventail au toucher : une case ouvre le niveau suivant, Retour remonte, Fermer ferme, un sujet se pose. */
   const tapWheel = (index: number) => {
     if (!wheel) return
-    const item = fanGeometry(wheel, subjects).items[index]
+    const item = fanGeometry(wheel, subjects, wheelTags).items[index]
     if (!item) return
     if (item.kind === 'close') {
       setWheel(null)
@@ -733,7 +747,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       at: draft.categoryAt,
     })
   }
-  const fan = wheel ? fanGeometry(wheel, subjects) : null
+  const fan = wheel ? fanGeometry(wheel, subjects, wheelTags) : null
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
     if (!wheel || !fan) return ''
@@ -817,18 +831,6 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
             <span>{look.label}</span>
           </p>
         )}
-        {current && draft && (
-          <QuickTags
-            tags={rankQuickTags(
-              quickTags,
-              draft.quickTags.map((tag) => tag.id),
-              recentQuick,
-            )}
-            appliedIds={draft.quickTags.map((tag) => tag.id)}
-            onToggle={toggleQuick}
-            onCreate={createQuickTag}
-          />
-        )}
         <div className="sort-deck">
           {cards.map((photo) => {
             const onTop = photo.id === state.current?.id
@@ -842,6 +844,9 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
                 dragging={dragging}
               >
                 {onTop && <Stickers stickers={stickers} />}
+                {onTop && appliedTags.length > 0 && (
+                  <PhotoTags tags={appliedTags} onRemove={(tag) => toggleQuick(tag)} />
+                )}
               </SortCard>
             )
           })}
@@ -864,6 +869,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
               positions={fan.positions}
               anchor={fan.anchor}
               active={null}
+              appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
               level={`${wheel.path.join('/')}#${wheel.page}`}
               interactive
               onPick={tapWheel}
@@ -935,6 +941,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         />
       </footer>
 
+      {creatingTag && <CreateTagSheet onCreate={createQuickTag} onClose={() => setCreatingTag(false)} />}
       {searching && (
         <SubjectSearch
           subjects={subjects}

@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useRef, useState } from 'react'
 import { CATEGORIES } from '../../../shared/catalog'
 import { normalize, type SubjectOption, searchSubjects } from '../../lib/subjectSuggestions'
 
@@ -48,9 +48,8 @@ export function SubjectSearch({
   const input = useRef<HTMLInputElement>(null)
   const results = searchSubjects(subjects, query)
 
-  useEffect(() => {
-    input.current?.focus()
-  }, [])
+  // Pas de clavier d'office (retour du 04/12) : on voit d'abord les catégories ; le clavier
+  // ne s'ouvre que si on touche le champ de recherche.
 
   return (
     <div className="subject-search" role="dialog" aria-label="Chercher un sujet">

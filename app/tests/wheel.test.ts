@@ -31,7 +31,14 @@ const labels = (items: WheelItem[]) => items.map(wheelLabel)
 describe('la roue des sujets (ticket n°30)', () => {
   it('commence par les 4 catégories principales et la recherche', () => {
     const items = wheelItems([], subjects)
-    expect(labels(items)).toEqual(['Animaux', 'Paysages', 'Humains', 'Scènes de vie', 'Chercher'])
+    expect(labels(items)).toEqual([
+      'Animaux',
+      'Paysages',
+      'Humains',
+      'Scènes de vie',
+      'Étiquettes',
+      'Chercher',
+    ])
   })
 
   it('range les 23 animaux en familles, et chaque animal dans une seule famille', () => {
@@ -153,11 +160,43 @@ describe('éventail resserré, avec Fermer et Retour au centre (retour du 03/12)
       'category',
       'category',
       'category',
+      'tags',
       'search',
       'close',
     ])
     const animals = fanItems(['animals'], subjects)
     expect(animals[0]?.kind).toBe('back')
     expect(animals.at(-1)?.kind).toBe('close')
+  })
+})
+
+describe('étiquettes perso dans la roue (retour du 04/12)', () => {
+  const quick = [
+    { id: 'barriere', label: 'Barrière', emoji: null, color: '#E63946', kind: 'defect' as const },
+    { id: 'golden', label: 'Golden hour', emoji: '🌇', color: '#F4A261', kind: 'mood' as const },
+  ]
+
+  it('range les étiquettes dans leur dossier, avec de quoi en créer une', () => {
+    expect(labels(wheelItems(['tags'], subjects, 0, quick))).toEqual(['Barrière', 'Golden hour', 'Nouvelle'])
+    expect(fanItems(['tags'], subjects, 0, quick).map((item) => item.kind)).toEqual([
+      'back',
+      'quick',
+      'quick',
+      'create',
+      'close',
+    ])
+  })
+
+  it('passe en pages quand il y a beaucoup d’étiquettes', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      id: `t${i}`,
+      label: `Étiquette ${i}`,
+      emoji: null,
+      color: null,
+      kind: 'free' as const,
+    }))
+    const first = wheelItems(['tags'], subjects, 0, many)
+    expect(first).toHaveLength(8)
+    expect(first.at(-1)?.kind).toBe('more')
   })
 })

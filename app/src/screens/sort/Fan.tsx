@@ -47,6 +47,7 @@ export function Fan({
   positions,
   anchor,
   active,
+  appliedIds,
   level,
   interactive,
   onPick,
@@ -58,6 +59,8 @@ export function Fan({
   /** Point de départ de l'éventail, en px dans la zone de la photo. */
   anchor: Offset
   active: number | null
+  /** Étiquettes perso déjà posées sur la photo : leur case porte un ✓. */
+  appliedIds?: Set<string>
   /** Change à chaque niveau : l'éventail rejoue son apparition. */
   level: string
   /** Doigt levé : les cases se touchent. Doigt posé : on glisse dessus. */
@@ -78,7 +81,10 @@ export function Fan({
             '--i': index,
             '--item-color': wheelColor(item),
           } as CSSProperties
-          const className = index === active ? 'fan-item active' : 'fan-item'
+          const applied = item.kind === 'quick' && (appliedIds?.has(item.tag.id) ?? false)
+          const className = ['fan-item', index === active && 'active', applied && 'applied']
+            .filter(Boolean)
+            .join(' ')
           const content = (
             <>
               <svg
@@ -99,6 +105,11 @@ export function Fan({
               </svg>
               <span className="fan-bubble">
                 <span className="fan-emoji">{wheelEmoji(item)}</span>
+                {applied && (
+                  <span className="fan-check" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
               </span>
             </>
           )

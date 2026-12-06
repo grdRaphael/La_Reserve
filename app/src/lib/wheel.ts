@@ -1,5 +1,9 @@
+import type { TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId, SUBJECTS } from '../../shared/catalog'
 import type { SubjectOption } from './subjectSuggestions'
+
+/** Une étiquette perso (défaut, ambiance, libre) proposée dans la roue. */
+export type QuickTagOption = Pick<TagDto, 'id' | 'label' | 'emoji' | 'color' | 'kind'>
 
 /**
  * La roue des sujets (ticket n°30), sur l'idée des roues d'armes des jeux vidéo et des
@@ -16,6 +20,10 @@ export type WheelItem =
   | { kind: 'search' }
   | { kind: 'back' }
   | { kind: 'close' }
+  /** Le dossier des étiquettes perso (retour du 04/12 : elles quittent le haut de l'écran). */
+  | { kind: 'tags'; id: 'tags'; label: string; emoji: string; color: string }
+  | { kind: 'quick'; tag: QuickTagOption }
+  | { kind: 'create' }
 
 /** Au-delà, une roue devient difficile à viser. */
 export const WHEEL_MAX = 8
@@ -87,8 +95,20 @@ function paginate(items: WheelItem[], page: number): WheelItem[] {
  * ['animals', 'big-five'] = les animaux de la famille. Un sujet créé pendant le tri va
  * dans la famille « Autres » ; « page » sert aux listes de plus de 8 cases.
  */
-export function wheelItems(path: string[], subjects: SubjectOption[], page = 0): WheelItem[] {
+export function wheelItems(
+  path: string[],
+  subjects: SubjectOption[],
+  page = 0,
+  quickTags: QuickTagOption[] = [],
+): WheelItem[] {
   const [categoryId, groupId] = path
+  if (categoryId === 'tags') {
+    // Les étiquettes perso, les plus utilisées d'abord, et de quoi en créer une.
+    return paginate(
+      [...quickTags.map((tag): WheelItem => ({ kind: 'quick', tag })), { kind: 'create' }],
+      page,
+    )
+  }
   if (!categoryId) {
     return [
       ...CATEGORIES.filter((category) => WHEEL_CATEGORIES.includes(category.id)).map(
@@ -102,6 +122,7 @@ export function wheelItems(path: string[], subjects: SubjectOption[], page = 0):
             CATEGORIES_WITH_SUBJECTS.has(category.id) || subjects.some((s) => s.category === category.id),
         }),
       ),
+      { kind: 'tags', id: 'tags', label: 'Étiquettes', emoji: '🏷️', color: '#9D7BD8' },
       { kind: 'search' },
     ]
   }
@@ -145,6 +166,8 @@ export function wheelLabel(item: WheelItem): string {
   if (item.kind === 'search') return 'Chercher'
   if (item.kind === 'back') return 'Retour'
   if (item.kind === 'close') return 'Fermer'
+  if (item.kind === 'quick') return item.tag.label
+  if (item.kind === 'create') return 'Nouvelle'
   return item.label
 }
 
@@ -154,12 +177,16 @@ export function wheelEmoji(item: WheelItem): string {
   if (item.kind === 'search') return '⌨️'
   if (item.kind === 'back') return '↩︎'
   if (item.kind === 'close') return '✕'
+  if (item.kind === 'quick') return item.tag.emoji ?? '🏷️'
+  if (item.kind === 'create') return '＋'
   return item.emoji
 }
 
 export function wheelColor(item: WheelItem): string {
   if (item.kind === 'subject') return item.subject.color ?? '#8D99AE'
-  if (item.kind === 'category' || item.kind === 'group') return item.color
+  if (item.kind === 'category' || item.kind === 'group' || item.kind === 'tags') return item.color
+  if (item.kind === 'quick') return item.tag.color ?? '#8D99AE'
+  if (item.kind === 'create') return '#7A7396'
   if (item.kind === 'close') return '#5A5470'
   if (item.kind === 'back') return '#7A7396'
   return '#8D99AE'
@@ -168,7 +195,12 @@ export function wheelColor(item: WheelItem): string {
 /** Une case qui ouvre une roue plus précise, au lieu de poser quelque chose. */
 export function opensSubWheel(item: WheelItem): boolean {
   if (item.kind === 'back' || item.kind === 'close') return false
-  return item.kind === 'group' || item.kind === 'more' || (item.kind === 'category' && item.hasSubjects)
+  return (
+    item.kind === 'group' ||
+    item.kind === 'more' ||
+    item.kind === 'tags' ||
+    (item.kind === 'category' && item.hasSubjects)
+  )
 }
 
 // ── L'éventail (retour du 03/12) ────────────────────────────────────────────
@@ -186,8 +218,13 @@ export type Offset = { x: number; y: number }
  * (dès le deuxième niveau) et « Fermer » à la fin, placés comme les autres cases, jamais au
  * centre où le doigt arrive.
  */
-export function fanItems(path: string[], subjects: SubjectOption[], page = 0): WheelItem[] {
-  const items = wheelItems(path, subjects, page)
+export function fanItems(
+  path: string[],
+  subjects: SubjectOption[],
+  page = 0,
+  quickTags: QuickTagOption[] = [],
+): WheelItem[] {
+  const items = wheelItems(path, subjects, page, quickTags)
   return [...(path.length > 0 ? [{ kind: 'back' } as const] : []), ...items, { kind: 'close' }]
 }
 
