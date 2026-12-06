@@ -2769,171 +2769,6 @@ img.emoji-3d {
   pointer-events: none;
 }
 
-/* Pie Menu : l'ancre invisible là où on a touché, puis l'anneau de pastilles. */
-.pie-anchor {
-  position: fixed;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.pie-wheel {
-  z-index: 60;
-  outline: none;
-  touch-action: none;
-}
-
-.pie-wheel::before {
-  content: "";
-  position: absolute;
-  inset: -150px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(10 6 24 / 0.6) 0, rgb(10 6 24 / 0.4) 50%, transparent 72%);
-  pointer-events: none;
-  transition: opacity 160ms ease;
-}
-
-.pie-wheel[data-starting-style]::before,
-.pie-wheel[data-ending-style]::before {
-  opacity: 0;
-}
-
-.pie-wedge {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
-  rotate: var(--pie-indicator-rotate, 0deg);
-  pointer-events: none;
-}
-
-.pie-wedge::before {
-  content: "";
-  position: absolute;
-  left: -60px;
-  top: -148px;
-  width: 120px;
-  height: 148px;
-  background: radial-gradient(
-    ellipse at 50% 100%,
-    rgb(255 255 255 / 0) 22%,
-    rgb(255 255 255 / 0.22) 60%,
-    transparent 72%
-  );
-  clip-path: polygon(50% 100%, 0 0, 100% 0);
-}
-
-.pie-center {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: grid;
-  place-items: center;
-  min-width: 54px;
-  height: 54px;
-  padding: 0 10px;
-  border: 1.5px solid rgb(255 255 255 / 0.5);
-  border-radius: 27px;
-  background: rgb(20 14 40 / 0.75);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  white-space: nowrap;
-  transform: translate(-50%, -50%);
-}
-
-.pie-item {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #fff;
-  font: inherit;
-  outline: none;
-  -webkit-tap-highlight-color: transparent;
-  transform: translate(calc(var(--pie-item-x, 0px) - 50%), calc(var(--pie-item-y, 0px) - 50%));
-  transition:
-    transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
-    opacity 160ms ease;
-}
-
-.pie-item[data-starting-style],
-.pie-item[data-ending-style] {
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.4);
-}
-
-.pie-bubble {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border: 2.5px solid rgb(255 255 255 / 0.85);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 42%), var(--item-color);
-  box-shadow: 0 8px 18px rgb(0 0 0 / 0.35);
-  font-size: 28px;
-  transition:
-    scale 140ms ease,
-    box-shadow 140ms ease;
-}
-
-.pie-item[data-highlighted] .pie-bubble {
-  scale: 1.18;
-  box-shadow:
-    0 0 0 6px color-mix(in srgb, var(--item-color) 50%, transparent),
-    0 10px 22px rgb(0 0 0 / 0.4);
-}
-
-.pie-label {
-  max-width: 84px;
-  overflow: hidden;
-  font-size: 11px;
-  font-weight: 800;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
-}
-
-/* ray-menu : ses couleurs, aux tons de la Réserve. */
-ray-menu.ray-wheel {
-  --ray-font-family: inherit;
-  --ray-font-weight: 800;
-  --ray-font-size: 12px;
-  --ray-accent: var(--accent);
-  --ray-accent-text: #1b1230;
-  --ray-accent-glow: rgb(242 169 59 / 0.45);
-  --ray-bg: rgb(20 14 40 / 0.82);
-  --ray-text: #fff;
-  --ray-muted: rgb(255 255 255 / 0.6);
-  --ray-border: rgb(255 255 255 / 0.18);
-  --ray-center-fill: rgb(20 14 40 / 0.85);
-  --ray-arc-stroke: rgb(255 255 255 / 0.22);
-  --ray-ring-stroke: rgb(255 255 255 / 0.18);
-  --ray-arc-fill: rgb(20 14 40 / 0.72);
-  --ray-arc-fill-hover: rgb(242 169 59 / 0.55);
-  --ray-arc-stroke-hover: rgb(255 255 255 / 0.6);
-  --ray-bubble-fill: rgb(255 255 255 / 0.16);
-  --ray-bubble-fill-hover: rgb(242 169 59 / 0.85);
-  --ray-bubble-stroke: rgb(255 255 255 / 0.5);
-  --ray-bubble-stroke-hover: #fff;
-  --ray-frost-blur: 14px;
-  position: fixed;
-  z-index: 60;
-}
-
 /* Le sélecteur de style dans « Ma roue ». */
 .wheel-style-open {
   display: inline-flex;
@@ -2984,12 +2819,6 @@ ray-menu.ray-wheel {
   line-height: 1.35;
 }
 
-.style-text em {
-  color: rgb(255 255 255 / 0.5);
-  font-size: 11px;
-  font-style: normal;
-}
-
 .style-schematic {
   width: 64px;
   height: 64px;
@@ -3003,24 +2832,9 @@ ray-menu.ray-wheel {
   stroke-width: 1.5;
 }
 
-.style-schematic.is-glass .dot,
-.style-schematic .dot.frost {
+.style-schematic.is-glass .dot {
   fill: rgb(255 255 255 / 0.25);
   stroke: rgb(255 255 255 / 0.8);
-}
-
-.style-schematic .wedge {
-  fill: rgb(255 255 255 / 0.25);
-}
-
-.style-schematic .slice {
-  fill: rgb(255 255 255 / 0.12);
-  stroke: rgb(255 255 255 / 0.4);
-  stroke-width: 1;
-}
-
-.style-schematic .slice.on {
-  fill: var(--accent);
 }
 
 .style-schematic .finger {

@@ -66,8 +66,6 @@ import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
 import { PhotoTags } from './sort/PhotoTags'
-import { PieWheel } from './sort/PieWheel'
-import { RayWheel } from './sort/RayWheel'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
@@ -102,8 +100,6 @@ type WheelState = {
   at: Offset | null
   /** Heure d'ouverture : le « clic » qui suit le toucher ne doit pas la refermer aussitôt. */
   openedAt: number
-  /** Le point touché, en px dans l'écran (les roues des bibliothèques s'y ouvrent). */
-  client: Offset
 }
 
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
@@ -635,7 +631,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           box: { width: box.width, height: box.height },
           at: onPhoto(started.x, started.y),
           openedAt: performance.now(),
-          client: { x: started.x, y: started.y },
         })
         return
       }
@@ -871,31 +866,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             <span aria-hidden="true">⤢</span> Agrandir
           </button>
         )}
-        {wheel && fan && wheelStyle === 'pie' && (
-          <PieWheel
-            key={wheel.openedAt}
-            items={fan.items}
-            path={wheel.path}
-            client={wheel.client}
-            caption={fanCaption}
-            onPick={tapWheel}
-            onClose={() => setWheel(null)}
-          />
-        )}
-        {wheel && (wheelStyle === 'ray-slices' || wheelStyle === 'ray-bubbles') && (
-          <RayWheel
-            key={wheel.openedAt}
-            source={wheelSource}
-            client={wheel.client}
-            variant={wheelStyle === 'ray-slices' ? 'slice' : 'bubble'}
-            onPick={(item) => {
-              setWheel(null)
-              pickWheelItem(item, wheel.at)
-            }}
-            onClose={() => setWheel(null)}
-          />
-        )}
-        {wheel && fan && (wheelStyle === 'fan' || wheelStyle === 'glass' || wheelStyle === 'ring') && (
+        {wheel && fan && (
           <>
             <p className="fan-caption">{fanCaption}</p>
             <Fan

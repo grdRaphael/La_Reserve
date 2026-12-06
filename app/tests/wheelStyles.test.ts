@@ -1,32 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { SUBJECTS } from '../shared/catalog'
-import { defaultWheelConfig } from '../shared/wheelConfig'
 import { FLUENT_3D, fluentCandidates } from '../src/lib/fluentEmoji'
-import type { SubjectOption } from '../src/lib/subjectSuggestions'
-import { FAN_ITEM, type QuickTagOption, wheelEmoji, wheelItems, wheelLabel } from '../src/lib/wheel'
-import { allWheelItems, isWheelStyle, rayTree, ringLayout, WHEEL_STYLES } from '../src/lib/wheelStyles'
-
-const subjects: SubjectOption[] = SUBJECTS.map((s, index) => ({
-  id: s.id,
-  label: s.label,
-  emoji: s.emoji,
-  color: s.color,
-  category: s.category,
-  sortOrder: index,
-}))
-const source = (quickTags: QuickTagOption[] = []) => ({ config: defaultWheelConfig(), subjects, quickTags })
+import { FAN_ITEM } from '../src/lib/wheel'
+import { isWheelStyle, ringLayout, WHEEL_STYLES } from '../src/lib/wheelStyles'
 
 describe('les styles de roue (retour du 06/12)', () => {
-  it('propose six styles, dont l’éventail actuel', () => {
-    expect(WHEEL_STYLES.map((style) => style.id)).toEqual([
-      'fan',
-      'glass',
-      'ring',
-      'pie',
-      'ray-slices',
-      'ray-bubbles',
-    ])
-    expect(isWheelStyle('pie')).toBe(true)
+  it('garde les trois styles maison, dont l’éventail actuel', () => {
+    expect(WHEEL_STYLES.map((style) => style.id)).toEqual(['fan', 'glass', 'ring'])
+    // Un ancien choix (Pie Menu, ray-menu) n'est plus reconnu : on revient à l'éventail.
+    expect(isWheelStyle('pie')).toBe(false)
+    expect(isWheelStyle('ray-bubbles')).toBe(false)
     expect(isWheelStyle('carré')).toBe(false)
   })
 
@@ -47,39 +29,6 @@ describe('les styles de roue (retour du 06/12)', () => {
     const small = Math.hypot(ringLayout(4)[0].x, ringLayout(4)[0].y)
     const big = Math.hypot(ringLayout(14)[0].x, ringLayout(14)[0].y)
     expect(big).toBeGreaterThan(small)
-  })
-
-  it('ray-menu reçoit toutes les cases d’un niveau, sans « Plus… »', () => {
-    const many = Array.from({ length: 12 }, (_, index) => ({
-      id: `t${index}`,
-      label: `Perso ${index}`,
-      kind: 'free',
-      emoji: '🏷️',
-      color: '#9D7BD8',
-    })) as QuickTagOption[]
-    const firstPage = wheelItems(source(many), ['tags'], 0)
-    expect(firstPage.at(-1)?.kind).toBe('more')
-    const all = allWheelItems(source(many), ['tags'])
-    expect(all.some((item) => item.kind === 'more')).toBe(false)
-    expect(all.filter((item) => item.kind === 'quick')).toHaveLength(12)
-  })
-
-  it('l’arbre de ray-menu contient les dossiers et retrouve chaque case choisie', () => {
-    const { nodes, byId } = rayTree(source(), wheelLabel, wheelEmoji)
-    const animals = nodes.find((node) => node.label === 'Animaux')
-    expect(animals?.children?.length).toBeGreaterThan(0)
-    const ids = new Set<string>()
-    const walk = (list: typeof nodes) => {
-      for (const node of list) {
-        expect(ids.has(node.id)).toBe(false)
-        ids.add(node.id)
-        expect(byId.get(node.id)).toBeDefined()
-        if (node.children) walk(node.children)
-      }
-    }
-    walk(nodes)
-    const lion = [...byId.values()].find((item) => item.kind === 'subject' && item.subject.id === 'lion')
-    expect(lion).toBeDefined()
   })
 })
 
