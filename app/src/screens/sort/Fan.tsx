@@ -13,7 +13,13 @@ import {
 const LABEL_RADIUS = FAN_ITEM / 2 + 9
 /** Le nom couvre au plus cet angle de chaque côté (en degrés) : il ne touche pas les voisins. */
 const LABEL_HALF_SPAN = 68
-const SVG_SIZE = (LABEL_RADIUS + 14) * 2
+/**
+ * Hauteur des lettres du nom (police de 11-12 px). En bas de la case, le nom se lit dans
+ * l'autre sens : ses lettres pendent alors vers la case au lieu de s'en éloigner. On
+ * l'écarte d'autant pour garder le même espace qu'en haut (retour du 06/12).
+ */
+const LABEL_CAP = 8
+const SVG_SIZE = (LABEL_RADIUS + LABEL_CAP + 14) * 2
 
 /**
  * Chemin en arc pour le nom d'une case : du côté opposé au pouce (là où le doigt ne le
@@ -23,13 +29,14 @@ export function labelArc(position: Offset): string {
   const outward = Math.atan2(position.y, position.x)
   const half = (LABEL_HALF_SPAN * Math.PI) / 180
   const center = SVG_SIZE / 2
-  const point = (angle: number) =>
-    `${(center + Math.cos(angle) * LABEL_RADIUS).toFixed(1)} ${(center + Math.sin(angle) * LABEL_RADIUS).toFixed(1)}`
   // Vers le bas : l'arc se lit dans l'autre sens, sinon le texte serait à l'envers.
   const below = Math.sin(outward) > 0.75
+  const radius = below ? LABEL_RADIUS + LABEL_CAP : LABEL_RADIUS
+  const point = (angle: number) =>
+    `${(center + Math.cos(angle) * radius).toFixed(1)} ${(center + Math.sin(angle) * radius).toFixed(1)}`
   const start = below ? outward + half : outward - half
   const end = below ? outward - half : outward + half
-  return `M ${point(start)} A ${LABEL_RADIUS} ${LABEL_RADIUS} 0 0 ${below ? 0 : 1} ${point(end)}`
+  return `M ${point(start)} A ${radius} ${radius} 0 0 ${below ? 0 : 1} ${point(end)}`
 }
 
 /**
