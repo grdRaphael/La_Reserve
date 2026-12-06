@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import type { Milestone } from '../../../shared/api'
 import { PHOTOS_PER_MILESTONE } from '../../../shared/constants'
 import { celebrate, fireworkColors } from '../../lib/fireworks'
-import { playFanfare } from '../../lib/sound'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { Emoji } from '../../ui/Emoji'
 
@@ -27,7 +26,6 @@ export function Celebration({
         ? fireworkColors(milestone.tagId, subject?.color ?? null)
         : ['#F2A93B', '#E76F51', '#2EC4B6', '#FF8FAB', '#90BE6D']
     celebrate(colors)
-    playFanfare()
   }, [milestone, subject])
 
   const title =
