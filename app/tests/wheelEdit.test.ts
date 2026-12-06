@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+import { SUBJECTS } from '../shared/catalog'
+import { defaultWheelConfig, type WheelConfig, wheelConfigSchema } from '../shared/wheelConfig'
+import type { SubjectOption } from '../src/lib/subjectSuggestions'
+import { type WheelItem, wheelItems, wheelLabel, wheelTrail } from '../src/lib/wheel'
+import {
+  addNode,
+  allFolders,
+  canAddFolder,
+  canMoveTo,
+  childrenAt,
+  moveTo,
+  newFolderId,
+  placementOf,
+  removeAt,
+  reorder,
+  updateFolder,
+} from '../src/lib/wheelEdit'
+
+const subjects: SubjectOption[] = SUBJECTS.map((s, index) => ({
+  id: s.id,
+  label: s.label,
+  emoji: s.emoji,
+  color: s.color,
+  category: s.category,
+  sortOrder: index,
+}))
+const quickTags = [
+  { id: 'custom-barriere', label: 'Barrière', emoji: null, color: '#E63946', kind: 'defect' as const },
+  { id: 'custom-golden', label: 'Golden hour', emoji: '🌇', color: '#F4A261', kind: 'mood' as const },
+]
+const labels = (items: WheelItem[]) => items.map(wheelLabel)
+const items = (config: WheelConfig, path: string[] = [], list = subjects, page = 0) =>
+  labels(wheelItems({ config, subjects: list, quickTags }, path, page))
+
+describe('roue réglable (« Ma roue », demande du 05/12)', () => {
+  it('part de la roue d’avant, qui passe la validation du serveur', () => {
+    const config = defaultWheelConfig()
+    expect(wheelConfigSchema.safeParse(config).success).toBe(true)
+    expect(items(config)).toEqual([
+      'Animaux',
+      'Paysages',
+      'Humains',
+      'Scènes de vie',
+      'Étiquettes',
+      'Chercher',
+    ])
+    expect(wheelTrail(config, ['animals', 'big-five'])).toEqual(['Animaux', 'Big Five'])
+  })
+
+  it('suit l’ordre choisi par glisser-déposer', () => {
+    const config = reorder(defaultWheelConfig(), [], 3, 0)
+    expect(items(config).slice(0, 2)).toEqual(['Scènes de vie', 'Animaux'])
+    const inside = reorder(defaultWheelConfig(), ['animals', 'big-five'], 0, 4)
+    expect(items(inside, ['animals', 'big-five']).at(-1)).toBe('Lion')
+  })
+
+  it('met une étiquette perso directement dans la roue, à une seule place', () => {
+    let config = addNode(defaultWheelConfig(), [], { type: 'tag', id: 'custom-golden' })
+    expect(items(config).at(-1)).toBe('Golden hour')
+    config = addNode(config, ['life'], { type: 'tag', id: 'custom-golden' })
+    expect(items(config)).not.toContain('Golden hour')
+    expect(items(config, ['life'])).toContain('Golden hour')
+    expect(placementOf(config, 'tag:custom-golden')).toEqual(['life'])
+  })
+
+  it('déplace un sujet d’un dossier à l’autre', () => {
+    const start = defaultWheelConfig()
+    const lion = childrenAt(start, ['animals', 'big-five'])?.findIndex(
+      (n) => n.type === 'subject' && n.id === 'lion',
+    )
+    const config = moveTo(start, ['animals', 'big-five'], lion ?? -1, [])
+    expect(items(config, ['animals', 'big-five'])).not.toContain('Lion')
+    expect(items(config).at(-1)).toBe('Lion')
+  })
+
+  it('retire un sujet pour de bon : il ne revient pas seul, mais revient si on le rajoute', () => {
+    const start = defaultWheelConfig()
+    let config = removeAt(start, ['animals', 'big-five'], 0)
+    expect(items(config, ['animals', 'big-five'])).not.toContain('Lion')
+    expect(items(config, ['animals', 'autres-animaux'])).not.toContain('Lion')
+    expect(config.hidden).toContain('lion')
+    config = addNode(config, ['animals', 'oiseaux'], { type: 'subject', id: 'lion' })
+    expect(config.hidden).not.toContain('lion')
+    expect(items(config, ['animals', 'oiseaux'])).toContain('Lion')
+  })
+
+  it('range un nouveau sujet dans le dossier qui reçoit sa catégorie', () => {
+    const withNew = [
+      ...subjects,
+      { id: 'custom-pont', label: 'Pont', emoji: null, color: null, category: 'landscapes', sortOrder: 99 },
+    ]
+    // 8 paysages + Pont : il arrive en page 2 du dossier.
+    expect(items(defaultWheelConfig(), ['landscapes'], withNew, 1)).toContain('Pont')
+    // Si on choisit un autre dossier pour les nouveaux paysages, il y va.
+    let config = addNode(defaultWheelConfig(), [], {
+      type: 'folder',
+      id: 'nouveautes',
+      label: 'Nouveautés',
+      emoji: '🆕',
+      color: '#2A9D8F',
+      collects: 'landscapes',
+      children: [],
+    })
+    config = updateFolder(config, [], 1, { collects: undefined })
+    expect(items(config, ['nouveautes'], withNew)).toEqual(['Pont'])
+    expect(items(config, ['landscapes'], withNew)).not.toContain('Pont')
+  })
+
+  it('fait d’un dossier de catégorie vide un choix de catégorie', () => {
+    const config = addNode(defaultWheelConfig(), [], {
+      type: 'folder',
+      id: 'details',
+      label: 'Détails',
+      emoji: '🔍',
+      color: '#6D597A',
+      category: 'details',
+      children: [],
+    })
+    const details = wheelItems({ config, subjects, quickTags }, []).find(
+      (item) => wheelLabel(item) === 'Détails',
+    )
+    expect(details).toMatchObject({ kind: 'category', category: 'details', hasSubjects: false })
+  })
+
+  it('refuse de mettre un dossier dans lui-même, ou trop profond', () => {
+    const config = defaultWheelConfig()
+    expect(canMoveTo(config, [], 0, ['animals', 'big-five'])).toBe(false)
+    expect(canMoveTo(config, ['animals'], 0, ['landscapes'])).toBe(true)
+    expect(canAddFolder(['a', 'b'])).toBe(true)
+    expect(canAddFolder(['a', 'b', 'c'])).toBe(false)
+    expect(allFolders(config).map(({ folder }) => folder.id)).toContain('big-five')
+    expect(newFolderId(config, () => 0.5)).toMatch(/^dossier-[0-9a-f]{6}$/)
+  })
+
+  it('le serveur refuse une roue avec une case en double', () => {
+    const config = defaultWheelConfig()
+    const doubled = { ...config, root: [...config.root, { type: 'search' as const }] }
+    expect(wheelConfigSchema.safeParse(doubled).success).toBe(false)
+  })
+})

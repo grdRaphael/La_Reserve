@@ -32,6 +32,7 @@
     "src/lib/wheel.ts",
     "src/lib/throw.ts",
     "src/lib/cardColor.ts",
-    "src/lib/loupe.ts"
+    "src/lib/loupe.ts",
+    "src/lib/wheelEdit.ts"
   ]
 }

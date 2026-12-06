@@ -16,10 +16,12 @@ export function Home({
   onStart,
   onOpenTags,
   onOpenTrash,
+  onOpenWheel,
 }: {
   onStart: () => void
   onOpenTags: () => void
   onOpenTrash: () => void
+  onOpenWheel: () => void
 }) {
   const [status, setStatus] = useState<Status>({ state: 'loading' })
 
@@ -42,6 +44,9 @@ export function Home({
       </button>
       <button type="button" className="sort-link" onClick={onOpenTags}>
         🏷️ Mes tags
+      </button>
+      <button type="button" className="sort-link" onClick={onOpenWheel}>
+        🎡 Ma roue
       </button>
       <button type="button" className="sort-link" onClick={onOpenTrash}>
         🗑️ Corbeille

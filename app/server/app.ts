@@ -7,6 +7,7 @@ import { eventRoutes } from './routes/events'
 import { importRoutes } from './routes/import'
 import { imageRoutes, photoRoutes } from './routes/photos'
 import { progressRoutes } from './routes/progress'
+import { settingsRoutes } from './routes/settings'
 import { tagRoutes } from './routes/tags'
 
 /**
@@ -47,6 +48,7 @@ export function createApp() {
   app.route('/tags', tagRoutes)
   app.route('/events', eventRoutes)
   app.route('/progress', progressRoutes)
+  app.route('/settings', settingsRoutes)
   app.route('/', backupRoutes)
   app.route('/import', importRoutes)
   app.route('/dev', devRoutes)

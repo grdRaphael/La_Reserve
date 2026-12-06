@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SUBJECTS } from '../shared/catalog'
+import { defaultWheelConfig, type WheelFolder } from '../shared/wheelConfig'
 import type { SubjectOption } from '../src/lib/subjectSuggestions'
 import {
-  ANIMAL_GROUPS,
   FAN_ITEM,
   FAN_RADIUS,
   fanItems,
@@ -10,6 +10,7 @@ import {
   fanSide,
   fitAnchor,
   nearestItem,
+  type QuickTagOption,
   shortLabel,
   WHEEL_MAX,
   type WheelItem,
@@ -28,9 +29,19 @@ const subjects: SubjectOption[] = SUBJECTS.map((s, index) => ({
 
 const labels = (items: WheelItem[]) => items.map(wheelLabel)
 
+/** La roue de départ, avec ces sujets et ces étiquettes. */
+const source = (list: SubjectOption[] = subjects, quickTags: QuickTagOption[] = []) => ({
+  config: defaultWheelConfig(),
+  subjects: list,
+  quickTags,
+})
+const animalFolders = (
+  defaultWheelConfig().root.find((node) => node.type === 'folder' && node.id === 'animals') as WheelFolder
+).children as WheelFolder[]
+
 describe('la roue des sujets (ticket n°30)', () => {
   it('commence par les 4 catégories principales et la recherche', () => {
-    const items = wheelItems([], subjects)
+    const items = wheelItems(source(), [])
     expect(labels(items)).toEqual([
       'Animaux',
       'Paysages',
@@ -42,11 +53,11 @@ describe('la roue des sujets (ticket n°30)', () => {
   })
 
   it('range les 23 animaux en familles, et chaque animal dans une seule famille', () => {
-    expect(labels(wheelItems(['animals'], subjects))).toEqual(ANIMAL_GROUPS.map((group) => group.label))
-    const all = ANIMAL_GROUPS.flatMap((group) => wheelItems(['animals', group.id], subjects))
+    expect(labels(wheelItems(source(), ['animals']))).toEqual(animalFolders.map((group) => group.label))
+    const all = animalFolders.flatMap((group) => wheelItems(source(), ['animals', group.id]))
     const animals = SUBJECTS.filter((subject) => subject.category === 'animals')
     expect(all).toHaveLength(animals.length)
-    expect(labels(wheelItems(['animals', 'big-five'], subjects))).toEqual([
+    expect(labels(wheelItems(source(), ['animals', 'big-five']))).toEqual([
       'Lion',
       'Léopard',
       'Éléphant',
@@ -60,11 +71,11 @@ describe('la roue des sujets (ticket n°30)', () => {
       ...subjects,
       { id: 'pangolin', label: 'Pangolin', emoji: null, color: null, category: 'animals', sortOrder: 99 },
     ]
-    expect(labels(wheelItems(['animals', 'autres-animaux'], withNew))).toContain('Pangolin')
+    expect(labels(wheelItems(source(withNew), ['animals', 'autres-animaux']))).toContain('Pangolin')
   })
 
   it('montre directement les paysages, et passe en pages au-delà de 8 cases', () => {
-    expect(wheelItems(['landscapes'], subjects)).toHaveLength(8)
+    expect(wheelItems(source(), ['landscapes'])).toHaveLength(8)
     const many = [
       ...subjects,
       ...Array.from({ length: 3 }, (_, i) => ({
@@ -76,10 +87,10 @@ describe('la roue des sujets (ticket n°30)', () => {
         sortOrder: 100 + i,
       })),
     ]
-    const first = wheelItems(['landscapes'], many)
+    const first = wheelItems(source(many), ['landscapes'])
     expect(first).toHaveLength(WHEEL_MAX)
     expect(first.at(-1)).toEqual({ kind: 'more', page: 1 })
-    expect(labels(wheelItems(['landscapes'], many, 1))).toContain('Paysage 2')
+    expect(labels(wheelItems(source(many), ['landscapes'], 1))).toContain('Paysage 2')
   })
 })
 
@@ -155,7 +166,7 @@ describe('éventail resserré, avec Fermer et Retour au centre (retour du 03/12)
   })
 
   it('place Retour au début de l’arc et Fermer à la fin, comme les autres cases', () => {
-    expect(fanItems([], subjects).map((item) => item.kind)).toEqual([
+    expect(fanItems(source(), []).map((item) => item.kind)).toEqual([
       'category',
       'category',
       'category',
@@ -164,7 +175,7 @@ describe('éventail resserré, avec Fermer et Retour au centre (retour du 03/12)
       'search',
       'close',
     ])
-    const animals = fanItems(['animals'], subjects)
+    const animals = fanItems(source(), ['animals'])
     expect(animals[0]?.kind).toBe('back')
     expect(animals.at(-1)?.kind).toBe('close')
   })
@@ -177,8 +188,12 @@ describe('étiquettes perso dans la roue (retour du 04/12)', () => {
   ]
 
   it('range les étiquettes dans leur dossier, avec de quoi en créer une', () => {
-    expect(labels(wheelItems(['tags'], subjects, 0, quick))).toEqual(['Barrière', 'Golden hour', 'Nouvelle'])
-    expect(fanItems(['tags'], subjects, 0, quick).map((item) => item.kind)).toEqual([
+    expect(labels(wheelItems(source(subjects, quick), ['tags']))).toEqual([
+      'Barrière',
+      'Golden hour',
+      'Nouvelle',
+    ])
+    expect(fanItems(source(subjects, quick), ['tags']).map((item) => item.kind)).toEqual([
       'back',
       'quick',
       'quick',
@@ -195,7 +210,7 @@ describe('étiquettes perso dans la roue (retour du 04/12)', () => {
       color: null,
       kind: 'free' as const,
     }))
-    const first = wheelItems(['tags'], subjects, 0, many)
+    const first = wheelItems(source(subjects, many), ['tags'])
     expect(first).toHaveLength(8)
     expect(first.at(-1)?.kind).toBe('more')
   })

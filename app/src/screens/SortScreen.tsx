@@ -41,6 +41,7 @@ import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
+import { useWheelConfig } from '../lib/useWheelConfig'
 import {
   type FanSide,
   fanItems,
@@ -49,10 +50,9 @@ import {
   fitAnchor,
   type Offset,
   opensSubWheel,
-  type QuickTagOption,
   type WheelItem,
-  wheelItems,
-  wheelLabel,
+  type WheelSource,
+  wheelTrail,
 } from '../lib/wheel'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
@@ -98,8 +98,8 @@ type WheelState = {
 }
 
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
-function fanGeometry(wheel: WheelState, subjects: SubjectOption[], quickTags: QuickTagOption[]) {
-  const items = fanItems(wheel.path, subjects, wheel.page, quickTags)
+function fanGeometry(wheel: WheelState, source: WheelSource) {
+  const items = fanItems(source, wheel.path, wheel.page)
   const positions = fanLayout(items.length, wheel.side)
   const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
   return { items, positions, anchor }
@@ -148,6 +148,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
     tokens,
     applyServer,
   } = useSubjects()
+  /** La roue réglée dans « Ma roue » (demande du 05/12). */
+  const { config: wheelConfig } = useWheelConfig()
   /** Paliers franchis à fêter, l'un après l'autre (ticket n°28). */
   const [celebrations, setCelebrations] = useState<Milestone[]>([])
   /** Dernier sujet trié : sa jauge « 7/10 » reste affichée (ticket n°28). */
@@ -509,6 +511,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const hand = cardsInHand(suggestions, subjects, chosenIds)
   /** Étiquettes perso de la roue : les plus récentes et les plus utilisées d'abord (ordre stable pendant la photo). */
   const wheelTags = rankQuickTags(quickTags, [], recentQuick)
+  const wheelSource: WheelSource = { config: wheelConfig, subjects, quickTags: wheelTags }
   const appliedTags = (draft?.quickTags ?? [])
     .map((applied) => quickTags.find((tag) => tag.id === applied.id))
     .filter((tag) => tag !== undefined)
@@ -533,7 +536,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       playPop(0.9)
       vibrate()
       cheer(item.emoji, item.color)
-      setDraft({ ...draft, category: item.id, categoryAt: at ?? { x: 50, y: 46 } })
+      setDraft({ ...draft, category: item.category, categoryAt: at ?? { x: 50, y: 46 } })
     } else if (item.kind === 'search') {
       setSearching(true)
     } else if (item.kind === 'quick') {
@@ -547,7 +550,7 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   /** Éventail au toucher : une case ouvre le niveau suivant, Retour remonte, Fermer ferme, un sujet se pose. */
   const tapWheel = (index: number) => {
     if (!wheel) return
-    const item = fanGeometry(wheel, subjects, wheelTags).items[index]
+    const item = fanGeometry(wheel, wheelSource).items[index]
     if (!item) return
     if (item.kind === 'close') {
       setWheel(null)
@@ -747,17 +750,11 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
       at: draft.categoryAt,
     })
   }
-  const fan = wheel ? fanGeometry(wheel, subjects, wheelTags) : null
+  const fan = wheel ? fanGeometry(wheel, wheelSource) : null
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
-    if (!wheel || !fan) return ''
-    const names: string[] = []
-    wheel.path.forEach((id, depth) => {
-      const found = wheelItems(wheel.path.slice(0, depth), subjects).find(
-        (item) => 'id' in item && item.id === id,
-      )
-      if (found) names.push(wheelLabel(found))
-    })
+    if (!wheel) return ''
+    const names = wheelTrail(wheelConfig, wheel.path).filter(Boolean)
     return names.length > 0 ? names.join(' › ') : 'Qu’est-ce qu’on voit ?'
   })()
 

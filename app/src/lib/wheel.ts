@@ -1,5 +1,12 @@
 import type { TagDto } from '../../shared/api'
-import { CATEGORIES, type CategoryId, SUBJECTS } from '../../shared/catalog'
+import type { CategoryId } from '../../shared/catalog'
+import {
+  TAGS_PATH,
+  type WheelConfig,
+  type WheelFolder,
+  type WheelNode,
+  walkWheel,
+} from '../../shared/wheelConfig'
 import type { SubjectOption } from './subjectSuggestions'
 
 /** Une étiquette perso (défaut, ambiance, libre) proposée dans la roue. */
@@ -10,10 +17,19 @@ export type QuickTagOption = Pick<TagDto, 'id' | 'label' | 'emoji' | 'color' | '
  * « marking menus » : catégorie, puis (pour les animaux) famille, puis sujet. Chaque roue a
  * au plus 8 cases, et chaque sujet garde toujours la même place : avec l'habitude, le
  * geste devient un réflexe (Kurtenbach et Buxton : 3,5 fois plus rapide qu'un menu).
+ * Depuis le 05/12, l'arbre se règle (écran « Ma roue », voir shared/wheelConfig.ts).
  */
 
 export type WheelItem =
-  | { kind: 'category'; id: CategoryId; label: string; emoji: string; color: string; hasSubjects: boolean }
+  | {
+      kind: 'category'
+      id: string
+      category: CategoryId
+      label: string
+      emoji: string
+      color: string
+      hasSubjects: boolean
+    }
   | { kind: 'group'; id: string; label: string; emoji: string; color: string }
   | { kind: 'subject'; subject: SubjectOption }
   | { kind: 'more'; page: number }
@@ -25,61 +41,24 @@ export type WheelItem =
   | { kind: 'quick'; tag: QuickTagOption }
   | { kind: 'create' }
 
+/** Ce qu'il faut pour construire la roue : ses réglages, les sujets et les étiquettes perso. */
+export type WheelSource = {
+  config: WheelConfig
+  subjects: SubjectOption[]
+  /** Étiquettes perso, dans l'ordre voulu pour leur dossier (les plus utilisées d'abord). */
+  quickTags: QuickTagOption[]
+}
+
 /** Au-delà, une roue devient difficile à viser. */
 export const WHEEL_MAX = 8
 
-/** Familles d'animaux : 23 animaux ne tiendraient pas sur une seule roue. */
-export const ANIMAL_GROUPS: readonly {
-  id: string
-  label: string
-  emoji: string
-  color: string
-  members: string[]
-}[] = [
-  {
-    id: 'big-five',
-    label: 'Big Five',
-    emoji: '🦁',
-    color: '#F2A93B',
-    members: ['lion', 'leopard', 'elephant', 'buffle', 'rhinoceros'],
-  },
-  {
-    id: 'predateurs',
-    label: 'Prédateurs',
-    emoji: '🐆',
-    color: '#D9822B',
-    members: ['guepard', 'hyene', 'lycaon', 'crocodile'],
-  },
-  {
-    id: 'herbivores',
-    label: 'Herbivores',
-    emoji: '🦒',
-    color: '#E76F51',
-    members: ['girafe', 'zebre', 'hippopotame', 'gnou', 'antilope', 'phacochere', 'nyala'],
-  },
-  {
-    id: 'oiseaux',
-    label: 'Oiseaux',
-    emoji: '🦩',
-    color: '#FF8FAB',
-    members: ['autruche', 'flamant', 'rapace', 'oiseau'],
-  },
-  {
-    id: 'autres-animaux',
-    label: 'Autres',
-    emoji: '🐒',
-    color: '#8B5E3C',
-    members: ['singe', 'suricate', 'domestique'],
-  },
-]
-
-/**
- * Catégories proposées dans la roue (retour du 03/12) : les principales seulement.
- * « Détails et objets » et « Autre » restent possibles quand on garde une photo sans sujet.
- */
-export const WHEEL_CATEGORIES: readonly string[] = ['animals', 'landscapes', 'humans', 'life']
-
-const CATEGORIES_WITH_SUBJECTS = new Set<string>(SUBJECTS.map((subject) => subject.category))
+export const TAGS_ITEM = {
+  kind: 'tags',
+  id: TAGS_PATH,
+  label: 'Étiquettes',
+  emoji: '🏷️',
+  color: '#9D7BD8',
+} as const satisfies WheelItem
 
 /** Une liste trop longue pour une roue : 7 cases et « Plus… », page par page. */
 function paginate(items: WheelItem[], page: number): WheelItem[] {
@@ -91,72 +70,113 @@ function paginate(items: WheelItem[], page: number): WheelItem[] {
 }
 
 /**
- * Les cases de la roue au niveau `path` : [] = les catégories, ['animals'] = les familles,
- * ['animals', 'big-five'] = les animaux de la famille. Un sujet créé pendant le tri va
- * dans la famille « Autres » ; « page » sert aux listes de plus de 8 cases.
+ * Où vont les sujets qui ne sont nulle part dans l'arbre (créés pendant le tri, ou arrivés
+ * après les réglages) : dans le dossier qui « reçoit » leur catégorie, sinon dans le
+ * dossier de leur catégorie. Ceux qu'on a retirés de la roue restent dehors.
  */
-export function wheelItems(
-  path: string[],
-  subjects: SubjectOption[],
-  page = 0,
-  quickTags: QuickTagOption[] = [],
-): WheelItem[] {
-  const [categoryId, groupId] = path
-  if (categoryId === 'tags') {
-    // Les étiquettes perso, les plus utilisées d'abord, et de quoi en créer une.
-    return paginate(
-      [...quickTags.map((tag): WheelItem => ({ kind: 'quick', tag })), { kind: 'create' }],
-      page,
-    )
-  }
-  if (!categoryId) {
-    return [
-      ...CATEGORIES.filter((category) => WHEEL_CATEGORIES.includes(category.id)).map(
-        (category): WheelItem => ({
-          kind: 'category',
-          id: category.id,
-          label: category.label,
-          emoji: category.emoji,
-          color: category.color,
-          hasSubjects:
-            CATEGORIES_WITH_SUBJECTS.has(category.id) || subjects.some((s) => s.category === category.id),
-        }),
-      ),
-      { kind: 'tags', id: 'tags', label: 'Étiquettes', emoji: '🏷️', color: '#9D7BD8' },
-      { kind: 'search' },
-    ]
-  }
-  const inCategory = subjects
-    .filter((subject) => subject.category === categoryId)
+export function collectedSubjects(source: WheelSource): Map<string, SubjectOption[]> {
+  const placed = new Set<string>()
+  const byCollect = new Map<string, string>()
+  const byCategory = new Map<string, string>()
+  walkWheel(source.config.root, (node) => {
+    if (node.type === 'subject') placed.add(node.id)
+    if (node.type !== 'folder') return
+    if (node.collects && !byCollect.has(node.collects)) byCollect.set(node.collects, node.id)
+    if (node.category && !byCategory.has(node.category)) byCategory.set(node.category, node.id)
+  })
+  const hidden = new Set(source.config.hidden)
+  const result = new Map<string, SubjectOption[]>()
+  const loose = source.subjects
+    .filter((subject) => !placed.has(subject.id) && !hidden.has(subject.id))
     .sort((a, b) => a.sortOrder - b.sortOrder)
-  if (categoryId === 'animals' && !groupId) {
-    return ANIMAL_GROUPS.map((group) => ({ kind: 'group', ...group }))
+  for (const subject of loose) {
+    const category = subject.category ?? ''
+    const folder = byCollect.get(category) ?? byCategory.get(category)
+    if (folder) result.set(folder, [...(result.get(folder) ?? []), subject])
   }
-  if (categoryId === 'animals' && groupId) {
-    const known = new Set(ANIMAL_GROUPS.flatMap((group) => group.members))
-    const group = ANIMAL_GROUPS.find((item) => item.id === groupId)
-    const members = inCategory.filter((subject) =>
-      group?.id === 'autres-animaux'
-        ? group.members.includes(subject.id) || !known.has(subject.id)
-        : (group?.members.includes(subject.id) ?? false),
-    )
-    // Toujours le même ordre que la famille : chaque animal garde sa place sur la roue.
-    const order = group?.members ?? []
-    members.sort((a, b) => indexOrEnd(order, a.id) - indexOrEnd(order, b.id))
-    return paginate(
-      members.map((subject) => ({ kind: 'subject', subject })),
-      page,
-    )
-  }
-  return paginate(
-    inCategory.map((subject) => ({ kind: 'subject', subject })),
-    page,
-  )
+  return result
 }
 
-function indexOrEnd(list: string[], id: string): number {
-  const index = list.indexOf(id)
-  return index === -1 ? list.length : index
+/** Les cases d'un dossier (ou de la roue de départ), sans les cases dont le sujet n'existe plus. */
+function resolve(
+  nodes: WheelNode[],
+  folderId: string | null,
+  source: WheelSource,
+  extras: Map<string, SubjectOption[]>,
+): WheelItem[] {
+  const items: WheelItem[] = []
+  for (const node of nodes) {
+    if (node.type === 'folder') {
+      if (node.category) {
+        const inside = resolve(node.children, node.id, source, extras)
+        items.push({
+          kind: 'category',
+          id: node.id,
+          category: node.category,
+          label: node.label,
+          emoji: node.emoji,
+          color: node.color,
+          hasSubjects: inside.length > 0,
+        })
+      } else {
+        items.push({ kind: 'group', id: node.id, label: node.label, emoji: node.emoji, color: node.color })
+      }
+    } else if (node.type === 'subject') {
+      const subject = source.subjects.find((item) => item.id === node.id)
+      if (subject) items.push({ kind: 'subject', subject })
+    } else if (node.type === 'tag') {
+      const tag = source.quickTags.find((item) => item.id === node.id)
+      if (tag) items.push({ kind: 'quick', tag })
+    } else if (node.type === 'tags') {
+      items.push(TAGS_ITEM)
+    } else {
+      items.push({ kind: 'search' })
+    }
+  }
+  if (folderId) {
+    for (const subject of extras.get(folderId) ?? []) items.push({ kind: 'subject', subject })
+  }
+  return items
+}
+
+/** Le dossier au bout du chemin (identifiants des dossiers ouverts l'un après l'autre). */
+export function folderAt(config: WheelConfig, path: string[]): WheelFolder | null {
+  let nodes = config.root
+  let folder: WheelFolder | null = null
+  for (const id of path) {
+    folder = nodes.find((node): node is WheelFolder => node.type === 'folder' && node.id === id) ?? null
+    if (!folder) return null
+    nodes = folder.children
+  }
+  return folder
+}
+
+/**
+ * Les cases de la roue au niveau `path` : [] = la roue de départ, ['animals'] = le dossier
+ * Animaux, ['animals', 'big-five'] = ses Big Five, ['tags'] = les étiquettes perso.
+ * « page » sert aux listes de plus de 8 cases.
+ */
+export function wheelItems(source: WheelSource, path: string[], page = 0): WheelItem[] {
+  if (path[0] === TAGS_PATH) {
+    // Les étiquettes perso, les plus utilisées d'abord, et de quoi en créer une.
+    return paginate(
+      [...source.quickTags.map((tag): WheelItem => ({ kind: 'quick', tag })), { kind: 'create' }],
+      page,
+    )
+  }
+  const extras = collectedSubjects(source)
+  if (path.length === 0) return paginate(resolve(source.config.root, null, source, extras), page)
+  const folder = folderAt(source.config, path)
+  if (!folder) return []
+  return paginate(resolve(folder.children, folder.id, source, extras), page)
+}
+
+/** Les noms des dossiers ouverts (« Animaux › Big Five »). */
+export function wheelTrail(config: WheelConfig, path: string[]): string[] {
+  return path.map((id, depth) => {
+    if (id === TAGS_PATH) return TAGS_ITEM.label
+    return folderAt(config, path.slice(0, depth + 1))?.label ?? ''
+  })
 }
 
 /** Étiquette d'une case (pour le centre de la roue et les lecteurs d'écran). */
@@ -218,13 +238,8 @@ export type Offset = { x: number; y: number }
  * (dès le deuxième niveau) et « Fermer » à la fin, placés comme les autres cases, jamais au
  * centre où le doigt arrive.
  */
-export function fanItems(
-  path: string[],
-  subjects: SubjectOption[],
-  page = 0,
-  quickTags: QuickTagOption[] = [],
-): WheelItem[] {
-  const items = wheelItems(path, subjects, page, quickTags)
+export function fanItems(source: WheelSource, path: string[], page = 0): WheelItem[] {
+  const items = wheelItems(source, path, page)
   return [...(path.length > 0 ? [{ kind: 'back' } as const] : []), ...items, { kind: 'close' }]
 }
 
