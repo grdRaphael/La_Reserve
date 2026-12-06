@@ -7,6 +7,7 @@ import {
   type RejectedPhotosResponse,
   rejectedPhotosQuery,
 } from '../../shared/api'
+import { aiQuota, aiSuggestionsFor } from '../aiService'
 import { getDb } from '../db/client'
 import { photo, photoSuggestion } from '../db/schema'
 import type { AppEnv } from '../env'
@@ -58,6 +59,17 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
           .from(photoSuggestion)
           .where(inArray(photoSuggestion.photoId, ids))
 
+  // Suggestions IA (ticket n°43) : jamais bloquantes, le tri marche sans elles.
+  const [ai, quota] = c.env.AI
+    ? await Promise.all([
+        aiSuggestionsFor(c.env, ids).catch((error) => {
+          console.error('Suggestions IA indisponibles', error)
+          return {}
+        }),
+        aiQuota(c.env).catch(() => null),
+      ])
+    : [{}, null]
+
   const photos: PhotoCard[] = await Promise.all(
     rows.map(async ({ thumbKey, displayKey, ...row }) => ({
       ...row,
@@ -66,10 +78,11 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
       suggestions: suggestions
         .filter((s) => s.photoId === row.id)
         .map(({ tagId, source, score }) => ({ tagId, source, score })),
+      ai: (ai as Record<string, PhotoCard['ai']>)[row.id] ?? null,
     })),
   )
 
-  const body: NextPhotosResponse = { photos, remaining: totals?.remaining ?? 0 }
+  const body: NextPhotosResponse = { photos, remaining: totals?.remaining ?? 0, aiQuota: quota }
   return c.json(body, 200, { 'Cache-Control': 'no-store' })
 })
 

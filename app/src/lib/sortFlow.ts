@@ -28,7 +28,8 @@ export const SHARPNESS_LEVELS = [
 /** Un sujet choisi, et comment : parmi les suggestions ou par la recherche. */
 export type ChosenSubject = {
   id: string
-  via: 'suggestion' | 'search'
+  /** « ai » : posé tout seul par l'IA (mode automatique, ticket n°43). */
+  via: 'suggestion' | 'search' | 'ai'
   /** Où l'autocollant est collé sur la photo, en % (affichage seulement, ticket n°30). */
   at?: { x: number; y: number }
 }

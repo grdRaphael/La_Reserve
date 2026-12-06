@@ -10,6 +10,7 @@ import {
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { PHOTOS_PER_MILESTONE } from '../../shared/constants'
+import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
@@ -37,6 +38,7 @@ import { vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { capturePointer, readSwipe, SWIPE_LOOK, type SwipeAction, TAP_DISTANCE } from '../lib/swipe'
 import { DEFAULT_SPOTS, freeSpot } from '../lib/throw'
+import { useAiMode } from '../lib/useAiMode'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { useSortSession } from '../lib/useSortSession'
@@ -199,6 +201,33 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
 
   const current = state.current
   const upcoming = state.next
+
+  /** Suggestions IA (ticket n°43) : la photo à l'écran et la suivante passent à l'analyse. */
+  const aiMode = useAiMode()
+  const { quota: aiPaused } = useAiStore()
+  useEffect(() => {
+    if (aiMode !== 'off') void requestAi([current, upcoming])
+  }, [aiMode, current, upcoming])
+
+  /** Offre gratuite du jour épuisée et photo pas encore analysée : on prévient, une fois par jour. */
+  const [aiNotice, setAiNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!aiPaused || aiMode === 'off' || !current || aiFor(current)) return
+    if (readAiNoticeSeen() === aiPaused.resetsAt) return
+    writeAiNoticeSeen(aiPaused.resetsAt)
+    const time = new Date(aiPaused.resetsAt).toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    setAiNotice(
+      `L’IA a utilisé son offre gratuite du jour : elle reprend à ${time}. En attendant, on trie à la main.`,
+    )
+  }, [aiPaused, aiMode, current])
+  useEffect(() => {
+    if (!aiNotice) return
+    const timer = window.setTimeout(() => setAiNotice(null), 9000)
+    return () => window.clearTimeout(timer)
+  }, [aiNotice])
 
   /** Fond adaptatif (ticket n°30) : calculé d'après la vignette, celui de la suivante à l'avance. */
   const [ambient, setAmbient] = useState<Ambient>(DEFAULT_AMBIENT)
@@ -492,11 +521,20 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
     if (last) reopen(last)
   }, [history, reopen])
 
+  const ai = aiMode === 'off' ? null : aiFor(current)
+  const aiTop = ai?.suggestions[0]
+  /** La carte qui brille : le sujet dont l'IA est sûre, ou qu'elle place nettement devant. */
+  const aiPick =
+    aiTop && (ai?.confident === aiTop.tagId || aiTop.score >= AI_SHINY_SCORE) ? aiTop.tagId : null
   const suggestions = current
     ? suggestSubjects({
         category: null,
         subjects,
         fromFolder: current.suggestions.map((s) => s.tagId),
+        fromAi: (ai?.suggestions ?? [])
+          .filter((entry, index) => index === 0 || entry.score >= AI_HAND_SCORE)
+          .slice(0, 3)
+          .map((entry) => entry.tagId),
         fromBurst: subjectsOfBurst(current.burstId),
         recent,
         counts,
@@ -903,6 +941,11 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             <Emoji char="🔥" /> Combo ×{combo.count}
           </p>
         )}
+        {aiNotice && (
+          <button type="button" className="ai-notice" onClick={() => setAiNotice(null)}>
+            <Emoji char="✨" /> {aiNotice}
+          </button>
+        )}
         {later > 0 && (
           <p key={later} className="later-toast">
             ⏳ Elle reviendra plus tard
@@ -958,6 +1001,10 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             ...(draft?.subjects.flatMap((chosen) => (chosen.at ? [chosen.at] : [])) ?? []),
             ...(draft?.categoryAt ? [draft.categoryAt] : []),
           ])}
+          shinyId={aiMode === 'shiny' ? aiPick : null}
+          autoPlay={
+            aiMode === 'auto' && current && ai?.confident ? { id: ai.confident, key: current.id } : null
+          }
           onToggle={toggle}
         />
       </footer>
@@ -1124,6 +1171,29 @@ function SubjectGauge({ subject, count }: { subject: SubjectOption | undefined; 
       <Emoji char={subject.emoji} /> {subject.label} {inLevel}/{PHOTOS_PER_MILESTONE}
     </p>
   )
+}
+
+/** Au-dessus de cette confiance, la carte devinée par l'IA brille (mode « carte brillante »). */
+const AI_SHINY_SCORE = 0.5
+/** Les suivantes suggérées par l'IA n'entrent dans la main qu'au-dessus de cette confiance. */
+const AI_HAND_SCORE = 0.05
+
+const AI_NOTICE_KEY = 'reserve:ai-paused-seen'
+
+function readAiNoticeSeen(): string | null {
+  try {
+    return localStorage.getItem(AI_NOTICE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeAiNoticeSeen(resetsAt: string) {
+  try {
+    localStorage.setItem(AI_NOTICE_KEY, resetsAt)
+  } catch {
+    // Navigation privée : l'avis reviendra à la prochaine visite.
+  }
 }
 
 const DRAFT_KEY = 'reserve:draft'

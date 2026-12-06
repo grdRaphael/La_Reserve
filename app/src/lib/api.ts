@@ -6,6 +6,7 @@ import type {
   TagsResponse,
   UpdateTagBody,
 } from '../../shared/api'
+import { noteAiQuota } from './aiStore'
 import type { SendEvents } from './outbox'
 import type { FetchBatch } from './photoQueue'
 
@@ -30,7 +31,10 @@ export async function apiGet<T>(path: string, acceptedStatuses: number[] = []): 
 export const fetchPhotoBatch: FetchBatch = ({ after, limit }) => {
   const params = new URLSearchParams({ limit: String(limit) })
   if (after !== undefined) params.set('after', String(after))
-  return apiGet<NextPhotosResponse>(`/api/photos/next?${params}`)
+  return apiGet<NextPhotosResponse>(`/api/photos/next?${params}`).then((response) => {
+    noteAiQuota(response.aiQuota)
+    return response
+  })
 }
 
 /** Envoie des gestes du tri (pour la boîte d'envoi, voir outbox.ts). */

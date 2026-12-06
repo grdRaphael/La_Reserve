@@ -29,6 +29,13 @@
       "when": 1795969409655,
       "tag": "0003_global_level",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796595021758,
+      "tag": "0004_ai_suggestions",
+      "breakpoints": true
     }
   ]
 }

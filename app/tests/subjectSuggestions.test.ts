@@ -41,6 +41,23 @@ describe('suggestions de sujets', () => {
     expect(result.slice(0, 4).map((s) => s.id)).toEqual(['girafe', 'guepard', 'hyene', 'singe'])
   })
 
+  it('place ce que l’IA reconnaît juste après le dossier, devant la rafale (ticket n°43)', () => {
+    const result = suggestSubjects({
+      ...base,
+      fromFolder: ['girafe'],
+      fromAi: ['rhinoceros', 'elephant'],
+      fromBurst: ['guepard'],
+      recent: ['hyene'],
+    })
+    expect(result.slice(0, 5).map((s) => s.id)).toEqual([
+      'girafe',
+      'rhinoceros',
+      'elephant',
+      'guepard',
+      'hyene',
+    ])
+  })
+
   it('ignore une suggestion du dossier qui n’est pas dans la catégorie choisie', () => {
     const result = suggestSubjects({ ...base, category: 'landscapes', fromFolder: ['lion'] })
     expect(result.map((s) => s.id)).not.toContain('lion')

@@ -4,6 +4,7 @@ import { MotionPathPlugin } from 'gsap/MotionPathPlugin'
 import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -29,6 +30,9 @@ export function cardsInHand(suggestions: SubjectOption[], all: SubjectOption[], 
   const kept = suggestions.slice(0, Math.max(0, HAND_SIZE - extra.length))
   return [...kept, ...extra]
 }
+
+/** Le temps de voir la photo et la main avant que l'IA joue sa carte. */
+const AUTO_PLAY_DELAY = 650
 
 const TILT = 5
 const ARC = 3
@@ -107,10 +111,16 @@ export function Hand({
   cards,
   chosenIds,
   nextSpot,
+  shinyId = null,
+  autoPlay = null,
   onToggle,
 }: {
   cards: SubjectOption[]
   chosenIds: Set<string>
+  /** Le sujet reconnu par l'IA (ticket n°43) : sa carte brille, avec un petit ✨. */
+  shinyId?: string | null
+  /** Mode automatique de l'IA : la carte à jouer toute seule, et la photo concernée. */
+  autoPlay?: { id: string; key: string } | null
   /** Où se colle une carte simplement touchée (place libre sur la photo, en %). */
   nextSpot: Point
   onToggle: (
@@ -186,7 +196,13 @@ export function Hand({
   )
 
   /** La carte se tasse comme un tampon pressé, puis l'étiquette part se coller sur la photo. */
-  const stamp = (subject: SubjectOption, element: HTMLButtonElement, target: Point, at: Point) => {
+  const stamp = (
+    subject: SubjectOption,
+    element: HTMLButtonElement,
+    target: Point,
+    at: Point,
+    via: ChosenSubject['via'] = 'suggestion',
+  ) => {
     const emoji = element.querySelector('.hand-emoji')?.getBoundingClientRect()
     const from = emoji
       ? { x: emoji.left + emoji.width / 2, y: emoji.top + emoji.height / 2 }
@@ -195,11 +211,15 @@ export function Hand({
       .timeline()
       .to(element, { scaleY: 0.9, scaleX: 1.06, duration: seconds(0.08), ease: 'power2.out' })
       .to(element, { scaleY: 1, scaleX: 1, duration: seconds(0.5), ease: 'elastic.out(1.2, 0.4)' })
-    launchToken(subject, from, target, () => onToggle(subject, 'suggestion', null, at))
+    launchToken(subject, from, target, () => onToggle(subject, via, null, at))
   }
 
   /** Touchée : l'étiquette part se coller à la prochaine place libre ; déjà jouée : on la reprend. */
-  const play = (subject: SubjectOption, element: HTMLButtonElement) => {
+  const play = (
+    subject: SubjectOption,
+    element: HTMLButtonElement,
+    via: ChosenSubject['via'] = 'suggestion',
+  ) => {
     if (busy.current.has(subject.id)) return
     if (chosenIds.has(subject.id)) {
       gsap.fromTo(
@@ -219,8 +239,28 @@ export function Hand({
       x: photo.left + (photo.width * nextSpot.x) / 100,
       y: photo.top + (photo.height * nextSpot.y) / 100,
     }
-    stamp(subject, element, target, nextSpot)
+    stamp(subject, element, target, nextSpot, via)
   }
+
+  // Mode automatique de l'IA (ticket n°43) : la carte devinée se joue toute seule, une fois
+  // par photo, juste après la donne, si rien n'a encore été posé.
+  const latest = useRef({ play, cards, chosenIds })
+  latest.current = { play, cards, chosenIds }
+  const autoPlayed = useRef<string | null>(null)
+  const autoId = autoPlay?.id
+  const autoKey = autoPlay?.key
+  useEffect(() => {
+    if (!autoId || !autoKey || autoPlayed.current === autoKey) return
+    const timer = window.setTimeout(() => {
+      const { play: playNow, cards: cardsNow, chosenIds: chosenNow } = latest.current
+      const subject = cardsNow.find((card) => card.id === autoId)
+      const element = elements.current.get(autoId)
+      if (!subject || !element || chosenNow.size > 0) return
+      autoPlayed.current = autoKey
+      playNow(subject, element, 'ai')
+    }, AUTO_PLAY_DELAY)
+    return () => window.clearTimeout(timer)
+  }, [autoId, autoKey])
 
   const down = (subject: SubjectOption) => (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (busy.current.has(subject.id)) return
@@ -317,6 +357,7 @@ export function Hand({
     >
       {cards.map((subject, index) => {
         const chosen = chosenIds.has(subject.id)
+        const shiny = subject.id === shinyId
         return (
           <button
             key={subject.id}
@@ -325,12 +366,17 @@ export function Hand({
               else elements.current.delete(subject.id)
             }}
             type="button"
-            className={['hand-card', chosen && 'chosen', isLightColor(subject.color ?? '') && 'light']
+            className={[
+              'hand-card',
+              chosen && 'chosen',
+              shiny && 'shiny',
+              isLightColor(subject.color ?? '') && 'light',
+            ]
               .filter(Boolean)
               .join(' ')}
             style={{ '--card-color': subject.color ?? '#8D99AE', zIndex: index + 1 } as CSSProperties}
             aria-pressed={chosen}
-            aria-label={subject.label}
+            aria-label={shiny ? `${subject.label} (deviné par l'IA)` : subject.label}
             onPointerDown={down(subject)}
             onPointerMove={move(subject)}
             onPointerUp={up(subject)}
@@ -344,6 +390,14 @@ export function Hand({
               <Emoji char={subject.emoji ?? '🏷️'} />
             </span>
             <span className="hand-label">{shortLabel(subject.label)}</span>
+            {shiny && (
+              <>
+                <span className="hand-foil" aria-hidden="true" />
+                <span className="hand-sparkle" aria-hidden="true">
+                  <Emoji char="✨" />
+                </span>
+              </>
+            )}
             {chosen && (
               <span className="hand-check" aria-hidden="true">
                 ✓

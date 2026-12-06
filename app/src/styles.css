@@ -1581,6 +1581,121 @@ h1 {
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
 }
 
+/*
+ * La carte devinée par l'IA (ticket n°43) : un reflet holographique comme une carte rare,
+ * inspiré de la Holo Card de React Bits, en CSS (la vraie, en WebGL, gérerait ses propres
+ * gestes et se battrait avec ceux de la main).
+ */
+.hand-card.shiny {
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 0.75),
+    0 0 18px 2px color-mix(in srgb, var(--card-color) 70%, #fff),
+    0 14px 28px rgb(0 0 0 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+.hand-foil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  /* Le film arc-en-ciel d'une carte rare, qui ondule doucement. */
+  background: repeating-linear-gradient(
+    125deg,
+    #ff5fa2 0%,
+    #ffcf4d 7%,
+    #5dffa0 14%,
+    #4dc9ff 21%,
+    #a77bff 28%,
+    #ff5fa2 35%
+  );
+  background-size: 300% 300%;
+  mix-blend-mode: overlay;
+  opacity: 0.75;
+  animation: hand-foil 4s ease-in-out infinite alternate;
+}
+
+/* Le reflet de lumière qui balaie la carte. */
+.hand-foil::after {
+  content: "";
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.85) 50%, transparent 62%);
+  mix-blend-mode: soft-light;
+  translate: -70% 0;
+  animation: hand-glare 3.2s ease-in-out infinite;
+}
+
+@keyframes hand-foil {
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes hand-glare {
+  55%,
+  100% {
+    translate: 70% 0;
+  }
+}
+
+.hand-sparkle {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  font-size: 17px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgb(255 240 180 / 0.9));
+  animation: hand-sparkle 1.6s ease-in-out infinite;
+}
+
+@keyframes hand-sparkle {
+  50% {
+    scale: 1.25;
+    rotate: 12deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand-foil,
+  .hand-foil::after,
+  .hand-sparkle {
+    animation: none;
+  }
+}
+
+/* L'IA en pause : son offre gratuite du jour est épuisée (ticket n°43). Toucher pour fermer. */
+.ai-notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 30;
+  width: min(92%, 360px);
+  padding: 11px 14px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 16px;
+  background: rgb(27 21 48 / 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.35);
+  translate: -50% 0;
+  animation: ai-notice-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes ai-notice-in {
+  from {
+    opacity: 0;
+    translate: -50% -12px;
+  }
+}
+
 /* L'étiquette qui file de la carte jusqu'à la photo (GSAP, trajectoire en courbe). */
 .card-token {
   position: fixed;
@@ -2160,7 +2275,7 @@ button.wheel-row-main {
 .wheel-editor-top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .wheel-editor-top h1 {
@@ -2825,6 +2940,12 @@ img.emoji-3d {
   height: 64px;
   border-radius: 14px;
   background: rgb(0 0 0 / 0.25);
+}
+
+.ai-mode-icon {
+  display: grid;
+  place-items: center;
+  font-size: 34px;
 }
 
 .style-schematic .dot {

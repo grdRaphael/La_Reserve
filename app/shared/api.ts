@@ -31,12 +31,39 @@ export type PhotoCard = {
   thumbUrl: string
   displayUrl: string
   suggestions: PhotoSuggestionDto[]
+  /** Sujets reconnus par l'IA (ticket n°43) ; null tant que la photo n'est pas analysée. */
+  ai?: AiSuggestions | null
 }
 
 export type NextPhotosResponse = {
   photos: PhotoCard[]
   /** Photos encore à trier, y compris celles de la réponse. */
   remaining: number
+  /** État de l'offre gratuite Workers AI ; null si l'IA n'est pas branchée. */
+  aiQuota?: AiQuota | null
+}
+
+// ── Suggestions IA (ticket n°43) ───────────────────────────────────────────────
+
+export type AiSuggestions = {
+  /** Les sujets les plus probables, du plus au moins sûr (confiance entre 0 et 1). */
+  suggestions: { tagId: string; score: number }[]
+  /** Le sujet dont l'IA est assez sûre pour le poser d'office (mode automatique), sinon null. */
+  confident: string | null
+}
+
+export type AiQuota = {
+  /** « paused » : l'offre gratuite du jour est épuisée, l'IA reprend à `resetsAt`. */
+  state: 'ok' | 'paused'
+  resetsAt: string
+}
+
+export const analyzePhotosBody = z.object({ photoIds: z.array(z.string().min(1)).min(1).max(8) })
+
+export type AnalyzePhotosResponse = {
+  /** Les photos analysées (ou déjà analysées), par identifiant. */
+  results: Record<string, AiSuggestions>
+  quota: AiQuota
 }
 
 // ── Tags ────────────────────────────────────────────────────────────────────
@@ -105,7 +132,7 @@ export const sortEvent = z.discriminatedUnion('type', [
     type: z.literal('photo.tag'),
     tagId: z.string().min(1),
     /** Choisi parmi les 4-5 suggestions, ou par la recherche « Autre… » (mesure du ticket n°18). */
-    via: z.enum(['suggestion', 'search']).optional(),
+    via: z.enum(['suggestion', 'search', 'ai']).optional(),
   }),
   z.object({ ...eventBase, type: z.literal('photo.untag'), tagId: z.string().min(1) }),
   /** Étape 3 : coup de cœur (1 Nulle → 4 Waouh) et netteté (1 Floue → 3 Nette). */

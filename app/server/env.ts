@@ -4,6 +4,8 @@ export interface Env {
   DB: D1Database
   /** Espace R2 privé : miniatures et versions d'affichage des photos. */
   PHOTOS: R2Bucket
+  /** Workers AI : suggestion des sujets (ticket n°43). Absent : pas de suggestions IA. */
+  AI?: Ai
   /** « production », « preview », ou « local » sur l'ordinateur (voir .dev.vars). */
   APP_ENV?: string
   /** Secret qui signe les liens vers les images (secret Cloudflare, jamais dans le dépôt). */

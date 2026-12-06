@@ -34,6 +34,7 @@ import {
 import { editorLayout, movedOrder, nearestSlot } from '../lib/wheelEditor'
 import { Emoji } from '../ui/Emoji'
 import { BubbleFace } from './sort/Fan'
+import { AiModePicker } from './wheel/AiModePicker'
 import { BottomSheet } from './wheel/BottomSheet'
 import { CustomCaseForm, type CustomKind, DEFAULT_CUSTOM_EMOJI } from './wheel/CustomCaseForm'
 import { FolderForm } from './wheel/FolderForm'
@@ -96,6 +97,7 @@ type Sheet =
   | { kind: 'new-tag' }
   | { kind: 'edit-tag'; id: string }
   | { kind: 'style' }
+  | { kind: 'ai' }
 
 type TrayTab = 'tags' | 'subjects' | 'more'
 
@@ -566,6 +568,9 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         <button type="button" className="wheel-style-open" onClick={() => setSheet({ kind: 'style' })}>
           <Emoji char="🎨" /> Style
         </button>
+        <button type="button" className="wheel-style-open" onClick={() => setSheet({ kind: 'ai' })}>
+          <Emoji char="✨" /> IA
+        </button>
       </header>
 
       <div className="wheel-editor-main">
@@ -1006,6 +1011,17 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
             onPicked={(label) => {
               setSheet(null)
               setNotice({ text: `Style « ${label} » choisi : essaie-le au tri.`, undo: null })
+            }}
+          />
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'ai' && (
+        <BottomSheet title="Suggestions par IA" onClose={() => setSheet(null)}>
+          <AiModePicker
+            onPicked={(label) => {
+              setSheet(null)
+              setNotice({ text: `IA : « ${label} ». Essaie-la au tri.`, undo: null })
             }}
           />
         </BottomSheet>

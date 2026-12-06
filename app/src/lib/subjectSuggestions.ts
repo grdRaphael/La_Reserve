@@ -15,6 +15,8 @@ export type SuggestionContext = {
   fromBurst: string[]
   /** Sujets choisis récemment, du plus récent au plus ancien. */
   recent: string[]
+  /** Sujets reconnus par l'IA sur la photo, du plus au moins probable (ticket n°43). */
+  fromAi?: string[]
   /** Nombre de photos déjà triées par sujet. */
   counts: Record<string, number>
   limit?: number
@@ -23,13 +25,16 @@ export type SuggestionContext = {
 /**
  * Les 4-5 sujets les plus probables pour la photo (dans sa catégorie si elle est connue) :
  * d'abord ceux du nom du dossier, puis celui de la rafale, puis les plus récents et
- * les plus fréquents, puis l'ordre de la liste. Sans IA : l'IA viendra au ticket n°43.
+ * les plus fréquents, puis l'ordre de la liste. Ce que l'IA a reconnu (ticket n°43) passe
+ * juste après le dossier : devant la rafale pour le premier, puis de moins en moins.
  */
 export function suggestSubjects(context: SuggestionContext): SubjectOption[] {
   const limit = context.limit ?? 5
   const score = (subject: SubjectOption): number => {
     let total = 0
     if (context.fromFolder.includes(subject.id)) total += 10_000
+    const aiIndex = context.fromAi?.indexOf(subject.id) ?? -1
+    if (aiIndex !== -1) total += 7_000 - aiIndex * 1_500
     if (context.fromBurst.includes(subject.id)) total += 5_000
     const recentIndex = context.recent.indexOf(subject.id)
     if (recentIndex !== -1) total += 1_000 - recentIndex * 50

@@ -1,3 +1,4 @@
+import { analyzeBacklog } from './aiService'
 import { app } from './app'
 import type { Env } from './env'
 
@@ -8,4 +9,8 @@ import type { Env } from './env'
  */
 export default {
   fetch: app.fetch,
+  /** Toutes les 10 minutes : l'IA avance l'analyse des photos (ticket n°43, offre gratuite). */
+  scheduled: (_controller, env, ctx) => {
+    ctx.waitUntil(analyzeBacklog(env))
+  },
 } satisfies ExportedHandler<Env>

@@ -25,6 +25,14 @@ migrations_dir = "migrations"
 binding = "PHOTOS"
 bucket_name = "reserve-photos"
 
+# Workers AI : suggestion des sujets (ticket n°43), dans l'offre gratuite (voir server/ai.ts).
+[ai]
+binding = "AI"
+
+# L'IA avance l'analyse des photos en arrière-plan (ticket n°43).
+[triggers]
+crons = ["*/10 * * * *"]
+
 # --- Préversions : base et photos de test, séparées de la production ---
 [env.preview]
 name = "la-reserve-preview"
@@ -43,3 +51,9 @@ migrations_dir = "migrations"
 [[env.preview.r2_buckets]]
 binding = "PHOTOS"
 bucket_name = "reserve-photos-test"
+
+[env.preview.ai]
+binding = "AI"
+
+[env.preview.triggers]
+crons = ["*/10 * * * *"]

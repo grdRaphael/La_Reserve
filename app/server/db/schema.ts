@@ -228,3 +228,38 @@ export type Tag = typeof tag.$inferSelect
 export type NewTag = typeof tag.$inferInsert
 export type Event = typeof event.$inferSelect
 export type NewEvent = typeof event.$inferInsert
+
+/**
+ * Analyse IA d'une photo (ticket n°43) : son « embedding » (vecteur EmbeddingGemma 2, en
+ * Float32 encodé base64). Les scores des sujets se recalculent à la lecture : un sujet créé
+ * plus tard est comparé aux photos déjà analysées sans rappeler l'IA.
+ */
+export const photoAi = sqliteTable('photo_ai', {
+  photoId: text('photo_id')
+    .primaryKey()
+    .references(() => photo.id, { onDelete: 'cascade' }),
+  model: text('model').notNull(),
+  embedding: text('embedding').notNull(),
+  analyzedAt: integer('analyzed_at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
+})
+
+/**
+ * Similarité moyenne de chaque sujet sur les photos analysées : on la retire du score, sinon
+ * certains sujets (« hippopotame ») ressortent pour toutes les photos (essai du 07/12).
+ */
+export const aiSubjectStat = sqliteTable('ai_subject_stat', {
+  tagId: text('tag_id')
+    .primaryKey()
+    .references(() => tag.id, { onDelete: 'cascade' }),
+  sum: real('sum').notNull().default(0),
+  count: integer('count').notNull().default(0),
+})
+
+/** Consommation Workers AI par jour (UTC) : garde-fou pour rester dans l'offre gratuite. */
+export const aiUsage = sqliteTable('ai_usage', {
+  /** AAAA-MM-JJ, jour UTC (le quota Workers AI repart à minuit UTC). */
+  day: text('day').primaryKey(),
+  tokens: integer('tokens').notNull().default(0),
+  /** Moment où l'offre gratuite du jour a été épuisée (vide sinon). */
+  exhaustedAt: integer('exhausted_at', { mode: 'timestamp_ms' }),
+})
