@@ -37,6 +37,11 @@ export type WheelConfig = {
 
 /** Identifiant réservé au dossier des étiquettes perso. */
 export const TAGS_PATH = 'tags'
+/**
+ * Nom affiché du dossier des étiquettes perso (retour du 06/12 : ce sont des catégories
+ * que l'on crée soi-même, nom et icône compris).
+ */
+export const CUSTOM_LABEL = 'Mes catégories'
 /** Au-delà, l'arbre devient une usine à gaz (et le fichier grossit pour rien). */
 export const WHEEL_MAX_DEPTH = 4
 export const WHEEL_MAX_NODES = 400

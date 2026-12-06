@@ -42,7 +42,7 @@ describe('roue réglable (« Ma roue », demande du 05/12)', () => {
       'Paysages',
       'Humains',
       'Scènes de vie',
-      'Étiquettes',
+      'Mes catégories',
       'Chercher',
     ])
     expect(wheelTrail(config, ['animals', 'big-five'])).toEqual(['Animaux', 'Big Five'])

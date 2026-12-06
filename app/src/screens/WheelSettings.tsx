@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CATEGORIES } from '../../shared/catalog'
-import type { WheelConfig, WheelNode } from '../../shared/wheelConfig'
-import { createTag } from '../lib/api'
+import { CUSTOM_LABEL, type WheelConfig, type WheelNode } from '../../shared/wheelConfig'
+import { createTag, updateTag } from '../lib/api'
 import { rankQuickTags } from '../lib/quickTags'
 import { normalize } from '../lib/subjectSuggestions'
 import { capturePointer } from '../lib/swipe'
@@ -32,9 +32,9 @@ import {
   updateFolder,
 } from '../lib/wheelEdit'
 import { editorLayout, movedOrder, nearestSlot } from '../lib/wheelEditor'
-import { CreateTagSheet } from './sort/CreateTagSheet'
 import { BubbleFace } from './sort/Fan'
 import { BottomSheet } from './wheel/BottomSheet'
+import { CustomCaseForm, type CustomKind, DEFAULT_CUSTOM_EMOJI } from './wheel/CustomCaseForm'
 import { FolderForm } from './wheel/FolderForm'
 import { type NodeLook, nodeLook } from './wheel/nodeLook'
 
@@ -55,6 +55,22 @@ function badgeAt(position: Offset): CSSProperties {
 const LONG_PRESS_MS = 450
 /** Appui maintenu sur une pastille du bac avant de pouvoir la glisser (sinon, le bac défile). */
 const CHIP_HOLD_MS = 260
+/** Vitesse (px/ms) d'un lancer du bac : au-delà, il s'ouvre ou se replie, d'où qu'il soit. */
+const FLICK_SPEED = 0.4
+/** Sur téléphone, le bac est un panneau qu'on tire vers le haut (sur ordinateur, il est à droite). */
+const SHEET_QUERY = '(max-width: 899px)'
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const list = window.matchMedia(query)
+    const update = () => setMatches(list.matches)
+    list.addEventListener('change', update)
+    update()
+    return () => list.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
 
 type Chip = {
   key: string
@@ -76,6 +92,7 @@ type Sheet =
   | { kind: 'move'; index: number }
   | { kind: 'new-folder' }
   | { kind: 'new-tag' }
+  | { kind: 'edit-tag'; id: string }
 
 type TrayTab = 'tags' | 'subjects' | 'more'
 
@@ -98,6 +115,23 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
   const [drag, setDrag] = useState<Drag | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const tray = useRef<HTMLElement>(null)
+  const editor = useRef<HTMLElement>(null)
+  const top = useRef<HTMLElement>(null)
+  /** La place du bac replié (sous la roue) : il s'y pose, et s'agrandit par-dessus la roue. */
+  const slot = useRef<HTMLDivElement>(null)
+  const sheetMode = useMediaQuery(SHEET_QUERY)
+  const [expanded, setExpanded] = useState(false)
+  /** Hauteur du bac pendant qu'on le tire (null : posé, replié ou agrandi). */
+  const [pull, setPull] = useState<number | null>(null)
+  const [sizes, setSizes] = useState({ collapsed: 200, full: 600 })
+  const grab = useRef<{
+    y: number
+    height: number
+    lastY: number
+    lastT: number
+    speed: number
+    moved: boolean
+  } | null>(null)
   const [width, setWidth] = useState(360)
   const press = useRef<{
     x: number
@@ -115,6 +149,21 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
     const observer = new ResizeObserver(() => setWidth(element.clientWidth))
     observer.observe(element)
     setWidth(element.clientWidth)
+    return () => observer.disconnect()
+  }, [])
+
+  // Les deux hauteurs du bac : replié (la place sous la roue) et agrandi (jusque sous le titre).
+  useLayoutEffect(() => {
+    const measure = () => {
+      const page = editor.current?.getBoundingClientRect()
+      const title = top.current?.getBoundingClientRect()
+      const collapsed = slot.current?.clientHeight ?? 200
+      if (!page || !title) return
+      setSizes({ collapsed, full: Math.max(collapsed, Math.round(page.bottom - title.bottom - 8)) })
+    }
+    const observer = new ResizeObserver(measure)
+    for (const element of [editor.current, slot.current]) if (element) observer.observe(element)
+    measure()
     return () => observer.disconnect()
   }, [])
 
@@ -297,6 +346,8 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
           if (!press.current) return
           press.current.armed = true
           swallowClick.current = true
+          // Bac agrandi : il se replie pour montrer la roue où poser la case.
+          setExpanded(false)
           capturePointer({ currentTarget: target, pointerId })
           const client = { x: press.current.x, y: press.current.y }
           setDrag({ source: 'chip', chip, client, target: null })
@@ -401,7 +452,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
     ),
     {
       key: 'tags',
-      look: { emoji: '🏷️', label: 'Étiquettes', color: '#9D7BD8' },
+      look: { emoji: '🏷️', label: CUSTOM_LABEL, color: '#9D7BD8' },
       make: () => ({ type: 'tags' }),
       ...statusOf('tags'),
     },
@@ -412,6 +463,61 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
       ...statusOf('search'),
     },
   ]
+
+  // ── La poignée du bac : la tirer vers le haut l'agrandit (comme les panneaux d'iOS) ──
+  const trayHeight = pull ?? (expanded ? sizes.full : sizes.collapsed)
+  const grabHandlers = {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      if (!sheetMode) return
+      capturePointer(event)
+      const now = performance.now()
+      grab.current = {
+        y: event.clientY,
+        height: trayHeight,
+        lastY: event.clientY,
+        lastT: now,
+        speed: 0,
+        moved: false,
+      }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const start = grab.current
+      if (!start) return
+      const dy = event.clientY - start.y
+      if (!start.moved && Math.abs(dy) < 5) return
+      start.moved = true
+      const now = performance.now()
+      if (now > start.lastT) start.speed = (event.clientY - start.lastY) / (now - start.lastT)
+      start.lastY = event.clientY
+      start.lastT = now
+      const wanted = start.height - dy
+      // Au-delà des deux bords, le bac résiste (comme un élastique).
+      const height =
+        wanted > sizes.full
+          ? sizes.full + (wanted - sizes.full) * 0.2
+          : wanted < sizes.collapsed
+            ? sizes.collapsed - (sizes.collapsed - wanted) * 0.3
+            : wanted
+      setPull(height)
+    },
+    onPointerUp: () => {
+      const start = grab.current
+      grab.current = null
+      if (!start) return
+      setPull(null)
+      if (!start.moved) {
+        setExpanded(!expanded)
+        return
+      }
+      if (start.speed < -FLICK_SPEED) setExpanded(true)
+      else if (start.speed > FLICK_SPEED) setExpanded(false)
+      else setExpanded((pull ?? trayHeight) > (sizes.collapsed + sizes.full) / 2)
+    },
+    onPointerCancel: () => {
+      grab.current = null
+      setPull(null)
+    },
+  }
 
   const goUp = () => {
     setNotice(null)
@@ -440,8 +546,8 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
   )
 
   return (
-    <main className={drag ? 'wheel-editor dragging' : 'wheel-editor'}>
-      <header className="wheel-editor-top">
+    <main ref={editor} className={drag ? 'wheel-editor dragging' : 'wheel-editor'}>
+      <header ref={top} className="wheel-editor-top">
         <button
           type="button"
           className="sort-back"
@@ -610,15 +716,20 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
             </p>
           )}
 
+          <div ref={slot} className="wheel-tray-slot" />
           <section
             ref={tray}
-            className={
-              drag?.source === 'node'
-                ? drag.overTray
-                  ? 'wheel-tray drop hot'
-                  : 'wheel-tray drop'
-                : 'wheel-tray'
-            }
+            className={[
+              'wheel-tray',
+              drag?.source === 'node' && 'drop',
+              drag?.source === 'node' && drag.overTray && 'hot',
+              sheetMode && 'sheet',
+              sheetMode && expanded && 'expanded',
+              pull !== null && 'pulling',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            style={sheetMode ? ({ '--tray-h': `${trayHeight}px` } as CSSProperties) : undefined}
           >
             {drag?.source === 'node' ? (
               <p className="wheel-tray-drop">
@@ -627,11 +738,20 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
             ) : (
               <>
                 <header className="wheel-tray-top">
-                  <h2>À ajouter</h2>
+                  <button
+                    type="button"
+                    className="wheel-tray-grab"
+                    aria-expanded={expanded}
+                    aria-label={expanded ? 'Réduire le bac' : 'Agrandir le bac'}
+                    {...grabHandlers}
+                  >
+                    <span className="wheel-tray-pill" aria-hidden="true" />
+                    <h2>À ajouter</h2>
+                  </button>
                   <div className="wheel-tabs" role="tablist">
                     {(
                       [
-                        ['tags', 'Étiquettes'],
+                        ['tags', CUSTOM_LABEL],
                         ['subjects', 'Sujets'],
                         ['more', 'Dossiers'],
                       ] as const
@@ -661,7 +781,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                         className="tray-chip create"
                         onClick={() => setSheet({ kind: 'new-tag' })}
                       >
-                        ＋ Nouvelle étiquette
+                        ＋ Nouvelle catégorie
                       </button>
                     </div>
                   )}
@@ -672,6 +792,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                         type="search"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
+                        onFocus={() => setExpanded(true)}
                         placeholder="Chercher un sujet"
                         aria-label="Chercher un sujet"
                       />
@@ -762,6 +883,15 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                   ✏️ Nom, emoji, couleur, catégorie
                 </button>
               </>
+            )}
+            {sheetNode.type === 'tag' && quickTags.some((tag) => tag.id === sheetNode.id) && (
+              <button
+                type="button"
+                className="sort-link"
+                onClick={() => setSheet({ kind: 'edit-tag', id: sheetNode.id })}
+              >
+                ✏️ Nom, icône, couleur
+              </button>
             )}
             {path.length > 0 && (
               <button
@@ -864,15 +994,53 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
       )}
 
       {sheet?.kind === 'new-tag' && (
-        <CreateTagSheet
-          onClose={() => setSheet(null)}
-          onCreate={async (label, kind) => {
-            const { tag } = await createTag({ label, kind })
-            addQuickTag(tag)
-            save(addNode(config, path, { type: 'tag', id: tag.id }), `« ${tag.label} » créée et ajoutée`)
-          }}
-        />
+        <BottomSheet title="Nouvelle catégorie perso" onClose={() => setSheet(null)}>
+          <CustomCaseForm
+            submitLabel="Créer et ajouter"
+            onCancel={() => setSheet(null)}
+            onSubmit={async ({ label, kind, emoji, color }) => {
+              try {
+                const { tag } = await createTag({ label, kind, emoji, color })
+                addQuickTag(tag)
+                save(addNode(config, path, { type: 'tag', id: tag.id }), `« ${tag.label} » créée et ajoutée`)
+                setSheet(null)
+              } catch {
+                window.alert('Impossible de créer cette catégorie pour le moment. Vérifie la connexion.')
+              }
+            }}
+          />
+        </BottomSheet>
       )}
+
+      {sheet?.kind === 'edit-tag' &&
+        (() => {
+          const tag = quickTags.find((item) => item.id === sheet.id)
+          if (!tag) return null
+          return (
+            <BottomSheet title={`Modifier « ${tag.label} »`} onClose={() => setSheet(null)}>
+              <CustomCaseForm
+                initial={{
+                  label: tag.label,
+                  emoji: tag.emoji ?? DEFAULT_CUSTOM_EMOJI,
+                  color: tag.color ?? '#9D7BD8',
+                  kind: tag.kind as CustomKind,
+                }}
+                submitLabel="Enregistrer"
+                onCancel={() => setSheet(null)}
+                onSubmit={async (fields) => {
+                  try {
+                    const { tag: saved } = await updateTag(tag.id, fields)
+                    addQuickTag({ ...tag, ...saved })
+                    setNotice({ text: `« ${saved.label} » modifiée`, undo: null })
+                    setSheet(null)
+                  } catch {
+                    window.alert('Impossible d’enregistrer (nom déjà pris, ou pas de connexion).')
+                  }
+                }}
+              />
+            </BottomSheet>
+          )
+        })()}
     </main>
   )
 }

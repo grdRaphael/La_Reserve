@@ -1,6 +1,7 @@
 import type { TagDto } from '../../shared/api'
 import type { CategoryId } from '../../shared/catalog'
 import {
+  CUSTOM_LABEL,
   TAGS_PATH,
   type WheelConfig,
   type WheelFolder,
@@ -55,7 +56,7 @@ export const WHEEL_MAX = 8
 export const TAGS_ITEM = {
   kind: 'tags',
   id: TAGS_PATH,
-  label: 'Étiquettes',
+  label: CUSTOM_LABEL,
   emoji: '🏷️',
   color: '#9D7BD8',
 } as const satisfies WheelItem
@@ -330,6 +331,8 @@ const SHORT_MAX = 14
  * Le titre en haut garde le nom complet.
  */
 export function shortLabel(label: string): string {
+  // « Mes catégories » frôlait le nom de sa voisine sur l'arc : « Perso » suffit sous l'icône.
+  if (label === CUSTOM_LABEL) return 'Perso'
   const first = label.split(/ \/ | \(/)[0]?.trim() ?? label
   if (first.length <= SHORT_MAX) return first
   const head = first.split(/ et | de | d’| d'/)[0]?.trim() ?? first

@@ -86,10 +86,12 @@ export function useSubjects() {
     if (tagIds.length > 0) setRecentQuick((previous) => pushRecent(RECENT_QUICK_KEY, previous, tagIds))
   }, [])
 
-  /** Un tag rapide créé pendant le tri rejoint aussitôt la liste. */
+  /** Un tag rapide créé (ou modifié : nom, icône, couleur) rejoint aussitôt la liste. */
   const addQuickTag = useCallback((created: TagDto) => {
     setQuickTags((previous) =>
-      previous.some((t) => t.id === created.id) ? previous : [...previous, created],
+      previous.some((t) => t.id === created.id)
+        ? previous.map((t) => (t.id === created.id ? created : t))
+        : [...previous, created],
     )
   }, [])
 

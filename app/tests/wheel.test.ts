@@ -47,7 +47,7 @@ describe('la roue des sujets (ticket n°30)', () => {
       'Paysages',
       'Humains',
       'Scènes de vie',
-      'Étiquettes',
+      'Mes catégories',
       'Chercher',
     ])
   })

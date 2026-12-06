@@ -3,7 +3,7 @@ import { CATEGORIES, type CategoryId } from '../../../shared/catalog'
 import type { WheelFolder } from '../../../shared/wheelConfig'
 
 /** Couleurs proposées pour un dossier (celles des catégories et des familles de la roue). */
-const COLORS = [
+export const COLORS = [
   '#E9A23B',
   '#F2A93B',
   '#D9822B',

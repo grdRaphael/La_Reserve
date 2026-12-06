@@ -1,6 +1,6 @@
 import type { TagDto } from '../../../shared/api'
 import { CATEGORIES } from '../../../shared/catalog'
-import type { WheelNode } from '../../../shared/wheelConfig'
+import { CUSTOM_LABEL, type WheelNode } from '../../../shared/wheelConfig'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 
 /** Ce qu'on montre d'une case de la roue dans « Ma roue ». */
@@ -53,20 +53,26 @@ export function nodeLook(
   if (node.type === 'tag') {
     const tag = data.quickTags.find((item) => item.id === node.id)
     if (!tag)
-      return { emoji: '❔', label: node.id, color: '#5A5470', detail: 'Étiquette supprimée', missing: true }
+      return {
+        emoji: '❔',
+        label: node.id,
+        color: '#5A5470',
+        detail: 'Catégorie perso supprimée',
+        missing: true,
+      }
     return {
       emoji: tag.emoji ?? '🏷️',
       label: tag.label,
       color: tag.color ?? '#8D99AE',
-      detail: `Étiquette perso · ${plural(tag.photoCount, 'photo')}`,
+      detail: `Catégorie perso · ${plural(tag.photoCount, 'photo')}`,
     }
   }
   if (node.type === 'tags') {
     return {
       emoji: '🏷️',
-      label: 'Étiquettes',
+      label: CUSTOM_LABEL,
       color: '#9D7BD8',
-      detail: 'Toutes tes étiquettes perso, les plus utilisées d’abord',
+      detail: 'Toutes tes catégories perso, les plus utilisées d’abord',
     }
   }
   return { emoji: '⌨️', label: 'Chercher', color: '#8D99AE', detail: 'Trouver un sujet au clavier' }

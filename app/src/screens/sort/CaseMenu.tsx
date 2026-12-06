@@ -1,4 +1,4 @@
-import type { WheelConfig } from '../../../shared/wheelConfig'
+import { CUSTOM_LABEL, type WheelConfig } from '../../../shared/wheelConfig'
 import { saveWheelConfig } from '../../lib/useWheelConfig'
 import { type WheelItem, wheelEmoji, wheelLabel, wheelTrail } from '../../lib/wheel'
 import { addNode, childrenAt, moveTo, nodeKey, placementOf, removeAt } from '../../lib/wheelEdit'
@@ -13,7 +13,7 @@ export function caseKey(item: WheelItem): string | null {
   return null
 }
 
-/** La case telle qu'on l'ajoute à la roue (une étiquette du dossier « Étiquettes », par exemple). */
+/** La case telle qu'on l'ajoute à la roue (une catégorie perso du dossier « Mes catégories », par exemple). */
 function nodeOf(item: WheelItem) {
   if (item.kind === 'subject') return { type: 'subject', id: item.subject.id } as const
   if (item.kind === 'quick') return { type: 'tag', id: item.tag.id } as const
@@ -46,7 +46,7 @@ export function CaseMenu({
       ? 'Dans la roue de départ'
       : `Dans « ${wheelTrail(config, placed).join(' › ')} »`
     : item.kind === 'quick'
-      ? 'Dans le dossier « Étiquettes »'
+      ? `Dans le dossier « ${CUSTOM_LABEL} »`
       : 'Rangée automatiquement'
 
   const run = (next: WheelConfig) => {

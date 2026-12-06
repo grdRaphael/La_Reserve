@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
-import { PHOTOS_PER_MILESTONE, type TagKind } from '../../shared/constants'
+import { PHOTOS_PER_MILESTONE } from '../../shared/constants'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
@@ -57,7 +57,6 @@ import {
 import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
-import { CreateTagSheet } from './sort/CreateTagSheet'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
@@ -68,6 +67,8 @@ import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { ZoomView } from './sort/ZoomView'
+import { BottomSheet } from './wheel/BottomSheet'
+import { CustomCaseForm, type CustomFields } from './wheel/CustomCaseForm'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
@@ -465,9 +466,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
 
   /** « + » des tags rapides : crée le tag (ticket n°21) et le pose aussitôt. */
   const createQuickTag = useCallback(
-    async (label: string, kind: Exclude<TagKind, 'subject'>) => {
+    async ({ label, kind, emoji, color }: CustomFields) => {
       try {
-        const { tag } = await createTag({ label, kind })
+        const { tag } = await createTag({ label, kind, emoji, color })
         addQuickTag(tag)
         if (draft && !draft.quickTags.some((applied) => applied.id === tag.id)) {
           setDraft(toggleQuickTag(draft, { id: tag.id, kind: tag.kind }))
@@ -956,7 +957,18 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           onOpenWheel={onOpenWheel}
         />
       )}
-      {creatingTag && <CreateTagSheet onCreate={createQuickTag} onClose={() => setCreatingTag(false)} />}
+      {creatingTag && (
+        <BottomSheet title="Nouvelle catégorie perso" onClose={() => setCreatingTag(false)}>
+          <CustomCaseForm
+            submitLabel="Créer et poser"
+            onCancel={() => setCreatingTag(false)}
+            onSubmit={async (fields) => {
+              await createQuickTag(fields)
+              setCreatingTag(false)
+            }}
+          />
+        </BottomSheet>
+      )}
       {searching && (
         <SubjectSearch
           subjects={subjects}
