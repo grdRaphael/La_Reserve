@@ -54,6 +54,7 @@ import {
   type WheelSource,
   wheelTrail,
 } from '../lib/wheel'
+import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { CreateTagSheet } from './sort/CreateTagSheet'
@@ -131,7 +132,7 @@ type Gesture = {
  * Rien n'est enregistré avant la décision ; tout part alors dans la boîte d'envoi, même
  * sans réseau. Les photos arrivent dans l'ordre tiré au hasard à l'import (ticket n°16).
  */
-export function SortScreen({ onClose }: { onClose: () => void }) {
+export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOpenWheel: () => void }) {
   const { queue, state } = usePhotoQueue()
   const sync = useSyncExternalStore(outbox.subscribe, outbox.getState)
   const {
@@ -175,6 +176,8 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
   const [searching, setSearching] = useState(false)
   /** « Nouvelle » étiquette demandée depuis la roue. */
   const [creatingTag, setCreatingTag] = useState(false)
+  /** Appui long sur une case de la roue (retour du 06/12) : ses options. */
+  const [caseMenu, setCaseMenu] = useState<WheelItem | null>(null)
   /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
   const [awaitingCategory, setAwaitingCategory] = useState<Verdict | null>(null)
   /** Glissement en cours : décalage de la photo, en pixels. */
@@ -870,6 +873,13 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
               level={`${wheel.path.join('/')}#${wheel.page}`}
               interactive
               onPick={tapWheel}
+              onLongPress={(index) => {
+                const item = fan.items[index]
+                if (item && caseKey(item)) {
+                  vibrate()
+                  setCaseMenu(item)
+                }
+              }}
               onClose={() => {
                 if (performance.now() - wheel.openedAt > 350) setWheel(null)
               }}
@@ -938,6 +948,14 @@ export function SortScreen({ onClose }: { onClose: () => void }) {
         />
       </footer>
 
+      {caseMenu && (
+        <CaseMenu
+          item={caseMenu}
+          config={wheelConfig}
+          onClose={() => setCaseMenu(null)}
+          onOpenWheel={onOpenWheel}
+        />
+      )}
       {creatingTag && <CreateTagSheet onCreate={createQuickTag} onClose={() => setCreatingTag(false)} />}
       {searching && (
         <SubjectSearch

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useRef } from 'react'
 import {
   FAN_ITEM,
   type Offset,
@@ -20,6 +20,8 @@ const LABEL_HALF_SPAN = 68
  */
 const LABEL_CAP = 8
 const SVG_SIZE = (LABEL_RADIUS + LABEL_CAP + 14) * 2
+/** Durée d'un appui long sur une case (ms). */
+const LONG_PRESS_MS = 480
 
 /**
  * Chemin en arc pour le nom d'une case : du côté opposé au pouce (là où le doigt ne le
@@ -58,6 +60,7 @@ export function Fan({
   level,
   interactive,
   onPick,
+  onLongPress,
   onClose,
 }: {
   items: WheelItem[]
@@ -73,8 +76,17 @@ export function Fan({
   /** Doigt levé : les cases se touchent. Doigt posé : on glisse dessus. */
   interactive: boolean
   onPick: (index: number) => void
+  /** Appui long sur une case (retour du 06/12) : la mettre dans la roue de départ, la retirer… */
+  onLongPress?: (index: number) => void
   onClose: () => void
 }) {
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressed = useRef(false)
+  const cancelPress = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current)
+    pressTimer.current = null
+  }
+
   const fan = (
     <div className="fan" style={{ left: anchor.x, top: anchor.y }}>
       <div key={level} className="fan-level">
@@ -93,32 +105,13 @@ export function Fan({
             .filter(Boolean)
             .join(' ')
           const content = (
-            <>
-              <svg
-                className="fan-ring"
-                width={SVG_SIZE}
-                height={SVG_SIZE}
-                viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
-                aria-hidden="true"
-              >
-                <defs>
-                  <path id={pathId} d={labelArc(position)} />
-                </defs>
-                <text className="fan-ring-text">
-                  <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-                    {shortLabel(wheelLabel(item))}
-                  </textPath>
-                </text>
-              </svg>
-              <span className="fan-bubble">
-                <span className="fan-emoji">{wheelEmoji(item)}</span>
-                {applied && (
-                  <span className="fan-check" aria-hidden="true">
-                    ✓
-                  </span>
-                )}
-              </span>
-            </>
+            <BubbleFace
+              pathId={pathId}
+              position={position}
+              label={shortLabel(wheelLabel(item))}
+              emoji={wheelEmoji(item)}
+              applied={applied}
+            />
           )
           // Toujours un bouton, doigt posé ou levé : rien n'est reconstruit quand on lève le
           // doigt, donc l'éventail ne réapparaît pas une deuxième fois.
@@ -128,7 +121,26 @@ export function Fan({
               type="button"
               className={className}
               style={style}
-              onClick={() => onPick(index)}
+              onPointerDown={() => {
+                if (!onLongPress) return
+                cancelPress()
+                pressTimer.current = setTimeout(() => {
+                  pressTimer.current = null
+                  longPressed.current = true
+                  onLongPress(index)
+                }, LONG_PRESS_MS)
+              }}
+              onPointerUp={cancelPress}
+              onPointerLeave={cancelPress}
+              onPointerCancel={cancelPress}
+              onClick={() => {
+                // Le « clic » qui suit un appui long ne choisit pas la case.
+                if (longPressed.current) {
+                  longPressed.current = false
+                  return
+                }
+                onPick(index)
+              }}
               tabIndex={interactive ? 0 : -1}
               aria-label={wheelLabel(item)}
             >
@@ -154,5 +166,50 @@ export function Fan({
       />
       {fan}
     </div>
+  )
+}
+
+/** Une case de la roue : la bille et son nom courbé autour (partagée avec « Ma roue »). */
+export function BubbleFace({
+  pathId,
+  position,
+  label,
+  emoji,
+  applied = false,
+}: {
+  pathId: string
+  /** Place de la case par rapport au pouce : le nom se met du côté extérieur. */
+  position: Offset
+  label: string
+  emoji: string
+  applied?: boolean
+}) {
+  return (
+    <>
+      <svg
+        className="fan-ring"
+        width={SVG_SIZE}
+        height={SVG_SIZE}
+        viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <path id={pathId} d={labelArc(position)} />
+        </defs>
+        <text className="fan-ring-text">
+          <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+            {label}
+          </textPath>
+        </text>
+      </svg>
+      <span className="fan-bubble">
+        <span className="fan-emoji">{emoji}</span>
+        {applied && (
+          <span className="fan-check" aria-hidden="true">
+            ✓
+          </span>
+        )}
+      </span>
+    </>
   )
 }

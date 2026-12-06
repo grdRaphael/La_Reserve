@@ -199,3 +199,10 @@ export function newFolderId(config: WheelConfig, random: () => number = Math.ran
     if (!used.has(id)) return id
   }
 }
+
+/** Ajoute une case à une place précise d'un dossier (glissée depuis le bac « À ajouter »). */
+export function insertAt(config: WheelConfig, path: string[], node: WheelNode, index: number): WheelConfig {
+  const added = addNode(config, path, node)
+  const nodes = childrenAt(added, path) ?? []
+  return reorder(added, path, nodes.length - 1, Math.max(0, Math.min(index, nodes.length - 1)))
+}

@@ -1,21 +1,28 @@
-import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
-import { DragDropProvider } from '@dnd-kit/react'
-import { isSortable } from '@dnd-kit/react/sortable'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CATEGORIES } from '../../shared/catalog'
-import { TAGS_PATH, type WheelConfig, type WheelNode } from '../../shared/wheelConfig'
+import type { WheelConfig, WheelNode } from '../../shared/wheelConfig'
 import { createTag } from '../lib/api'
 import { rankQuickTags } from '../lib/quickTags'
 import { normalize } from '../lib/subjectSuggestions'
+import { capturePointer } from '../lib/swipe'
 import { useSubjects } from '../lib/useSubjects'
 import { resetWheelConfig, saveWheelConfig, useWheelConfig } from '../lib/useWheelConfig'
-import { collectedSubjects, WHEEL_MAX, type WheelSource, wheelTrail } from '../lib/wheel'
+import {
+  collectedSubjects,
+  FAN_ITEM,
+  fitAnchor,
+  type Offset,
+  shortLabel,
+  WHEEL_MAX,
+  wheelTrail,
+} from '../lib/wheel'
 import {
   addNode,
   allFolders,
   canAddFolder,
   canMoveTo,
   childrenAt,
+  insertAt,
   moveTo,
   newFolderId,
   nodeKey,
@@ -24,145 +31,417 @@ import {
   reorder,
   updateFolder,
 } from '../lib/wheelEdit'
+import { editorLayout, movedOrder, nearestSlot } from '../lib/wheelEditor'
 import { CreateTagSheet } from './sort/CreateTagSheet'
+import { BubbleFace } from './sort/Fan'
+import { BottomSheet } from './wheel/BottomSheet'
 import { FolderForm } from './wheel/FolderForm'
-import { NodeRow, type RowLook } from './wheel/NodeRow'
-import { WheelPreview } from './wheel/WheelPreview'
+import { type NodeLook, nodeLook } from './wheel/nodeLook'
+
+/** Marge pour une case et son nom courbé (comme fitAnchor). */
+const MARGIN = FAN_ITEM / 2 + 22
+/** Au-delà de ce déplacement (px), le doigt glisse une case au lieu de la toucher. */
+const DRAG_START = 6
+/**
+ * Place du « − » sur le bord de la case, du côté du pouce : le nom courbé est de l'autre
+ * côté, le badge ne le cache jamais (ni celui des voisines).
+ */
+function badgeAt(position: Offset): CSSProperties {
+  const angle = Math.atan2(-position.y, -position.x)
+  return { left: Math.cos(angle) * 30, top: Math.sin(angle) * 30 }
+}
+
+/** Appui long sur une case de la roue : ses options. */
+const LONG_PRESS_MS = 450
+/** Appui maintenu sur une pastille du bac avant de pouvoir la glisser (sinon, le bac défile). */
+const CHIP_HOLD_MS = 260
+
+type Chip = {
+  key: string
+  look: Pick<NodeLook, 'emoji' | 'label' | 'color'>
+  /** La case à ajouter (créée au moment où on la pose). */
+  make: () => WheelNode
+  /** Déjà à cet endroit de la roue : on ne la rajoute pas. */
+  here: boolean
+  status: string
+}
+
+type Drag =
+  | { source: 'node'; index: number; client: Offset; target: number; overTray: boolean }
+  | { source: 'chip'; chip: Chip; client: Offset; target: number | null }
 
 type Sheet =
-  | { kind: 'add' }
-  | { kind: 'actions'; index: number }
-  | { kind: 'move'; index: number }
+  | { kind: 'case'; index: number }
   | { kind: 'edit'; index: number }
+  | { kind: 'move'; index: number }
   | { kind: 'new-folder' }
   | { kind: 'new-tag' }
 
-type AddTab = 'subjects' | 'tags' | 'other'
-
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`
+type TrayTab = 'tags' | 'subjects' | 'more'
 
 /**
- * « Ma roue » (ticket n°30, demande du 05/12) : régler la roue du tri dans les moindres
- * détails. Les dossiers et les cases, leur ordre (donc leur place sur l'éventail), ce que
- * chaque dossier contient, et les étiquettes perso les plus utilisées à mettre dans la roue
- * en un geste. Tout est enregistré aussitôt, sur le téléphone puis en ligne.
+ * « Ma roue » (ticket n°30, retour du 06/12) : on règle la roue directement sur la roue,
+ * comme le centre de contrôle de l'iPhone. Les cases frémissent ; on les glisse le long de
+ * l'arc pour changer leur place, « − » les retire, toucher un dossier l'ouvre. En dessous,
+ * le bac « À ajouter » (comme les réglages rapides d'Android) : toucher une pastille l'ajoute,
+ * la maintenir puis la glisser la pose à la place voulue ; glisser une case dans le bac la
+ * retire. La version liste d'avant reste à /roue/liste.
  */
-export function WheelSettings({ onClose }: { onClose: () => void }) {
+export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; onOpenList: () => void }) {
   const { config, custom, pending } = useWheelConfig()
   const { subjects, counts, quickTags, recentQuick, addQuickTag } = useSubjects()
   const [path, setPath] = useState<string[]>([])
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [tab, setTab] = useState<AddTab>('subjects')
+  const [tab, setTab] = useState<TrayTab>('tags')
   const [query, setQuery] = useState('')
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ text: string; undo: WheelConfig | null } | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const tray = useRef<HTMLElement>(null)
+  const [width, setWidth] = useState(360)
+  const press = useRef<{
+    x: number
+    y: number
+    timer: ReturnType<typeof setTimeout> | null
+    long: boolean
+    armed: boolean
+  } | null>(null)
+  /** Le « clic » qui suit un glissement ou un appui long ne compte pas comme un toucher. */
+  const swallowClick = useRef(false)
 
-  const ranked = useMemo(() => rankQuickTags(quickTags, [], recentQuick), [quickTags, recentQuick])
-  const source: WheelSource = { config, subjects, quickTags: ranked }
-  const nodes = childrenAt(config, path)
-  // Dossier disparu (réinitialisé, déplacé) : retour à la roue de départ.
-  if (nodes === null && path.length > 0) setPath([])
-  const here = nodes ?? []
+  useLayoutEffect(() => {
+    const element = stage.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
+    observer.observe(element)
+    setWidth(element.clientWidth)
+    return () => observer.disconnect()
+  }, [])
+
+  // Le message disparaît tout seul après quelques secondes.
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), notice.undo ? 6000 : 3000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  // Pastille du bac tenue puis glissée : la page ne doit pas défiler sous le doigt.
+  useEffect(() => {
+    const element = tray.current
+    if (!element) return
+    const block = (event: TouchEvent) => {
+      if (press.current?.armed) event.preventDefault()
+    }
+    element.addEventListener('touchmove', block, { passive: false })
+    return () => element.removeEventListener('touchmove', block)
+  }, [])
+
+  const ranked = useMemo(
+    () => [...rankQuickTags(quickTags, [], recentQuick)].sort((a, b) => b.photoCount - a.photoCount),
+    [quickTags, recentQuick],
+  )
+  const data = { subjects, quickTags, counts }
+  const source = { config, subjects, quickTags: ranked }
+  const found = childrenAt(config, path)
+  // Dossier disparu (roue remise à zéro, dossier déplacé) : retour à la roue de départ.
+  if (found === null && path.length > 0) setPath([])
+  const nodes = found ?? []
   const auto = collectedSubjects(source).get(path.at(-1) ?? '') ?? []
+  const hasBack = path.length > 0
   const trail = wheelTrail(config, path)
-  const save = (next: WheelConfig, message?: string) => {
+
+  const save = (next: WheelConfig, text?: string, undoable = false) => {
+    if (undoable) setNotice({ text: text ?? '', undo: config })
+    else setNotice(text ? { text, undo: null } : null)
     saveWheelConfig(next)
-    setNotice(message ?? null)
   }
 
-  const subjectOf = (id: string) => subjects.find((subject) => subject.id === id)
-  const tagOf = (id: string) => quickTags.find((tag) => tag.id === id)
+  // ── Les cases affichées (pendant un glissement, les voisines se poussent) ───
+  type Entry =
+    | { kind: 'back' }
+    | { kind: 'node'; node: WheelNode; index: number }
+    | { kind: 'placeholder'; chip: Chip }
+    | { kind: 'auto'; subjectId: string; look: NodeLook }
+    | { kind: 'close' }
+  let shown: Entry[] = nodes.map((node, index) => ({ kind: 'node', node, index }))
+  if (drag?.source === 'node') shown = movedOrder(shown, drag.index, drag.target)
+  if (drag?.source === 'chip' && drag.target !== null) {
+    shown = [
+      ...shown.slice(0, drag.target),
+      { kind: 'placeholder', chip: drag.chip },
+      ...shown.slice(drag.target),
+    ]
+  }
+  const entries: Entry[] = [
+    ...(hasBack ? [{ kind: 'back' } as const] : []),
+    ...shown,
+    ...auto.map(
+      (subject): Entry => ({
+        kind: 'auto',
+        subjectId: subject.id,
+        look: {
+          emoji: subject.emoji ?? '🏷️',
+          label: subject.label,
+          color: subject.color ?? '#8D99AE',
+          detail: '',
+        },
+      }),
+    ),
+    { kind: 'close' },
+  ]
+  const layout = editorLayout(shown.length, auto.length, hasBack)
+  // Hauteur prévue pour une case de plus (celle qu'on glisse depuis le bac) : rien ne saute.
+  const tallest = editorLayout(nodes.length + 1, auto.length, hasBack).positions
+  const ys = tallest.map((point) => point.y)
+  const height = Math.max(250, Math.ceil(Math.max(...ys) - Math.min(...ys) + 2 * MARGIN + 8))
+  const anchor = fitAnchor({ x: width - 56, y: height - 44 }, tallest, { width, height })
 
-  const lookOf = (node: WheelNode): RowLook => {
-    if (node.type === 'folder') {
-      const category = CATEGORIES.find((item) => item.id === node.category)
-      const parts = [
-        category ? `Catégorie ${category.label}` : 'Dossier',
-        plural(node.children.length, 'case'),
-        node.collects ? 'reçoit les nouveaux sujets' : '',
-      ]
-      return {
-        emoji: node.emoji,
-        label: node.label,
-        color: node.color,
-        detail: parts.filter(Boolean).join(' · '),
-      }
-    }
-    if (node.type === 'subject') {
-      const subject = subjectOf(node.id)
-      if (!subject)
-        return {
-          emoji: '❔',
-          label: node.id,
-          color: '#5A5470',
-          detail: 'Sujet masqué ou supprimé',
-          missing: true,
-        }
-      return {
-        emoji: subject.emoji ?? '🏷️',
-        label: subject.label,
-        color: subject.color ?? '#8D99AE',
-        detail: `Sujet · ${plural(counts[subject.id] ?? 0, 'photo')}`,
-      }
-    }
-    if (node.type === 'tag') {
-      const tag = tagOf(node.id)
-      if (!tag)
-        return { emoji: '❔', label: node.id, color: '#5A5470', detail: 'Étiquette supprimée', missing: true }
-      return {
-        emoji: tag.emoji ?? '🏷️',
-        label: tag.label,
-        color: tag.color ?? '#8D99AE',
-        detail: `Étiquette perso · ${plural(tag.photoCount, 'photo')}`,
-      }
-    }
-    if (node.type === 'tags') {
-      return {
-        emoji: '🏷️',
-        label: 'Étiquettes',
-        color: '#9D7BD8',
-        detail: 'Toutes tes étiquettes perso, les plus utilisées d’abord',
-      }
-    }
-    return { emoji: '⌨️', label: 'Chercher', color: '#8D99AE', detail: 'Trouver un sujet au clavier' }
+  /** Le doigt (coordonnées de l'écran) par rapport au point de départ de l'éventail. */
+  const fromAnchor = (client: Offset): Offset | null => {
+    const box = stage.current?.getBoundingClientRect()
+    if (!box) return null
+    return { x: client.x - box.left - anchor.x, y: client.y - box.top - anchor.y }
+  }
+  const inside = (element: Element | null, client: Offset) => {
+    const box = element?.getBoundingClientRect()
+    return (
+      !!box && client.x >= box.left && client.x <= box.right && client.y >= box.top && client.y <= box.bottom
+    )
+  }
+  /** La place visée dans le dossier (0 = la première case), pour `count` cases. */
+  const targetFor = (client: Offset, count: number): number => {
+    const finger = fromAnchor(client)
+    if (!finger) return 0
+    const { positions, first } = editorLayout(count, auto.length, hasBack)
+    return nearestSlot(finger, positions, first, first + count) - first
   }
 
-  /** Où est déjà ce sujet ou cette étiquette ? (« ici », « dans Big Five », « retiré »…) */
-  const whereIs = (key: string, subjectId?: string): { here: boolean; text: string } => {
+  const clearPress = () => {
+    if (press.current?.timer) clearTimeout(press.current.timer)
+    press.current = null
+  }
+
+  // ── Une case de la roue : toucher, appui long, ou glisser ────────────────
+  const nodeHandlers = (index: number) => ({
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      capturePointer(event)
+      clearPress()
+      press.current = {
+        x: event.clientX,
+        y: event.clientY,
+        long: false,
+        armed: false,
+        timer: setTimeout(() => {
+          if (!press.current) return
+          press.current.long = true
+          swallowClick.current = true
+          setSheet({ kind: 'case', index })
+        }, LONG_PRESS_MS),
+      }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const start = press.current
+      if (!start || start.long) return
+      const client = { x: event.clientX, y: event.clientY }
+      if (!drag && Math.hypot(client.x - start.x, client.y - start.y) < DRAG_START) return
+      if (start.timer) clearTimeout(start.timer)
+      start.timer = null
+      setDrag({
+        source: 'node',
+        index,
+        client,
+        target: targetFor(client, nodes.length),
+        overTray: inside(tray.current, client),
+      })
+    },
+    onPointerUp: () => {
+      const current = drag
+      clearPress()
+      if (current?.source !== 'node') return
+      swallowClick.current = true
+      setDrag(null)
+      const label = nodeLook(nodes[current.index] ?? { type: 'search' }, data).label
+      if (current.overTray)
+        save(removeAt(config, path, current.index), `« ${label} » retiré de la roue`, true)
+      else if (current.target !== current.index) save(reorder(config, path, current.index, current.target))
+    },
+    onPointerCancel: () => {
+      clearPress()
+      setDrag(null)
+    },
+  })
+
+  const tapNode = (index: number) => {
+    if (swallowClick.current) {
+      swallowClick.current = false
+      return
+    }
+    const node = nodes[index]
+    if (node?.type === 'folder') setPath([...path, node.id])
+    else setSheet({ kind: 'case', index })
+  }
+
+  // ── Une pastille du bac : toucher = ajouter, maintenir puis glisser = poser ──
+  const chipHandlers = (chip: Chip) => ({
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      if (chip.here) return
+      clearPress()
+      const target = event.currentTarget
+      const pointerId = event.pointerId
+      press.current = {
+        x: event.clientX,
+        y: event.clientY,
+        long: false,
+        armed: false,
+        timer: setTimeout(() => {
+          if (!press.current) return
+          press.current.armed = true
+          swallowClick.current = true
+          capturePointer({ currentTarget: target, pointerId })
+          const client = { x: press.current.x, y: press.current.y }
+          setDrag({ source: 'chip', chip, client, target: null })
+        }, CHIP_HOLD_MS),
+      }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const start = press.current
+      if (!start) return
+      const client = { x: event.clientX, y: event.clientY }
+      if (!start.armed) {
+        // Le doigt bouge avant la fin de l'appui : c'est le bac qu'on fait défiler.
+        if (Math.hypot(client.x - start.x, client.y - start.y) > 8) clearPress()
+        return
+      }
+      setDrag({
+        source: 'chip',
+        chip,
+        client,
+        target: inside(stage.current, client) ? targetFor(client, nodes.length + 1) : null,
+      })
+    },
+    onPointerUp: () => {
+      const current = drag
+      clearPress()
+      if (current?.source !== 'chip') return
+      setDrag(null)
+      if (current.target !== null) {
+        save(
+          insertAt(config, path, current.chip.make(), current.target),
+          `« ${current.chip.look.label} » ajouté`,
+        )
+      }
+    },
+    onPointerCancel: () => {
+      clearPress()
+      setDrag(null)
+    },
+    onClick: () => {
+      if (swallowClick.current) {
+        swallowClick.current = false
+        return
+      }
+      if (!chip.here) save(addNode(config, path, chip.make()), `« ${chip.look.label} » ajouté`)
+    },
+  })
+
+  // ── Le contenu du bac ─────────────────────────────────────────────────────
+  const statusOf = (key: string, subjectId?: string): { here: boolean; status: string } => {
     const placed = placementOf(config, key)
     if (placed) {
       const isHere = placed.join('/') === path.join('/')
-      return {
-        here: isHere,
-        text: isHere ? 'ici ✓' : `dans ${wheelTrail(config, placed).at(-1) ?? 'la roue'}`,
-      }
+      return { here: isHere, status: isHere ? '✓' : (wheelTrail(config, placed).at(-1) ?? 'roue') }
     }
-    if (subjectId) {
-      if (config.hidden.includes(subjectId)) return { here: false, text: 'retiré' }
-      for (const [folder, list] of collectedSubjects(source)) {
-        if (list.some((subject) => subject.id === subjectId)) {
-          const found = allFolders(config).find((item) => item.folder.id === folder)
-          return { here: false, text: `auto · ${found?.folder.label ?? ''}` }
-        }
-      }
-    }
-    return { here: false, text: 'pas dans la roue' }
+    if (subjectId && config.hidden.includes(subjectId)) return { here: false, status: 'retiré' }
+    return { here: false, status: '' }
   }
-
-  const add = (node: WheelNode, label: string) => save(addNode(config, path, node), `« ${label} » ajouté ici`)
-
-  const suggestions = ranked.filter((tag) => placementOf(config, `tag:${tag.id}`) === null).slice(0, 4)
-  const total = here.length + auto.length
-  const sheetNode = sheet && 'index' in sheet ? here[sheet.index] : undefined
+  const tagChips: Chip[] = ranked.map((tag) => {
+    const where = statusOf(`tag:${tag.id}`)
+    return {
+      key: `tag:${tag.id}`,
+      look: { emoji: tag.emoji ?? '🏷️', label: tag.label, color: tag.color ?? '#8D99AE' },
+      make: () => ({ type: 'tag', id: tag.id }),
+      here: where.here,
+      // Où elle est déjà, sinon combien de photos la portent (les plus utilisées en premier).
+      status: where.status || (tag.photoCount > 0 ? `${tag.photoCount} 📷` : ''),
+    }
+  })
+  const subjectGroups = CATEGORIES.map((category) => ({
+    category,
+    chips: subjects
+      .filter((subject) => subject.category === category.id)
+      .filter((subject) => normalize(subject.label).includes(normalize(query)))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map(
+        (subject): Chip => ({
+          key: `subject:${subject.id}`,
+          look: { emoji: subject.emoji ?? '🏷️', label: subject.label, color: subject.color ?? '#8D99AE' },
+          make: () => ({ type: 'subject', id: subject.id }),
+          ...statusOf(`subject:${subject.id}`, subject.id),
+        }),
+      ),
+  })).filter((group) => group.chips.length > 0)
+  const folders = allFolders(config)
+  const moreChips: Chip[] = [
+    ...CATEGORIES.filter((category) => !folders.some(({ folder }) => folder.category === category.id)).map(
+      (category): Chip => ({
+        key: `category:${category.id}`,
+        look: { emoji: category.emoji, label: category.label, color: category.color },
+        make: () => ({
+          type: 'folder',
+          id: newFolderId(config),
+          label: category.label,
+          emoji: category.emoji,
+          color: category.color,
+          category: category.id,
+          children: [],
+        }),
+        here: !canAddFolder(path),
+        status: 'catégorie',
+      }),
+    ),
+    {
+      key: 'tags',
+      look: { emoji: '🏷️', label: 'Étiquettes', color: '#9D7BD8' },
+      make: () => ({ type: 'tags' }),
+      ...statusOf('tags'),
+    },
+    {
+      key: 'search',
+      look: { emoji: '⌨️', label: 'Chercher', color: '#8D99AE' },
+      make: () => ({ type: 'search' }),
+      ...statusOf('search'),
+    },
+  ]
 
   const goUp = () => {
     setNotice(null)
     if (path.length > 0) setPath(path.slice(0, -1))
     else onClose()
   }
+  const sheetNode = sheet && 'index' in sheet ? nodes[sheet.index] : undefined
+  const total = nodes.length + auto.length
+  const dragged = drag?.source === 'node' ? nodes[drag.index] : undefined
+
+  const renderChip = (chip: Chip) => (
+    <button
+      key={chip.key}
+      type="button"
+      className={chip.here ? 'tray-chip here' : 'tray-chip'}
+      style={{ '--tag-color': chip.look.color } as CSSProperties}
+      disabled={chip.here}
+      {...chipHandlers(chip)}
+    >
+      <span className="tray-chip-emoji" aria-hidden="true">
+        {chip.look.emoji}
+      </span>
+      {chip.look.label}
+      {chip.status && <small>{chip.status}</small>}
+    </button>
+  )
 
   return (
-    <main className="tags-screen wheel-settings">
-      <header className="tags-top">
+    <main className={drag ? 'wheel-editor dragging' : 'wheel-editor'}>
+      <header className="wheel-editor-top">
         <button
           type="button"
           className="sort-back"
@@ -177,318 +456,302 @@ export function WheelSettings({ onClose }: { onClose: () => void }) {
         </span>
       </header>
 
-      <WheelPreview
-        source={source}
-        path={path}
-        onBack={goUp}
-        onOpen={(item) => {
-          if (item.kind === 'tags')
-            setNotice('« Étiquettes » montre toutes tes étiquettes perso, les plus utilisées d’abord.')
-          else if ('id' in item) setPath([...path, item.id])
-        }}
-      />
-
-      <p className="wheel-hint">
-        L’ordre de la liste est celui de l’éventail : la case 1 s’ouvre en bas, près du pouce
-        {path.length > 0 ? ' (juste après Retour)' : ''}, la dernière tout en haut. Glisse ⠿ pour changer de
-        place.
-      </p>
-      {notice && <p className="wheel-notice">{notice}</p>}
-
-      <DragDropProvider
-        sensors={(defaults) => [
-          ...defaults.filter((sensor) => sensor !== PointerSensor),
-          PointerSensor.configure({
-            // Seule la poignée fait glisser : au doigt, ça part tout de suite ; à la souris, après 4 px.
-            activationConstraints(event) {
-              if (event.pointerType === 'touch') return undefined
-              return [new PointerActivationConstraints.Distance({ value: 4 })]
-            },
-          }),
-        ]}
-        onDragEnd={(event) => {
-          if (event.canceled) return
-          const { source: dragged } = event.operation
-          if (isSortable(dragged) && dragged.initialIndex !== dragged.index) {
-            save(reorder(config, path, dragged.initialIndex, dragged.index))
-          }
-        }}
-      >
-        <ul className="wheel-list">
-          {here.map((node, index) => (
-            <NodeRow
-              key={`${path.join('/')}|${nodeKey(node)}`}
-              id={`${path.join('/')}|${nodeKey(node)}`}
-              index={index}
-              node={node}
-              look={lookOf(node)}
-              onOpen={node.type === 'folder' ? () => setPath([...path, node.id]) : null}
-              onActions={() => setSheet({ kind: 'actions', index })}
-            />
-          ))}
-        </ul>
-      </DragDropProvider>
-
-      {auto.length > 0 && (
-        <section className="wheel-auto">
-          <h2>Arrivés tout seuls</h2>
-          <p className="wheel-hint">
-            Nouveaux sujets de la catégorie, rangés ici à la suite. Fixe-les pour choisir leur place.
-          </p>
-          <ul className="wheel-list">
-            {auto.map((subject) => (
-              <li key={subject.id} className="wheel-row auto">
-                <span className="tag-dot" aria-hidden="true">
-                  {subject.emoji ?? '🏷️'}
-                </span>
-                <span className="wheel-row-name">
-                  {subject.label}
-                  <small>Sujet · {plural(counts[subject.id] ?? 0, 'photo')}</small>
-                </span>
+      <div className="wheel-editor-main">
+        <div ref={stage} className="wheel-stage" style={{ height }}>
+          <span
+            className="wheel-preview-thumb"
+            style={{ left: anchor.x, top: anchor.y }}
+            aria-hidden="true"
+          />
+          {entries.map((entry, slot) => {
+            const position = layout.positions[slot] ?? { x: 0, y: 0 }
+            const style = {
+              left: anchor.x + position.x,
+              top: anchor.y + position.y,
+              '--item-color': '#5A5470',
+              '--i': slot,
+            } as CSSProperties
+            if (entry.kind === 'back' || entry.kind === 'close') {
+              const back = entry.kind === 'back'
+              return (
                 <button
+                  key={entry.kind}
                   type="button"
-                  className="wheel-chip"
-                  onClick={() => add({ type: 'subject', id: subject.id }, subject.label)}
+                  className={back ? 'edit-item control' : 'edit-item control fixed'}
+                  style={style}
+                  onClick={back ? goUp : undefined}
+                  aria-label={back ? 'Retour' : 'Fermer (toujours à la fin)'}
+                  tabIndex={back ? 0 : -1}
                 >
-                  Fixer
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {total > WHEEL_MAX && (
-        <p className="wheel-hint">
-          {total} cases : au-delà de {WHEEL_MAX}, la roue montre {WHEEL_MAX - 1} cases et « Plus… ».
-        </p>
-      )}
-      {here.length === 0 && auto.length === 0 && (
-        <p className="wheel-hint">Dossier vide.{lookOfCategory(config, path)}</p>
-      )}
-
-      <button type="button" className="primary wheel-add" onClick={() => setSheet({ kind: 'add' })}>
-        ＋ Ajouter une case
-      </button>
-
-      {suggestions.length > 0 && (
-        <section className="wheel-suggest">
-          <h2>Tes étiquettes les plus utilisées</h2>
-          <p className="wheel-hint">Un toucher pour les mettre ici, sans passer par « Étiquettes ».</p>
-          <div className="wheel-chips">
-            {suggestions.map((tag) => (
-              <button
-                key={tag.id}
-                type="button"
-                className="wheel-chip"
-                onClick={() => add({ type: 'tag', id: tag.id }, tag.label)}
-              >
-                ＋ {tag.emoji ? `${tag.emoji} ` : ''}
-                {tag.label}
-                {tag.photoCount > 0 && <small> · {tag.photoCount}</small>}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {path.length === 0 && (
-        <button
-          type="button"
-          className="sort-link wheel-reset"
-          disabled={!custom}
-          onClick={() => {
-            if (window.confirm('Revenir à la roue de départ ? Tes réglages seront perdus.')) {
-              void resetWheelConfig()
-              setNotice('Roue de départ remise.')
-            }
-          }}
-        >
-          Revenir à la roue de départ
-        </button>
-      )}
-
-      {sheet?.kind === 'add' && (
-        <BottomSheet title="Ajouter ici" onClose={() => setSheet(null)}>
-          <div className="wheel-tabs" role="tablist">
-            {(
-              [
-                ['subjects', 'Sujets'],
-                ['tags', 'Étiquettes'],
-                ['other', 'Dossiers et +'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={tab === value}
-                className={tab === value ? 'wheel-tab chosen' : 'wheel-tab'}
-                onClick={() => setTab(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {tab === 'subjects' && (
-            <>
-              <input
-                className="wheel-search"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Chercher un sujet"
-                aria-label="Chercher un sujet"
-              />
-              {CATEGORIES.map((category) => {
-                const list = subjects
-                  .filter((subject) => subject.category === category.id)
-                  .filter((subject) => normalize(subject.label).includes(normalize(query)))
-                  .sort((a, b) => a.sortOrder - b.sortOrder)
-                if (list.length === 0) return null
-                return (
-                  <section key={category.id} className="wheel-pick-group">
-                    <h3>
-                      {category.emoji} {category.label}
-                    </h3>
-                    {list.map((subject) => (
-                      <PickRow
-                        key={subject.id}
-                        emoji={subject.emoji ?? '🏷️'}
-                        label={subject.label}
-                        status={whereIs(`subject:${subject.id}`, subject.id)}
-                        onPick={() => add({ type: 'subject', id: subject.id }, subject.label)}
-                      />
-                    ))}
-                  </section>
-                )
-              })}
-            </>
-          )}
-          {tab === 'tags' && (
-            <>
-              <button
-                type="button"
-                className="sort-link wheel-new"
-                onClick={() => setSheet({ kind: 'new-tag' })}
-              >
-                ＋ Créer une étiquette
-              </button>
-              {[...quickTags]
-                .sort((a, b) => b.photoCount - a.photoCount || a.label.localeCompare(b.label, 'fr'))
-                .map((tag) => (
-                  <PickRow
-                    key={tag.id}
-                    emoji={tag.emoji ?? '🏷️'}
-                    label={`${tag.label} · ${plural(tag.photoCount, 'photo')}`}
-                    status={whereIs(`tag:${tag.id}`)}
-                    onPick={() => add({ type: 'tag', id: tag.id }, tag.label)}
+                  <BubbleFace
+                    pathId={`edit-arc-${entry.kind}`}
+                    position={position}
+                    label={back ? 'Retour' : 'Fermer'}
+                    emoji={back ? '↩︎' : '✕'}
                   />
-                ))}
-              {quickTags.length === 0 && <p className="wheel-hint">Aucune étiquette perso pour l’instant.</p>}
-            </>
-          )}
-          {tab === 'other' && (
-            <div className="wheel-other">
-              <button
-                type="button"
-                className="sort-link"
-                disabled={!canAddFolder(path)}
-                onClick={() => setSheet({ kind: 'new-folder' })}
-              >
-                📁 Nouveau dossier
-              </button>
-              {!canAddFolder(path) && (
-                <p className="wheel-hint">Pas de dossier plus profond ici (4 niveaux au plus).</p>
-              )}
-              {CATEGORIES.filter(
-                (category) => !allFolders(config).some(({ folder }) => folder.category === category.id),
-              ).map((category) => (
+                </button>
+              )
+            }
+            if (entry.kind === 'placeholder') {
+              return (
+                <span
+                  key="placeholder"
+                  className="edit-item placeholder"
+                  style={{ ...style, '--item-color': entry.chip.look.color } as CSSProperties}
+                  aria-hidden="true"
+                >
+                  <span className="fan-bubble" />
+                </span>
+              )
+            }
+            if (entry.kind === 'auto') {
+              return (
                 <button
-                  key={category.id}
+                  key={`auto-${entry.subjectId}`}
                   type="button"
-                  className="sort-link"
-                  disabled={!canAddFolder(path)}
-                  onClick={() => {
-                    add(
-                      {
-                        type: 'folder',
-                        id: newFolderId(config),
-                        label: category.label,
-                        emoji: category.emoji,
-                        color: category.color,
-                        category: category.id,
-                        children: [],
-                      },
-                      category.label,
+                  className="edit-item auto"
+                  style={{ ...style, '--item-color': entry.look.color } as CSSProperties}
+                  onClick={() =>
+                    save(
+                      addNode(config, path, { type: 'subject', id: entry.subjectId }),
+                      `« ${entry.look.label} » a maintenant sa place`,
                     )
-                    setSheet(null)
+                  }
+                  aria-label={`${entry.look.label}, arrivé tout seul : le fixer`}
+                >
+                  <BubbleFace
+                    pathId={`edit-arc-auto-${entry.subjectId}`}
+                    position={position}
+                    label={shortLabel(entry.look.label)}
+                    emoji={entry.look.emoji}
+                  />
+                </button>
+              )
+            }
+            const look = nodeLook(entry.node, data)
+            const isDragged = drag?.source === 'node' && drag.index === entry.index
+            const finger = isDragged ? fromAnchor(drag.client) : null
+            const itemStyle = {
+              ...style,
+              '--item-color': look.color,
+              ...(finger && { left: anchor.x + finger.x, top: anchor.y + finger.y }),
+            } as CSSProperties
+            const className = [
+              'edit-item',
+              isDragged && 'lifted',
+              isDragged && drag.overTray && 'leaving',
+              look.missing && 'missing',
+              entry.node.type === 'folder' && 'folder',
+            ]
+              .filter(Boolean)
+              .join(' ')
+            return (
+              <div key={nodeKey(entry.node)} className={className} style={itemStyle}>
+                <button
+                  type="button"
+                  className="edit-bubble"
+                  aria-label={entry.node.type === 'folder' ? `Ouvrir ${look.label}` : look.label}
+                  onClick={() => tapNode(entry.index)}
+                  {...nodeHandlers(entry.index)}
+                >
+                  <span className="edit-jiggle" style={{ animationDelay: `${(entry.index % 4) * -0.07}s` }}>
+                    <BubbleFace
+                      pathId={`edit-arc-${nodeKey(entry.node).replace(/[^a-z0-9]/gi, '-')}`}
+                      position={finger ?? position}
+                      label={shortLabel(look.label)}
+                      emoji={look.emoji}
+                    />
+                  </span>
+                </button>
+                {!drag && (
+                  <button
+                    type="button"
+                    className="edit-remove"
+                    style={badgeAt(position)}
+                    aria-label={`Retirer ${look.label}`}
+                    onClick={() =>
+                      save(removeAt(config, path, entry.index), `« ${look.label} » retiré de la roue`, true)
+                    }
+                  >
+                    −
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+
+        <div className="wheel-editor-side">
+          <p className="wheel-hint wheel-editor-hint">
+            {drag?.source === 'node'
+              ? 'Lâche à la nouvelle place, ou dans le bac pour retirer.'
+              : 'Glisse pour déplacer · touche un dossier pour l’ouvrir · appui long : options'}
+          </p>
+          {notice && (
+            <p className="wheel-notice wheel-toast" role="status">
+              {notice.text}
+              {notice.undo && (
+                <button
+                  type="button"
+                  className="wheel-undo"
+                  onClick={() => {
+                    if (notice.undo) saveWheelConfig(notice.undo)
+                    setNotice(null)
                   }}
                 >
-                  {category.emoji} Catégorie « {category.label} »
+                  Annuler
                 </button>
-              ))}
-              {[
-                { node: { type: 'tags' } as const, label: '🏷️ Le dossier « Étiquettes »' },
-                { node: { type: 'search' } as const, label: '⌨️ « Chercher »' },
-              ].map(({ node, label }) => {
-                const placed = placementOf(config, nodeKey(node))
-                return (
+              )}
+            </p>
+          )}
+          {total > WHEEL_MAX && (
+            <p className="wheel-hint">
+              {total} cases : au tri, la roue en montrera {WHEEL_MAX - 1} et « Plus… » pour la suite.
+            </p>
+          )}
+
+          <section
+            ref={tray}
+            className={
+              drag?.source === 'node'
+                ? drag.overTray
+                  ? 'wheel-tray drop hot'
+                  : 'wheel-tray drop'
+                : 'wheel-tray'
+            }
+          >
+            {drag?.source === 'node' ? (
+              <p className="wheel-tray-drop">
+                🗑 Glisser ici pour retirer « {nodeLook(dragged ?? { type: 'search' }, data).label} »
+              </p>
+            ) : (
+              <>
+                <header className="wheel-tray-top">
+                  <h2>À ajouter</h2>
+                  <div className="wheel-tabs" role="tablist">
+                    {(
+                      [
+                        ['tags', 'Étiquettes'],
+                        ['subjects', 'Sujets'],
+                        ['more', 'Dossiers'],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === value}
+                        className={tab === value ? 'wheel-tab chosen' : 'wheel-tab'}
+                        onClick={() => setTab(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </header>
+                <p className="wheel-tray-hint">
+                  Touche pour ajouter à la fin · maintiens puis glisse pour choisir la place
+                </p>
+                <div className="wheel-tray-body">
+                  {tab === 'tags' && (
+                    <div className="tray-chips">
+                      {tagChips.map(renderChip)}
+                      <button
+                        type="button"
+                        className="tray-chip create"
+                        onClick={() => setSheet({ kind: 'new-tag' })}
+                      >
+                        ＋ Nouvelle étiquette
+                      </button>
+                    </div>
+                  )}
+                  {tab === 'subjects' && (
+                    <>
+                      <input
+                        className="wheel-search"
+                        type="search"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder="Chercher un sujet"
+                        aria-label="Chercher un sujet"
+                      />
+                      {subjectGroups.map((group) => (
+                        <div key={group.category.id}>
+                          <h3 className="tray-group">
+                            {group.category.emoji} {group.category.label}
+                          </h3>
+                          <div className="tray-chips">{group.chips.map(renderChip)}</div>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  {tab === 'more' && (
+                    <div className="tray-chips">
+                      <button
+                        type="button"
+                        className="tray-chip create"
+                        disabled={!canAddFolder(path)}
+                        onClick={() => setSheet({ kind: 'new-folder' })}
+                      >
+                        📁 Nouveau dossier
+                      </button>
+                      {moreChips.map(renderChip)}
+                    </div>
+                  )}
+                </div>
+                <footer className="wheel-tray-links">
                   <button
-                    key={node.type}
                     type="button"
                     className="sort-link"
-                    disabled={placed?.join('/') === path.join('/')}
+                    disabled={!custom}
                     onClick={() => {
-                      save(addNode(config, path, node), `${label} est ici`)
-                      setSheet(null)
+                      if (window.confirm('Revenir à la roue de départ ? Tes réglages seront perdus.')) {
+                        void resetWheelConfig()
+                        setPath([])
+                        setNotice({ text: 'Roue de départ remise.', undo: null })
+                      }
                     }}
                   >
-                    {label}
-                    {placed && placed.join('/') !== path.join('/') && <small> (déplacé ici)</small>}
+                    Roue de départ
                   </button>
-                )
-              })}
-            </div>
-          )}
-        </BottomSheet>
+                  <button type="button" className="sort-link" onClick={onOpenList}>
+                    Ancienne version (liste)
+                  </button>
+                </footer>
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {drag?.source === 'chip' && (
+        <span
+          className="tray-ghost"
+          style={
+            { left: drag.client.x, top: drag.client.y, '--item-color': drag.chip.look.color } as CSSProperties
+          }
+          aria-hidden="true"
+        >
+          <span className="fan-bubble">
+            <span className="fan-emoji">{drag.chip.look.emoji}</span>
+          </span>
+        </span>
       )}
 
-      {sheet?.kind === 'new-tag' && (
-        <CreateTagSheet
-          onClose={() => setSheet(null)}
-          onCreate={async (label, kind) => {
-            const { tag } = await createTag({ label, kind })
-            addQuickTag(tag)
-            add({ type: 'tag', id: tag.id }, tag.label)
-          }}
-        />
-      )}
-
-      {sheet?.kind === 'new-folder' && (
-        <BottomSheet title="Nouveau dossier" onClose={() => setSheet(null)}>
-          <FolderForm
-            initial={{ label: '', emoji: '📁', color: '#9D7BD8' }}
-            submitLabel="Créer"
-            onCancel={() => setSheet(null)}
-            onSubmit={(fields) => {
-              const id = newFolderId(config)
-              save(
-                addNode(config, path, { type: 'folder', id, ...fields, children: [] }),
-                `Dossier « ${fields.label} » créé`,
-              )
-              setSheet(null)
-            }}
-          />
-        </BottomSheet>
-      )}
-
-      {sheet?.kind === 'actions' && sheetNode && (
-        <BottomSheet title={lookOf(sheetNode).label} onClose={() => setSheet(null)}>
+      {sheet?.kind === 'case' && sheetNode && (
+        <BottomSheet title={nodeLook(sheetNode, data).label} onClose={() => setSheet(null)}>
+          <p className="wheel-hint">{nodeLook(sheetNode, data).detail}</p>
           <div className="wheel-other">
             {sheetNode.type === 'folder' && (
               <>
-                <button type="button" className="sort-link" onClick={() => setPath([...path, sheetNode.id])}>
+                <button
+                  type="button"
+                  className="sort-link"
+                  onClick={() => {
+                    setSheet(null)
+                    setPath([...path, sheetNode.id])
+                  }}
+                >
                   📂 Ouvrir
                 </button>
                 <button
@@ -500,54 +763,32 @@ export function WheelSettings({ onClose }: { onClose: () => void }) {
                 </button>
               </>
             )}
+            {path.length > 0 && (
+              <button
+                type="button"
+                className="sort-link"
+                disabled={!canMoveTo(config, path, sheet.index, [])}
+                onClick={() => {
+                  save(moveTo(config, path, sheet.index, []), 'Mis dans la roue de départ', true)
+                  setSheet(null)
+                }}
+              >
+                ⭐ Mettre dans la roue de départ
+              </button>
+            )}
             <button
               type="button"
               className="sort-link"
               onClick={() => setSheet({ kind: 'move', index: sheet.index })}
             >
-              ↗︎ Déplacer dans un autre dossier
-            </button>
-            <button
-              type="button"
-              className="sort-link"
-              disabled={sheet.index === 0}
-              onClick={() => {
-                save(reorder(config, path, sheet.index, 0))
-                setSheet(null)
-              }}
-            >
-              ⤓ Première case (près du pouce)
-            </button>
-            <button
-              type="button"
-              className="sort-link"
-              disabled={sheet.index === here.length - 1}
-              onClick={() => {
-                save(reorder(config, path, sheet.index, here.length - 1))
-                setSheet(null)
-              }}
-            >
-              ⤒ Dernière case (tout en haut)
+              ↗︎ Déplacer dans un dossier
             </button>
             <button
               type="button"
               className="sort-link danger"
               onClick={() => {
-                const inside = sheetNode.type === 'folder' ? sheetNode.children.length : 0
-                if (
-                  inside > 0 &&
-                  !window.confirm(
-                    `Retirer « ${lookOf(sheetNode).label} » et ses ${plural(inside, 'case')} de la roue ?`,
-                  )
-                ) {
-                  return
-                }
-                save(
-                  removeAt(config, path, sheet.index),
-                  sheetNode.type === 'subject'
-                    ? `« ${lookOf(sheetNode).label} » n’est plus dans la roue (toujours dans Chercher).`
-                    : `« ${lookOf(sheetNode).label} » retiré de la roue.`,
-                )
+                const label = nodeLook(sheetNode, data).label
+                save(removeAt(config, path, sheet.index), `« ${label} » retiré de la roue`, true)
                 setSheet(null)
               }}
             >
@@ -572,11 +813,11 @@ export function WheelSettings({ onClose }: { onClose: () => void }) {
       )}
 
       {sheet?.kind === 'move' && sheetNode && (
-        <BottomSheet title={`Déplacer « ${lookOf(sheetNode).label} »`} onClose={() => setSheet(null)}>
+        <BottomSheet title={`Déplacer « ${nodeLook(sheetNode, data).label} »`} onClose={() => setSheet(null)}>
           <div className="wheel-other">
             {[
               { path: [] as string[], label: 'Roue de départ', emoji: '🎡' },
-              ...allFolders(config).map(({ path: to, folder }) => ({
+              ...folders.map(({ path: to, folder }) => ({
                 path: to,
                 label: folder.label,
                 emoji: folder.emoji,
@@ -589,7 +830,11 @@ export function WheelSettings({ onClose }: { onClose: () => void }) {
                 style={{ paddingLeft: 12 + target.path.length * 16 }}
                 disabled={!canMoveTo(config, path, sheet.index, target.path)}
                 onClick={() => {
-                  save(moveTo(config, path, sheet.index, target.path), `Déplacé dans « ${target.label} »`)
+                  save(
+                    moveTo(config, path, sheet.index, target.path),
+                    `Déplacé dans « ${target.label} »`,
+                    true,
+                  )
                   setSheet(null)
                 }}
               >
@@ -599,64 +844,35 @@ export function WheelSettings({ onClose }: { onClose: () => void }) {
           </div>
         </BottomSheet>
       )}
+
+      {sheet?.kind === 'new-folder' && (
+        <BottomSheet title="Nouveau dossier" onClose={() => setSheet(null)}>
+          <FolderForm
+            initial={{ label: '', emoji: '📁', color: '#9D7BD8' }}
+            submitLabel="Créer"
+            onCancel={() => setSheet(null)}
+            onSubmit={(fields) => {
+              const id = newFolderId(config)
+              save(
+                addNode(config, path, { type: 'folder', id, ...fields, children: [] }),
+                `Dossier « ${fields.label} » créé`,
+              )
+              setSheet(null)
+            }}
+          />
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'new-tag' && (
+        <CreateTagSheet
+          onClose={() => setSheet(null)}
+          onCreate={async (label, kind) => {
+            const { tag } = await createTag({ label, kind })
+            addQuickTag(tag)
+            save(addNode(config, path, { type: 'tag', id: tag.id }), `« ${tag.label} » créée et ajoutée`)
+          }}
+        />
+      )}
     </main>
-  )
-}
-
-/** Petit rappel pour un dossier de catégorie vide : il choisit alors la catégorie. */
-function lookOfCategory(config: WheelConfig, path: string[]): string {
-  if (path[0] === TAGS_PATH) return ''
-  const folders = allFolders(config)
-  const folder = folders.find((item) => item.path.join('/') === path.join('/'))?.folder
-  return folder?.category ? ' Pendant le tri, il donne directement sa catégorie à la photo.' : ''
-}
-
-function PickRow({
-  emoji,
-  label,
-  status,
-  onPick,
-}: {
-  emoji: string
-  label: string
-  status: { here: boolean; text: string }
-  onPick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      className={status.here ? 'wheel-pick here' : 'wheel-pick'}
-      onClick={onPick}
-      disabled={status.here}
-    >
-      <span aria-hidden="true">{emoji}</span>
-      <span className="wheel-pick-label">{label}</span>
-      <small>{status.text}</small>
-    </button>
-  )
-}
-
-function BottomSheet({
-  title,
-  onClose,
-  children,
-}: {
-  title: string
-  onClose: () => void
-  children: ReactNode
-}) {
-  return (
-    <div className="wheel-sheet-layer">
-      <button type="button" className="wheel-sheet-backdrop" onClick={onClose} aria-label="Fermer" />
-      <div className="wheel-sheet" role="dialog" aria-label={title}>
-        <header>
-          <h2>{title}</h2>
-          <button type="button" className="sort-back" onClick={onClose} aria-label="Fermer">
-            ✕
-          </button>
-        </header>
-        <div className="wheel-sheet-body">{children}</div>
-      </div>
-    </div>
   )
 }
