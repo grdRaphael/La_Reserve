@@ -535,6 +535,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           .filter((entry, index) => index === 0 || entry.score >= AI_HAND_SCORE)
           .slice(0, 3)
           .map((entry) => entry.tagId),
+        aiLeader: aiPick,
         fromBurst: subjectsOfBurst(current.burstId),
         recent,
         counts,

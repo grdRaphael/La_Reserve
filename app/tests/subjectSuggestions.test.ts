@@ -58,6 +58,16 @@ describe('suggestions de sujets', () => {
     ])
   })
 
+  it('met en premier le sujet dont l’IA est sûre, même devant le dossier', () => {
+    const result = suggestSubjects({
+      ...base,
+      fromFolder: ['lion', 'zebre'],
+      fromAi: ['rhinoceros', 'hippopotame'],
+      aiLeader: 'rhinoceros',
+    })
+    expect(result.slice(0, 4).map((s) => s.id)).toEqual(['rhinoceros', 'lion', 'zebre', 'hippopotame'])
+  })
+
   it('ignore une suggestion du dossier qui n’est pas dans la catégorie choisie', () => {
     const result = suggestSubjects({ ...base, category: 'landscapes', fromFolder: ['lion'] })
     expect(result.map((s) => s.id)).not.toContain('lion')
