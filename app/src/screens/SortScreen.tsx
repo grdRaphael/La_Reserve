@@ -66,7 +66,6 @@ import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
-import { OptionArc } from './sort/OptionArc'
 import { PhotoTags } from './sort/PhotoTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
@@ -855,26 +854,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         {wheel && fan && (wheelStyle === 'arc' || wheelStyle === 'arc-glass') && (
           <ArcWheel
             skin={wheelStyle === 'arc-glass' ? 'glass' : 'marble'}
-            items={fan.items}
-            side={wheel.side}
-            level={`${wheel.path.join('/')}#${wheel.page}`}
-            caption={fanCaption}
-            appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
-            onPick={tapWheel}
-            onLongPress={(index) => {
-              const item = fan.items[index]
-              if (item && caseKey(item)) {
-                vibrate()
-                setCaseMenu(item)
-              }
-            }}
-            onClose={() => {
-              if (performance.now() - wheel.openedAt > 350) setWheel(null)
-            }}
-          />
-        )}
-        {wheel && fan && wheelStyle === 'option' && (
-          <OptionArc
             items={fan.items}
             side={wheel.side}
             level={`${wheel.path.join('/')}#${wheel.page}`}

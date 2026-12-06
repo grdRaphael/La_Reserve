@@ -2844,8 +2844,7 @@ img.emoji-3d {
 }
 
 /* ── Grand arc (retour du 06/12) : de grandes bulles sur toute la hauteur, côté pouce ── */
-.arc-layer,
-.option-layer {
+.arc-layer {
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -2857,8 +2856,7 @@ img.emoji-3d {
 }
 
 /* Un voile sombre du côté de l'arc : les noms se lisent sur n'importe quelle photo. */
-.arc-layer.right,
-.option-layer.right {
+.arc-layer.right {
   background: linear-gradient(
     to left,
     rgb(12 8 26 / 0.92) 0,
@@ -2867,8 +2865,7 @@ img.emoji-3d {
   );
 }
 
-.arc-layer.left,
-.option-layer.left {
+.arc-layer.left {
   background: linear-gradient(
     to right,
     rgb(12 8 26 / 0.92) 0,
@@ -3038,73 +3035,9 @@ img.emoji-3d {
   scale: 1;
 }
 
-/* La molette (retour du 06/12) : l'Option Wheel de React Bits, du côté du pouce. Ses
-   propres styles arrivent après les nôtres : sélecteurs à deux classes pour passer devant. */
-.option-column {
-  position: absolute;
-  top: 6%;
-  bottom: 6%;
-  width: 82%;
-}
-
-.option-layer.right .option-column {
-  right: 0;
-}
-
-.option-layer.left .option-column {
-  left: 0;
-}
-
-.option-layer .option-wheel__item {
-  font-weight: 800;
-  letter-spacing: 0.01em;
-}
-
-.option-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 16px 6px 8px;
-  border-radius: 999px;
-  transition:
-    background 160ms ease,
-    color 160ms ease;
-}
-
-.option-layer.right .option-row {
-  flex-direction: row-reverse;
-  padding: 6px 8px 6px 16px;
-}
-
-.option-layer .option-wheel__item--selected .option-row {
-  background: #fff;
-  color: #1b1530;
-  box-shadow: 0 10px 26px rgb(0 0 0 / 0.35);
-}
-
-.option-layer img.emoji-3d.option-emoji,
-.option-emoji {
-  width: 1.9em;
-  height: 1.9em;
-  font-size: inherit;
-  vertical-align: middle;
-}
-
-.option-check {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--ok, #2ec4b6);
-  color: #fff;
-  font-size: 13px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .arc-item,
-  .arc-layer,
-  .option-layer {
+  .arc-layer {
     animation: none;
   }
 }
