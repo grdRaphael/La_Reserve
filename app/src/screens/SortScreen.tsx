@@ -79,6 +79,7 @@ import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
+import { DEMO_MS, DEMO_TOKENS, type Demo, DevMenu, demoSession } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
@@ -342,6 +343,32 @@ export function SortScreen({
       return { count, at: now, key: previous.key + 1 }
     })
   }, [])
+
+  /** Une animation rejouée pour l'essayer (bouton à côté du numéro de version). */
+  const [demo, setDemo] = useState<Demo['kind'] | null>(null)
+  useEffect(() => {
+    const ms = demo && DEMO_MS[demo]
+    if (!ms) return
+    const timer = setTimeout(() => setDemo(null), ms)
+    return () => clearTimeout(timer)
+  }, [demo])
+  const playDemo = (next: Demo) => {
+    const card = document.querySelector('.sort-card.on-top') as HTMLElement | null
+    const giraffe = subjects.find((subject) => subject.id === 'girafe')
+    setDemo(next.kind)
+    if (next.kind === 'milestone') setCelebrations((queued) => [...queued, next.milestone])
+    else if (next.kind === 'tutorial') setShowTutorial(true)
+    else if (next.kind === 'later') setLater((key) => key + 1)
+    // « at: 0 » : la prochaine vraie photo repart d'un combo neuf.
+    else if (next.kind === 'combo') setCombo(({ key }) => ({ count: 5, at: 0, key: key + 1 }))
+    else if (next.kind === 'sticker') {
+      burstFrom(card, [giraffe?.color ?? '#E76F51'])
+      cheer('🦒', giraffe?.color ?? '#E76F51')
+    } else if (next.kind === 'waouh' || next.kind === 'expo') {
+      burstFrom(card, ['#F2A93B', '#FF8FAB'], true)
+      cheer(next.kind === 'expo' ? '🖼️' : '😍', '#FF8FAB')
+    }
+  }
 
   /** Photo suivante, en notant le temps d'affichage (avec « ?mesures »). */
   const moveOn = useCallback(() => {
@@ -838,6 +865,14 @@ export function SortScreen({
       at: draft.categoryAt,
     })
   }
+  if (demo === 'sticker')
+    stickers.push({
+      key: 'demo',
+      emoji: '🦒',
+      label: 'Girafe',
+      color: '#E76F51',
+      at: freeSpot(stickers.map(({ at }) => at)),
+    })
   const fan = wheel ? fanGeometry(wheel, wheelSource, wheelStyle, bubble.item) : null
   /** Le chemin dans la roue (« Animaux », « Big Five ») ; rien à la racine. */
   const trail = wheel ? wheelTrail(wheelConfig, wheel.path).filter(Boolean) : []
@@ -859,7 +894,9 @@ export function SortScreen({
         <button type="button" className="glass-round" onClick={onClose} aria-label="Retour à l'accueil">
           <CloseIcon />
         </button>
-        <VersionTag />
+        <VersionTag>
+          <DevMenu subjects={subjects} onPlay={playDemo} />
+        </VersionTag>
         <div className="sort-tools">
           <button
             type="button"
@@ -1094,7 +1131,7 @@ export function SortScreen({
             ...(draft?.subjects.flatMap((chosen) => (chosen.at ? [chosen.at] : [])) ?? []),
             ...(draft?.categoryAt ? [draft.categoryAt] : []),
           ])}
-          shinyId={aiMode === 'shiny' ? aiPick : null}
+          shinyId={demo === 'shiny' ? (hand[0]?.id ?? null) : aiMode === 'shiny' ? aiPick : null}
           autoPlay={
             aiMode === 'auto' && current && ai?.confident ? { id: ai.confident, key: current.id } : null
           }
@@ -1196,6 +1233,23 @@ export function SortScreen({
           subjects={subjects}
           onAgain={() => setSessionDialog('start')}
           onHome={onClose}
+        />
+      )}
+      {demo === 'start' && (
+        <SessionStart
+          lastGoal={lastGoal}
+          remaining={state.remaining}
+          onStart={() => setDemo(null)}
+          onClose={() => setDemo(null)}
+        />
+      )}
+      {demo === 'end' && (
+        <SessionEnd
+          session={demoSession()}
+          tokens={DEMO_TOKENS}
+          subjects={subjects}
+          onAgain={() => setDemo(null)}
+          onHome={() => setDemo(null)}
         />
       )}
       {celebrations[0] && (

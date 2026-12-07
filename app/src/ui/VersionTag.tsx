@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react'
 import { useFreshVersion, VERSION } from '../lib/version'
 
 /**
  * Le numéro de version, en petit (demande du 07/12), pendant le développement. Quand une plus
- * récente est prête, il devient un bouton qui l'affiche.
+ * récente est prête, il devient un bouton qui l'affiche. `children` : le bouton d'essai, à côté.
  */
-export function VersionTag() {
+export function VersionTag({ children }: { children?: ReactNode }) {
   const fresh = useFreshVersion()
   if (!VERSION) return null
   return (
@@ -14,7 +15,10 @@ export function VersionTag() {
           {VERSION} · Mettre à jour
         </button>
       ) : (
-        VERSION
+        <>
+          {VERSION}
+          {children}
+        </>
       )}
     </div>
   )
