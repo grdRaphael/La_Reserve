@@ -3,6 +3,7 @@ import type { HealthResponse } from '../../shared/health'
 import { apiGet } from '../lib/api'
 import { Emoji } from '../ui/Emoji'
 import { BackupPanel } from './BackupPanel'
+import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 
 type Status = { state: 'loading' } | { state: 'ready'; health: HealthResponse } | { state: 'error' }
 
@@ -13,17 +14,8 @@ const LABELS: Record<keyof HealthResponse['checks'], string> = {
 }
 
 /** Accueil provisoire : état de l'app et accès au tri (la Réserve viendra plus tard). */
-export function Home({
-  onStart,
-  onOpenTags,
-  onOpenTrash,
-  onOpenWheel,
-}: {
-  onStart: () => void
-  onOpenTags: () => void
-  onOpenTrash: () => void
-  onOpenWheel: () => void
-}) {
+export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target: SettingsTarget) => void }) {
+  const [settings, setSettings] = useState(false)
   const [status, setStatus] = useState<Status>({ state: 'loading' })
 
   useEffect(() => {
@@ -43,14 +35,17 @@ export function Home({
       <button type="button" className="primary" onClick={onStart}>
         Commencer le tri
       </button>
-      <button type="button" className="sort-link" onClick={onOpenTags}>
+      <button type="button" className="sort-link" onClick={() => onOpen('tags')}>
         <Emoji char="🏷️" /> Mes tags
       </button>
-      <button type="button" className="sort-link" onClick={onOpenWheel}>
+      <button type="button" className="sort-link" onClick={() => onOpen('wheel')}>
         <Emoji char="🎡" /> Ma roue
       </button>
-      <button type="button" className="sort-link" onClick={onOpenTrash}>
+      <button type="button" className="sort-link" onClick={() => onOpen('trash')}>
         <Emoji char="🗑️" /> Corbeille
+      </button>
+      <button type="button" className="sort-link" onClick={() => setSettings(true)}>
+        <Emoji char="⚙️" /> Réglages
       </button>
 
       <section className="status" aria-live="polite">
@@ -72,6 +67,8 @@ export function Home({
       </section>
 
       <BackupPanel />
+
+      {settings && <SettingsPage onClose={() => setSettings(false)} onOpen={onOpen} />}
 
       <p className="hint">Sur iPhone : Partager → « Sur l'écran d'accueil » pour installer l'app.</p>
     </main>

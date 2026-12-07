@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Home } from './screens/Home'
 import { SortScreen } from './screens/SortScreen'
 import { TagsScreen } from './screens/TagsScreen'
@@ -36,23 +36,33 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  // Combien d'écrans de l'app sont empilés derrière celui-ci : « fermer » revient à
+  // l'écran d'où l'on vient (le tri, si la roue a été ouverte depuis les réglages du tri).
+  const depth = useRef(0)
+
+  useEffect(() => {
+    const onPop = () => {
+      depth.current = Math.max(0, depth.current - 1)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
   const go = useCallback((target: Screen) => {
     window.history.pushState(null, '', PATHS[target] + window.location.search)
+    depth.current += 1
     setScreen(target)
   }, [])
 
-  if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpenWheel={() => go('wheel')} />
-  if (screen === 'tags') return <TagsScreen onClose={() => go('home')} />
-  if (screen === 'trash') return <TrashScreen onClose={() => go('home')} />
-  if (screen === 'wheel')
-    return <WheelSettings onClose={() => go('home')} onOpenList={() => go('wheelList')} />
-  if (screen === 'wheelList') return <WheelSettingsList onClose={() => go('wheel')} />
-  return (
-    <Home
-      onStart={() => go('sort')}
-      onOpenTags={() => go('tags')}
-      onOpenTrash={() => go('trash')}
-      onOpenWheel={() => go('wheel')}
-    />
-  )
+  const back = useCallback(() => {
+    if (depth.current > 0) window.history.back()
+    else go('home')
+  }, [go])
+
+  if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
+  if (screen === 'tags') return <TagsScreen onClose={back} />
+  if (screen === 'trash') return <TrashScreen onClose={back} />
+  if (screen === 'wheel') return <WheelSettings onClose={back} onOpenList={() => go('wheelList')} />
+  if (screen === 'wheelList') return <WheelSettingsList onClose={back} />
+  return <Home onStart={() => go('sort')} onOpen={go} />
 }

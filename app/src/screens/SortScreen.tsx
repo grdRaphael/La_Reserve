@@ -60,6 +60,8 @@ import {
 } from '../lib/wheel'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
+import { GearIcon } from './settings/SettingsIcons'
+import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
 import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
@@ -143,7 +145,15 @@ type Gesture = {
  * Rien n'est enregistré avant la décision ; tout part alors dans la boîte d'envoi, même
  * sans réseau. Les photos arrivent dans l'ordre tiré au hasard à l'import (ticket n°16).
  */
-export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOpenWheel: () => void }) {
+export function SortScreen({
+  onClose,
+  onOpen,
+}: {
+  onClose: () => void
+  onOpen: (target: SettingsTarget) => void
+}) {
+  const onOpenWheel = () => onOpen('wheel')
+  const [showSettings, setShowSettings] = useState(false)
   const { queue, state } = usePhotoQueue()
   const sync = useSyncExternalStore(outbox.subscribe, outbox.getState)
   const {
@@ -839,6 +849,14 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           >
             <HistoryIcon />
           </button>
+          <button
+            type="button"
+            className="glass-round"
+            onClick={() => setShowSettings(true)}
+            aria-label="Réglages"
+          >
+            <GearIcon size={22} />
+          </button>
         </div>
       </header>
 
@@ -1122,6 +1140,13 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             setPileSheet(null)
           }}
           onClose={() => setPileSheet(null)}
+        />
+      )}
+      {showSettings && (
+        <SettingsPage
+          onClose={() => setShowSettings(false)}
+          onOpen={onOpen}
+          onReplayTutorial={() => setShowTutorial(true)}
         />
       )}
       {showTutorial && current && sessionDialog === null && !celebrations[0] && (

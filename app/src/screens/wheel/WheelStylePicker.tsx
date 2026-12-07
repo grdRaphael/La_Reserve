@@ -2,7 +2,7 @@ import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
 import { WHEEL_STYLES, type WheelStyleId } from '../../lib/wheelStyles'
 
 /** Petit dessin de chaque style : le doigt (point blanc) et les cases autour. */
-function Schematic({ id }: { id: WheelStyleId }) {
+export function Schematic({ id }: { id: WheelStyleId }) {
   const dots = (count: number, radius: number, from: number, sweep: number) =>
     Array.from({ length: count }, (_, index) => {
       const angle = ((from + (sweep * index) / Math.max(1, count - (sweep >= 360 ? 0 : 1))) * Math.PI) / 180

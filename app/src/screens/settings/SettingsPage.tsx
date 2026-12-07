@@ -1,0 +1,482 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { ASPECT_TOOLS, FOCUS_TOOL } from '../../../shared/aspects'
+import type { BackupInfo } from '../../../shared/backup'
+import type { HealthResponse } from '../../../shared/health'
+import { useAiStore } from '../../lib/aiStore'
+import { apiGet } from '../../lib/api'
+import { exportCsv, exportJson } from '../../lib/backupClient'
+import { setAiMode, useAiMode } from '../../lib/useAiMode'
+import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
+import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
+import { WHEEL_STYLES } from '../../lib/wheelStyles'
+import { TOOL_ICONS } from '../sort/PhotoDial'
+import { resetTutorial } from '../sort/Tutorial'
+import { AI_MODE_CHOICES } from '../wheel/AiModePicker'
+import { Schematic } from '../wheel/WheelStylePicker'
+import {
+  BinIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloudIcon,
+  DownloadIcon,
+  HandIcon,
+  HelpIcon,
+  PaletteIcon,
+  ServerIcon,
+  SparklesIcon,
+  SpeakerIcon,
+  TagIcon,
+  WheelIcon,
+} from './SettingsIcons'
+
+/** Les écrans que la page Réglages ouvre (ils remplacent l'écran en cours). */
+export type SettingsTarget = 'wheel' | 'tags' | 'trash'
+
+/** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
+type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
+
+type Page = 'root' | 'wheel-style'
+
+/**
+ * La page Réglages (retour du 07/12) : tous les réglages au même endroit, en plein écran,
+ * sur le modèle de l'app Réglages de l'iPhone (Apple, Human Interface Guidelines) :
+ * - des groupes arrondis sur un fond sombre, un titre de section au-dessus, une phrase
+ *   d'explication en dessous, plutôt qu'un texte d'aide dans chaque ligne ;
+ * - une ligne = 44 pt au moins, une pastille de couleur, un nom, et à droite soit un
+ *   interrupteur, soit la valeur choisie et un chevron, soit une coche ;
+ * - une seule couleur d'accent (l'ambre de l'app) pour ce qui est actif ou cliquable.
+ * L'appui long sur la roue ouvre toujours l'éditeur de la roue : on ne change pas ce que
+ * l'amie connaît déjà.
+ */
+export function SettingsPage({
+  onClose,
+  onOpen,
+  onReplayTutorial,
+}: {
+  onClose: () => void
+  onOpen: (target: SettingsTarget) => void
+  /** Depuis le tri : le tutoriel se relance tout de suite. Sinon : au prochain tri. */
+  onReplayTutorial?: () => void
+}) {
+  const [page, setPage] = useState<Page>('root')
+  const [direction, setDirection] = useState<'push' | 'pop' | 'enter'>('enter')
+  const done = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    done.current?.focus({ preventScroll: true })
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const go = (next: Page) => {
+    setDirection(next === 'root' ? 'pop' : 'push')
+    setPage(next)
+  }
+
+  return (
+    <div className="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <header className="settings-bar">
+        {page !== 'root' ? (
+          <button type="button" className="settings-back" onClick={() => go('root')}>
+            <ChevronLeftIcon size={22} />
+            Réglages
+          </button>
+        ) : (
+          <span />
+        )}
+        <span className="settings-bar-title" aria-hidden="true">
+          {page === 'root' ? '' : 'Style de la roue'}
+        </span>
+        <button ref={done} type="button" className="settings-done" onClick={onClose}>
+          OK
+        </button>
+      </header>
+      <div key={page} className={`settings-scroll is-${direction}`}>
+        {page === 'root' ? (
+          <RootPage onPage={go} onOpen={onOpen} onClose={onClose} onReplayTutorial={onReplayTutorial} />
+        ) : (
+          <WheelStylePage />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function RootPage({
+  onPage,
+  onOpen,
+  onClose,
+  onReplayTutorial,
+}: {
+  onPage: (page: Page) => void
+  onOpen: (target: SettingsTarget) => void
+  onClose: () => void
+  onReplayTutorial?: () => void
+}) {
+  const style = useWheelStyle()
+  const aiMode = useAiMode()
+  const { quota } = useAiStore()
+  const { tools, sound } = usePhotoTools()
+  const [replayed, setReplayed] = useState(false)
+  const styleLabel = WHEEL_STYLES.find((entry) => entry.id === style)?.label ?? ''
+  const paused = quota?.state === 'paused'
+
+  return (
+    <>
+      <h1 id="settings-title" className="settings-title">
+        Réglages
+      </h1>
+
+      <Group title="Roue" footer="Un appui long sur la roue, pendant le tri, ouvre aussi les cases.">
+        <Row
+          icon={<PaletteIcon />}
+          tone="amber"
+          label="Style"
+          value={styleLabel}
+          chevron
+          onClick={() => onPage('wheel-style')}
+        />
+        <Row
+          icon={<WheelIcon />}
+          tone="amber"
+          label="Cases de la roue"
+          chevron
+          onClick={() => onOpen('wheel')}
+        />
+      </Group>
+
+      <Group
+        title="Règle sous la photo"
+        footer="Le bouton rond à droite de la règle passe d’un réglage allumé à l’autre. La mise au point reste toujours là."
+      >
+        {ASPECT_TOOLS.map((tool) => {
+          const locked = tool.id === FOCUS_TOOL.id
+          return (
+            <Row
+              key={tool.id}
+              icon={TOOL_ICONS[tool.id]}
+              tone="blue"
+              label={tool.label}
+              detail={tool.stops
+                .filter((stop) => stop.label !== '—')
+                .map((stop) => stop.label)
+                .join(' · ')}
+              toggle={{
+                checked: locked || tools.includes(tool.id),
+                disabled: locked,
+                onChange: () => togglePhotoTool(tool.id),
+              }}
+            />
+          )
+        })}
+        <Row
+          icon={<SpeakerIcon />}
+          tone="gray"
+          label="Cliquetis"
+          detail="Muet quand l’iPhone est en silencieux"
+          toggle={{ checked: sound, onChange: (on) => setDialSound(on) }}
+        />
+      </Group>
+
+      <Group
+        title="Suggestions par IA"
+        footer={
+          paused
+            ? 'L’offre gratuite du jour est épuisée : l’IA est en pause jusqu’à demain, le tri continue à la main.'
+            : 'L’IA reste dans l’offre gratuite : si elle est épuisée, elle se met en pause jusqu’au lendemain.'
+        }
+        radio="Suggestions par IA"
+      >
+        {AI_MODE_CHOICES.map((mode) => (
+          <Row
+            key={mode.id}
+            icon={mode.id === 'off' ? <HandIcon /> : <SparklesIcon />}
+            tone={mode.id === 'off' ? 'gray' : 'violet'}
+            label={mode.label}
+            detail={mode.hint}
+            checked={aiMode === mode.id}
+            onClick={() => setAiMode(mode.id)}
+          />
+        ))}
+      </Group>
+
+      <Group title="Photos">
+        <Row icon={<TagIcon />} tone="green" label="Mes tags" chevron onClick={() => onOpen('tags')} />
+        <Row icon={<BinIcon />} tone="red" label="Corbeille" chevron onClick={() => onOpen('trash')} />
+      </Group>
+
+      <BackupGroup />
+
+      <Group
+        title="Aide"
+        footer={
+          replayed && !onReplayTutorial ? 'Le tutoriel reviendra à la prochaine ouverture du tri.' : undefined
+        }
+      >
+        <Row
+          icon={<HelpIcon />}
+          tone="gray"
+          label="Revoir le tutoriel"
+          action
+          onClick={() => {
+            resetTutorial()
+            setReplayed(true)
+            if (onReplayTutorial) {
+              onReplayTutorial()
+              onClose()
+            }
+          }}
+        />
+      </Group>
+
+      <AboutGroup />
+    </>
+  )
+}
+
+function WheelStylePage() {
+  const style = useWheelStyle()
+  const chosen = WHEEL_STYLES.find((entry) => entry.id === style)
+  return (
+    <Group footer={chosen?.hint} radio="Style de la roue">
+      {WHEEL_STYLES.map((entry) => (
+        <Row
+          key={entry.id}
+          icon={<Schematic id={entry.id} />}
+          tone="schematic"
+          label={entry.label}
+          checked={entry.id === style}
+          onClick={() => setWheelStyle(entry.id)}
+        />
+      ))}
+    </Group>
+  )
+}
+
+/** Sauvegarde (ticket n°27) : la date de la dernière, et les exports d'un tap. */
+function BackupGroup() {
+  const [latest, setLatest] = useState<BackupInfo | null | undefined>(undefined)
+  const [busy, setBusy] = useState<'csv' | 'json' | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    apiGet<{ backups: BackupInfo[] }>('/api/backups')
+      .then(({ backups }) => live && setLatest(backups[0] ?? null))
+      .catch(() => live && setLatest(null))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const run = async (kind: 'csv' | 'json') => {
+    setBusy(kind)
+    setFailed(false)
+    try {
+      await (kind === 'csv' ? exportCsv() : exportJson())
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Group
+      title="Sauvegarde"
+      footer={
+        failed
+          ? 'L’export a échoué. Vérifie la connexion et réessaie.'
+          : 'Une sauvegarde se fait toute seule chaque semaine sur le serveur.'
+      }
+    >
+      <Row
+        icon={<CloudIcon />}
+        tone="teal"
+        label="Dernière sauvegarde"
+        value={
+          latest === undefined
+            ? '…'
+            : latest
+              ? new Date(latest.uploadedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+              : 'Aucune'
+        }
+      />
+      <Row
+        icon={<DownloadIcon />}
+        tone="teal"
+        label={busy === 'csv' ? 'Export en cours…' : 'Exporter pour Excel'}
+        action
+        disabled={busy !== null}
+        onClick={() => run('csv')}
+      />
+      <Row
+        icon={<DownloadIcon />}
+        tone="teal"
+        label={busy === 'json' ? 'Export en cours…' : 'Sauvegarde complète'}
+        action
+        disabled={busy !== null}
+        onClick={() => run('json')}
+      />
+    </Group>
+  )
+}
+
+function AboutGroup() {
+  const [health, setHealth] = useState<HealthResponse | null | undefined>(undefined)
+
+  useEffect(() => {
+    let live = true
+    apiGet<HealthResponse>('/api/health', [503])
+      .then((value) => live && setHealth(value))
+      .catch(() => live && setHealth(null))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const up = health ? Object.values(health.checks).every(Boolean) : false
+  return (
+    <Group title="À propos" footer="La Réserve — trier ses photos de voyage comme on joue.">
+      <Row
+        icon={<ServerIcon />}
+        tone="gray"
+        label="Serveur"
+        value={
+          <span className="settings-status">
+            {health !== undefined && <span className={up ? 'settings-dot ok' : 'settings-dot ko'} />}
+            {health === undefined ? '…' : up ? 'En ligne' : 'Indisponible'}
+          </span>
+        }
+      />
+      {health && <Row icon={<ServerIcon />} tone="gray" label="Environnement" value={health.env} />}
+    </Group>
+  )
+}
+
+// ── Les briques : un groupe arrondi et ses lignes ──────────────────────────
+
+function Group({
+  title,
+  footer,
+  radio,
+  children,
+}: {
+  /** Absent sur une sous-page : son titre est déjà dans la barre du haut. */
+  title?: string
+  footer?: string
+  /** Un groupe de choix exclusifs : annoncé comme tel aux lecteurs d'écran. */
+  radio?: string
+  children: ReactNode
+}) {
+  return (
+    <section className={title ? 'settings-group' : 'settings-group is-untitled'}>
+      {title && <h2 className="settings-group-title">{title}</h2>}
+      {radio ? (
+        <div className="settings-list" role="radiogroup" aria-label={radio}>
+          {children}
+        </div>
+      ) : (
+        <div className="settings-list">{children}</div>
+      )}
+      {footer && <p className="settings-footer">{footer}</p>}
+    </section>
+  )
+}
+
+type RowProps = {
+  icon: ReactNode
+  tone: Tone | 'schematic'
+  label: string
+  detail?: string
+  value?: ReactNode
+  chevron?: boolean
+  /** Un choix d'une liste : coche à droite quand il est pris. */
+  checked?: boolean
+  /** Une action (export, tutoriel) : le nom à la couleur d'accent, comme un lien. */
+  action?: boolean
+  disabled?: boolean
+  toggle?: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }
+  onClick?: () => void
+}
+
+function Row({
+  icon,
+  tone,
+  label,
+  detail,
+  value,
+  chevron,
+  checked,
+  action,
+  disabled,
+  toggle,
+  onClick,
+}: RowProps) {
+  const body = (
+    <>
+      <span className={`settings-icon is-${tone}`} aria-hidden="true">
+        {icon}
+      </span>
+      <span className="settings-text">
+        <span className={action ? 'settings-label is-action' : 'settings-label'}>{label}</span>
+        {detail && <span className="settings-detail">{detail}</span>}
+      </span>
+      {value !== undefined && <span className="settings-value">{value}</span>}
+      {toggle && (
+        <input
+          type="checkbox"
+          // L'interrupteur natif d'iOS (une case à cocher ailleurs).
+          {...{ switch: '' }}
+          className="settings-switch"
+          checked={toggle.checked}
+          disabled={toggle.disabled}
+          onChange={(event) => toggle.onChange(event.target.checked)}
+        />
+      )}
+      {checked !== undefined && (
+        <span className="settings-check" aria-hidden="true">
+          {checked && <CheckIcon size={20} />}
+        </span>
+      )}
+      {chevron && (
+        <span className="settings-chevron" aria-hidden="true">
+          <ChevronRightIcon size={18} />
+        </span>
+      )}
+    </>
+  )
+
+  if (toggle) {
+    return (
+      // biome-ignore lint/a11y/noLabelWithoutControl: l'interrupteur est dans `body`
+      <label className={toggle.disabled ? 'settings-row is-locked' : 'settings-row'}>{body}</label>
+    )
+  }
+  if (onClick && checked !== undefined) {
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: une ligne entière cliquable, comme dans Réglages
+      <button
+        type="button"
+        role="radio"
+        aria-checked={checked}
+        className="settings-row is-button"
+        onClick={onClick}
+      >
+        {body}
+      </button>
+    )
+  }
+  if (onClick) {
+    return (
+      <button type="button" className="settings-row is-button" disabled={disabled} onClick={onClick}>
+        {body}
+      </button>
+    )
+  }
+  return <div className="settings-row">{body}</div>
+}

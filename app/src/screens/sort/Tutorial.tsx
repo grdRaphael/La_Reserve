@@ -12,6 +12,15 @@ export function tutorialDone(): boolean {
   }
 }
 
+/** « Revoir le tutoriel » (page Réglages) : il revient à la prochaine ouverture du tri. */
+export function resetTutorial() {
+  try {
+    localStorage.removeItem(TUTORIAL_KEY)
+  } catch {
+    // Stockage indisponible : rien à effacer.
+  }
+}
+
 function markTutorialDone() {
   try {
     localStorage.setItem(TUTORIAL_KEY, '1')

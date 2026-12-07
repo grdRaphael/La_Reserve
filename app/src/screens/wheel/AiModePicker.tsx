@@ -1,7 +1,7 @@
 import { type AiMode, setAiMode, useAiMode } from '../../lib/useAiMode'
 import { Emoji } from '../../ui/Emoji'
 
-const MODES: { id: AiMode; emoji: string; label: string; hint: string }[] = [
+export const AI_MODE_CHOICES: { id: AiMode; emoji: string; label: string; hint: string }[] = [
   {
     id: 'shiny',
     emoji: '✨',
@@ -30,7 +30,7 @@ export function AiModePicker({ onPicked }: { onPicked: (label: string) => void }
   const current = useAiMode()
   return (
     <div className="style-picker" role="radiogroup" aria-label="Suggestions par IA">
-      {MODES.map((mode) => (
+      {AI_MODE_CHOICES.map((mode) => (
         // biome-ignore lint/a11y/useSemanticElements: cartes cliquables, plus simples en boutons
         <button
           key={mode.id}

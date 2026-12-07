@@ -26,7 +26,7 @@ const MAX_BLUR = 9
 /** La vitesse du geste se mesure sur ses dernières millisecondes. */
 const SPEED_WINDOW_MS = 90
 
-const ICONS: Record<string, ReactNode> = {
+export const TOOL_ICONS: Record<string, ReactNode> = {
   nettete: <FocusIcon size={20} />,
   cadrage: <CropIcon size={20} />,
   regard: <EyeIcon size={20} />,
@@ -250,7 +250,7 @@ export function PhotoDial({
               opacity={progress > 0 ? 1 : 0}
             />
           </svg>
-          {ICONS[tool.id]}
+          {TOOL_ICONS[tool.id]}
         </button>
       )}
     </div>
