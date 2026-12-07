@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { CATEGORIES } from '../../../shared/catalog'
 import { cardSize, isLightColor } from '../../lib/cardColor'
 import { cardPose, slotOf } from '../../lib/handLayout'
 import type { ChosenSubject } from '../../lib/sortFlow'
@@ -391,9 +392,14 @@ export function Hand({
             }}
             onClick={(event) => play(subject, event.currentTarget)}
           >
+            {/* Comme une carte à collectionner : le nom gravé, l'image éclairée, sa famille en bas. */}
+            <span className="hand-frame" aria-hidden="true" />
             <span className="hand-label">{shortLabel(subject.label)}</span>
             <span className="hand-emoji" aria-hidden="true">
               <Emoji char={subject.emoji ?? '🏷️'} />
+            </span>
+            <span className="hand-kind" aria-hidden="true">
+              {CATEGORIES.find((category) => category.id === subject.category)?.label ?? 'Perso'}
             </span>
             {shiny && (
               <>

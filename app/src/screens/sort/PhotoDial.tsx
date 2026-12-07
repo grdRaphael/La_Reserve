@@ -218,18 +218,17 @@ export function PhotoDial({
         aria-valuetext={current?.label}
         onPointerDown={down}
         onPointerMove={move}
-        onPointerUp={up}
+        onPointerUp={(event) => {
+          // Safari n'autorise le son qu'après un vrai toucher : le lever du doigt en est un.
+          wakeSound()
+          up(event)
+        }}
         onPointerCancel={up}
         onKeyDown={key}
       >
         <div ref={band} className="dial-band">
           {teeth}
         </div>
-        {/*
-          Dernier essai pour la vibration sur iPhone (iOS 26.5 a fermé l'astuce du clic par
-          programme) : le vrai interrupteur d'iOS, invisible, directement sous le doigt.
-        */}
-        <input type="checkbox" className="dial-haptic" tabIndex={-1} aria-hidden="true" {...{ switch: '' }} />
         <span key={`needle-${shown}`} className="dial-needle" />
       </div>
       {switchable && (

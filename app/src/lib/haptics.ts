@@ -32,6 +32,20 @@ export function wakeSound() {
   }
 }
 
+/*
+ * Le son se débloque au premier toucher, n'importe où dans l'app : Safari n'accepte de le
+ * lancer qu'au lever du doigt (touchend, click), pas au moment où il se pose.
+ */
+if (typeof document !== 'undefined') {
+  const unlock = () => {
+    wakeSound()
+    if (audio?.state === 'running') {
+      for (const type of ['touchend', 'click', 'keydown']) document.removeEventListener(type, unlock, true)
+    }
+  }
+  for (const type of ['touchend', 'click', 'keydown']) document.addEventListener(type, unlock, true)
+}
+
 /** Un clic mécanique : un souffle de bruit de quelques millisecondes, filtré dans l'aigu. */
 function click(strong: boolean) {
   if (audio?.state !== 'running') return

@@ -7,12 +7,12 @@ export function isLightColor(hex: string): boolean {
 }
 
 /** Les cartes se chevauchent : chacune dépasse de la précédente de cette part de sa largeur. */
-const OVERLAP = 0.52
+const OVERLAP = 0.6
 
 /** Largeur maximale d'une carte (grand écran). */
 export const CARD_MAX_WIDTH = 132
-/** Hauteur d'une carte : 1,6 × sa largeur (cartes plus grandes, retour du 07/12). */
-export const CARD_RATIO = 1.6
+/** Hauteur d'une carte : 1,5 × sa largeur (entre les deux essais du 07/12). */
+export const CARD_RATIO = 1.5
 
 /**
  * Taille des cartes pour occuper toute la largeur (retours des 04 et 07/12) : n cartes qui se
