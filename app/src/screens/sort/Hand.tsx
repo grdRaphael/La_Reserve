@@ -395,8 +395,6 @@ export function Hand({
             {/* Comme une carte à collectionner : le nom gravé, l'image éclairée, sa famille en bas. */}
             <span className="hand-frame" aria-hidden="true" />
             <span className="hand-label">{shortLabel(subject.label)}</span>
-            {/* La fenêtre creusée dans la carte, d'où l'image sort en relief. */}
-            <span className="hand-art" aria-hidden="true" />
             <span className="hand-emoji" aria-hidden="true">
               <Emoji char={subject.emoji ?? '🏷️'} />
             </span>
