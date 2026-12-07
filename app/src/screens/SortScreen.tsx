@@ -64,9 +64,10 @@ import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { Fan } from './sort/Fan'
+import { BlurBadge, FocusRing } from './sort/FocusRing'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
-import { CloseIcon, HistoryIcon, UndoIcon } from './sort/Icons'
+import { CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
 import { PhotoTags } from './sort/PhotoTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
@@ -176,6 +177,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const screen = useRef<HTMLElement>(null)
+  /** Aide des gestes : seulement pour les premières photos, comme un tutoriel (retour du 07/12). */
+  const [helpSeen, setHelpSeen] = useState(readHelpSeen)
   const [zooming, setZooming] = useState(false)
   /** Loupe (appui long) : position du doigt à l'écran, ou rien. */
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null)
@@ -272,6 +276,16 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
     setAwaitingCategory(null)
     flying.current = false
   }
+
+  const currentId = current?.id
+  useEffect(() => {
+    if (!currentId) return
+    setHelpSeen((seen) => {
+      if (seen >= GESTURE_HELP_PHOTOS) return seen
+      writeHelpSeen(seen + 1)
+      return seen + 1
+    })
+  }, [currentId])
 
   // Chaque choix est gardé sur le téléphone tant que la photo n'est pas décidée.
   useEffect(() => {
@@ -792,6 +806,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
 
   return (
     <main
+      ref={screen}
       className={look ? 'sort swiping' : 'sort'}
       style={
         {
@@ -853,6 +868,11 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         </div>
       </header>
 
+      {/* Le score de la partie en haut, comme une barre de progression (retour du 07/12). */}
+      {session && isActive(session) && (
+        <SessionBar kept={session.done - session.rejected} rejected={session.rejected} />
+      )}
+
       <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
           <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
@@ -876,20 +896,23 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
                 {onTop && appliedTags.length > 0 && (
                   <PhotoTags tags={appliedTags} onRemove={(tag) => toggleQuick(tag)} />
                 )}
+                {onTop && <BlurBadge sharpness={draft?.sharpness ?? null} />}
+                {onTop && !wheel && (
+                  // Dans le coin de la photo, comme le plein écran d'une vidéo (retour du 07/12).
+                  <button
+                    type="button"
+                    className="zoom-button glass"
+                    aria-label="Agrandir la photo"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => setZooming(true)}
+                  >
+                    <ExpandIcon />
+                  </button>
+                )}
               </SortCard>
             )
           })}
         </div>
-        {current && !wheel && (
-          <button
-            type="button"
-            className="zoom-button glass"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => setZooming(true)}
-          >
-            <span aria-hidden="true">⤢</span> Agrandir
-          </button>
-        )}
         {wheel && fan && (wheelStyle === 'arc' || wheelStyle === 'arc-glass') && (
           <ArcWheel
             skin={wheelStyle === 'arc-glass' ? 'glass' : 'marble'}
@@ -980,10 +1003,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         )}
       </div>
 
-      {session && isActive(session) && session.done > 0 && (
-        <SessionBar kept={session.done - session.rejected} rejected={session.rejected} />
-      )}
-
       {showMetrics && stats && (
         <p className="sort-metrics">
           {stats.shown} photos · médiane {stats.medianMs} ms · p95 {stats.p95Ms} ms · max {stats.maxMs} ms ·
@@ -992,9 +1011,18 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       )}
 
       <footer className="sort-controls">
-        <p className="gesture-help">
-          <Emoji char="👆" /> la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard
-        </p>
+        {helpSeen < GESTURE_HELP_PHOTOS && (
+          <p className="gesture-help">
+            <Emoji char="👆" /> la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard
+          </p>
+        )}
+        {current && draft && (
+          <FocusRing
+            sharpness={draft.sharpness}
+            onChange={(sharpness) => setDraft((previous) => previous && { ...previous, sharpness })}
+            onTurn={(blur) => screen.current?.style.setProperty('--focus-blur', `${blur.toFixed(1)}px`)}
+          />
+        )}
         <Hand
           cards={hand}
           chosenIds={chosenIds}
@@ -1150,7 +1178,7 @@ function SortCard({
 
 /** Barre de la partie (ticket n°30) : photos écartées à gauche, gardées à droite. */
 function SessionBar({ kept, rejected }: { kept: number; rejected: number }) {
-  const total = kept + rejected
+  const total = Math.max(1, kept + rejected)
   return (
     <div className="session-bar" role="img" aria-label={`${kept} gardée(s), ${rejected} écartée(s)`}>
       <span className="session-bar-count rejected">✕ {rejected}</span>
@@ -1194,6 +1222,26 @@ function writeAiNoticeSeen(resetsAt: string) {
     localStorage.setItem(AI_NOTICE_KEY, resetsAt)
   } catch {
     // Navigation privée : l'avis reviendra à la prochaine visite.
+  }
+}
+
+/** Nombre de photos pendant lesquelles l'aide des gestes reste affichée. */
+const GESTURE_HELP_PHOTOS = 8
+const HELP_KEY = 'reserve:gesture-help-seen'
+
+function readHelpSeen(): number {
+  try {
+    return Number(localStorage.getItem(HELP_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+function writeHelpSeen(seen: number) {
+  try {
+    localStorage.setItem(HELP_KEY, String(seen))
+  } catch {
+    // Stockage indisponible (navigation privée) : l'aide reviendra, ce n'est pas grave.
   }
 }
 

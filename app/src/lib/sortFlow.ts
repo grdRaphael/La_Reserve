@@ -18,11 +18,14 @@ export const LOVE_LEVELS = [
   { value: 1, emoji: '👎', label: 'Nulle' },
 ] as const
 
-/** Netteté jugée à l'œil : 3 Nette, 2 Légèrement floue, 1 Floue. */
+/**
+ * Netteté jugée à l'œil avec la bague de mise au point (ticket n°61) : 3 Nette, 2 Flou joli
+ * (flou mais beau : reste possible pour Insta), 1 Flou raté.
+ */
 export const SHARPNESS_LEVELS = [
   { value: 3, label: 'Nette' },
-  { value: 2, label: 'Légèrement floue' },
-  { value: 1, label: 'Floue' },
+  { value: 2, label: 'Flou joli' },
+  { value: 1, label: 'Flou raté' },
 ] as const
 
 /** Un sujet choisi, et comment : parmi les suggestions ou par la recherche. */
@@ -118,7 +121,7 @@ const VERDICT_USAGES: Partial<Record<Verdict, Partial<Record<Usage, boolean>>>> 
   both: { expo: true, insta: true },
 }
 
-/** Netteté par défaut : « Nette » (le ticket n°43 la devinera d'après la photo). */
+/** Netteté par défaut : « Nette », tant que la bague n'a pas été tournée. */
 export const DEFAULT_SHARPNESS = 3
 
 /** Catégorie de la photo : celle choisie, sinon celle de son premier sujet. */

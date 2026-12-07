@@ -7,7 +7,7 @@ export function isLightColor(hex: string): boolean {
 }
 
 /** Les cartes se chevauchent : chacune dépasse de la précédente de cette part de sa largeur. */
-const OVERLAP = 0.74
+const OVERLAP = 0.66
 
 /**
  * Taille des cartes pour occuper toute la largeur (retour du 04/12) : n cartes qui se

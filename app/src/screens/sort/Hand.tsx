@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react'
 import { cardSize, isLightColor } from '../../lib/cardColor'
+import { cardPose, slotOf } from '../../lib/handLayout'
 import type { ChosenSubject } from '../../lib/sortFlow'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer, TAP_DISTANCE } from '../../lib/swipe'
@@ -34,16 +35,8 @@ export function cardsInHand(suggestions: SubjectOption[], all: SubjectOption[], 
 /** Le temps de voir la photo et la main avant que l'IA joue sa carte. */
 const AUTO_PLAY_DELAY = 650
 
-const TILT = 5
-const ARC = 3
 /** Une carte jouée (sujet posé) reste en main, un peu sortie du jeu. */
 const PLAYED_LIFT = 14
-
-/** Place d'une carte dans l'éventail : en arc, de plus en plus inclinée vers les bords. */
-export function cardPose(index: number, count: number, spacing: number) {
-  const offset = index - (count - 1) / 2
-  return { x: offset * spacing, y: offset * offset * ARC, rotation: offset * TILT }
-}
 
 function photoBox() {
   return document.querySelector('.sort-card.on-top')?.getBoundingClientRect() ?? null
@@ -154,7 +147,10 @@ export function Hand({
   }, [])
 
   const restingPose = (id: string) => {
-    const index = cards.findIndex((card) => card.id === id)
+    const index = slotOf(
+      cards.findIndex((card) => card.id === id),
+      cards.length,
+    )
     const pose = cardPose(index, cards.length, size.spacing)
     return chosenIds.has(id) ? { ...pose, y: pose.y - PLAYED_LIFT } : pose
   }
@@ -355,9 +351,12 @@ export function Hand({
       style={{ '--card-w': `${size.width}px`, '--card-h': `${size.height}px` } as CSSProperties}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {cards.map((subject, index) => {
+      {cards.map((subject, rank) => {
         const chosen = chosenIds.has(subject.id)
         const shiny = subject.id === shinyId
+        // Le milieu passe devant ; sur les côtés, le nom s'écrit vers le bord qui reste visible.
+        const offset = slotOf(rank, cards.length) - (cards.length - 1) / 2
+        const side = offset < -0.25 ? 'left' : offset > 0.25 ? 'right' : 'middle'
         return (
           <button
             key={subject.id}
@@ -371,10 +370,16 @@ export function Hand({
               chosen && 'chosen',
               shiny && 'shiny',
               isLightColor(subject.color ?? '') && 'light',
+              side,
             ]
               .filter(Boolean)
               .join(' ')}
-            style={{ '--card-color': subject.color ?? '#8D99AE', zIndex: index + 1 } as CSSProperties}
+            style={
+              {
+                '--card-color': subject.color ?? '#8D99AE',
+                zIndex: 10 - Math.round(Math.abs(offset) * 2),
+              } as CSSProperties
+            }
             aria-pressed={chosen}
             aria-label={shiny ? `${subject.label} (deviné par l'IA)` : subject.label}
             onPointerDown={down(subject)}
@@ -386,10 +391,10 @@ export function Hand({
             }}
             onClick={(event) => play(subject, event.currentTarget)}
           >
+            <span className="hand-label">{shortLabel(subject.label)}</span>
             <span className="hand-emoji" aria-hidden="true">
               <Emoji char={subject.emoji ?? '🏷️'} />
             </span>
-            <span className="hand-label">{shortLabel(subject.label)}</span>
             {shiny && (
               <>
                 <span className="hand-foil" aria-hidden="true" />

@@ -30,7 +30,7 @@ export async function collectBackup(fetchPage: FetchPage, now = new Date()): Pro
 }
 
 const LOVE = ['', 'Nulle', 'Bof', 'Belle', 'Waouh']
-const SHARPNESS = ['', 'Floue', 'Légèrement floue', 'Nette']
+const SHARPNESS = ['', 'Flou raté', 'Flou joli', 'Nette']
 const STATUS: Record<string, string> = { to_sort: 'À trier', sorted: 'Triée', rejected: 'Écartée' }
 
 function csvCell(value: string | number | null | undefined): string {

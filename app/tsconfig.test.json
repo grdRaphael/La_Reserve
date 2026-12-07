@@ -37,6 +37,8 @@
     "src/lib/wheelEditor.ts",
     "src/lib/wheelStyles.ts",
     "src/lib/arcLayout.ts",
-    "src/lib/fluentEmoji.ts"
+    "src/lib/fluentEmoji.ts",
+    "src/lib/handLayout.ts",
+    "src/lib/focusRing.ts"
   ]
 }

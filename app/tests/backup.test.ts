@@ -162,7 +162,7 @@ describe('export CSV (lisible dans Excel)', () => {
     )
     expect(lines).toHaveLength(6)
     expect(lines[1]).toBe(
-      '2024/2024_10_15_EC Lions Zebra/IMG_1;2024_10_15_EC Lions Zebra;2024-10-15T07:11:00;Triée;Animaux;Lion;"Barrière; ""grillage""";Waouh;Légèrement floue;;oui;',
+      '2024/2024_10_15_EC Lions Zebra/IMG_1;2024_10_15_EC Lions Zebra;2024-10-15T07:11:00;Triée;Animaux;Lion;"Barrière; ""grillage""";Waouh;Flou joli;;oui;',
     )
     expect(lines[2]).toContain(';Écartée;')
   })

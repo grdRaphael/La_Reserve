@@ -318,6 +318,12 @@ h1 {
   object-fit: cover;
 }
 
+/* La bague de mise au point floute la photo pendant qu'on la tourne (ticket n°61). */
+.sort-card.on-top .sort-photo {
+  filter: blur(var(--focus-blur, 0px));
+  transition: filter 220ms ease;
+}
+
 .sort-message {
   position: absolute;
   top: 50%;
@@ -929,7 +935,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 32px 0;
+  padding: 2px 28px 4px;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1500,7 +1506,8 @@ h1 {
   left: 50%;
   bottom: 30px;
   display: grid;
-  grid-template-rows: 1fr auto;
+  /* Le nom en haut, comme le coin d'une carte à jouer : visible même quand elles se chevauchent. */
+  grid-template-rows: auto 1fr;
   justify-items: center;
   align-items: center;
   width: var(--card-w, 88px);
@@ -1535,8 +1542,8 @@ h1 {
 }
 
 .hand-emoji {
-  margin-top: 8px;
-  font-size: calc(var(--card-w, 88px) * 0.48);
+  margin-bottom: 6px;
+  font-size: calc(var(--card-w, 88px) * 0.46);
   line-height: 1;
   filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.28));
 }
@@ -1544,9 +1551,9 @@ h1 {
 .hand-label {
   align-self: stretch;
   justify-self: stretch;
-  padding: 7px 4px 9px;
+  padding: 9px 9px 6px;
   overflow: hidden;
-  background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.22));
+  background: linear-gradient(to top, transparent, rgb(0 0 0 / 0.22));
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -1560,14 +1567,23 @@ h1 {
   color: #1b1530;
 }
 
+/* Sur les côtés, la carte voisine cache le bord intérieur : le nom part du bord extérieur. */
+.hand-card.left .hand-label {
+  text-align: left;
+}
+
+.hand-card.right .hand-label {
+  text-align: right;
+}
+
 .hand-card.light .hand-label {
-  background: linear-gradient(to bottom, transparent, rgb(255 255 255 / 0.3));
+  background: linear-gradient(to top, transparent, rgb(255 255 255 / 0.3));
   text-shadow: none;
 }
 
 .hand-check {
   position: absolute;
-  top: 7px;
+  bottom: 7px;
   right: 7px;
   display: grid;
   place-items: center;
@@ -1642,7 +1658,7 @@ h1 {
 
 .hand-sparkle {
   position: absolute;
-  top: 6px;
+  bottom: 6px;
   left: 7px;
   font-size: 17px;
   line-height: 1;
@@ -1711,21 +1727,21 @@ h1 {
 
 /* ── Agrandir et loupe (retour du 04/12) ─────────────────────────────── */
 
+/* Dans le coin bas droit de la photo (retour du 07/12) : rond, 44 px comme le veut Apple. */
 .zoom-button {
   position: absolute;
-  right: 18px;
-  bottom: 12px;
+  right: 10px;
+  bottom: 10px;
   z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 999px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .sort.swiping .zoom-button {
@@ -1785,7 +1801,8 @@ h1 {
 .photo-tags {
   position: absolute;
   left: 10px;
-  right: 10px;
+  /* La place du bouton Agrandir, dans le coin. */
+  right: 62px;
   bottom: 10px;
   display: flex;
   flex-wrap: wrap;
@@ -3160,5 +3177,132 @@ img.emoji-3d {
   .arc-item,
   .arc-layer {
     animation: none;
+  }
+}
+
+/* ── Bague de mise au point (ticket n°61, demande du 07/12) ──────────────────── */
+
+.focus-ring {
+  position: relative;
+  margin: 0 auto;
+  width: min(100%, 320px);
+}
+
+/* Le repère rouge de l'objectif, au milieu, au-dessus de la bague. */
+.focus-ring-index {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  margin-left: -6px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid #ff5c7a;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
+  pointer-events: none;
+}
+
+.focus-ring-track {
+  height: 44px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  border-radius: 12px;
+  background: #1d1d22;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 -2px 6px rgb(0 0 0 / 0.5),
+    0 6px 14px rgb(0 0 0 / 0.3);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  cursor: grab;
+  outline-offset: 3px;
+}
+
+.focus-ring-track::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * La bague fait deux largeurs d'écran : les crans sont espacés d'une demi-largeur, si bien
+ * qu'au repos on voit le cran choisi sous le repère et ses voisins sur les côtés. En haut,
+ * les stries en relief ; en bas, l'échelle gravée.
+ */
+.focus-ring-teeth {
+  display: flex;
+  width: 200%;
+  height: 100%;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.12), transparent 45%, rgb(0 0 0 / 0.4)) top / 100% 22px
+    no-repeat,
+    repeating-linear-gradient(90deg, #707079 0 3px, #2b2b31 3px 5px, transparent 5px 10px) top / 100% 22px
+    repeat-x,
+    linear-gradient(to bottom, #2a2a30, #141418);
+}
+
+.focus-ring-pad {
+  flex: 0 0 12.5%;
+}
+
+.focus-ring-stop {
+  flex: 0 0 25%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 4px;
+  scroll-snap-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 0.42);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.focus-ring-stop.current {
+  color: #fff;
+}
+
+/* Le badge laissé sur la photo : « Flou joli » ou « Flou raté ». */
+.blur-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.3);
+  animation: blur-badge 320ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.blur-badge.pretty {
+  background: #e9e4ff;
+  color: #3c3489;
+}
+
+.blur-badge.missed {
+  background: #ffe1e6;
+  color: #8a1f33;
+}
+
+@keyframes blur-badge {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blur-badge {
+    animation: none;
+  }
+
+  .sort-card.on-top .sort-photo {
+    transition: none;
   }
 }
