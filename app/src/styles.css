@@ -1751,7 +1751,8 @@ h1 {
   height: var(--card-h, 124px);
   margin-left: calc(var(--card-w, 88px) / -2);
   padding: 0;
-  overflow: hidden;
+  /* Pas de découpe : l'image sort de la carte (retour du 07/12). Le fond, lui, reste arrondi. */
+  overflow: visible;
   border: 0;
   border-radius: 18px;
   /* Pas de liseré : la carte est un dégradé de sa couleur, éclairé d'en haut. */
@@ -1798,12 +1799,114 @@ h1 {
   border-color: rgb(27 21 48 / 0.22);
 }
 
-/* L'image en grand, posée sur une ombre au sol, sous un projecteur. */
+/*
+ * L'image en relief (retour du 07/12) : elle sort de sa fenêtre et flotte devant la carte,
+ * avec son ombre portée au fond de la fenêtre. C'est l'effet « pop-out » des cartes à
+ * collectionner : un cadre creusé, et un sujet plus grand que le cadre qui le déborde.
+ * Repères : https://frontendmasters.com/blog/the-deep-card-conundrum/ et
+ * https://smashingmagazine.com/2023/07/shines-perspective-rotations-css-3d-effects-images
+ */
+.hand-art {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: stretch;
+  justify-self: stretch;
+  /* Une fenêtre basse : la moitié haute de l'image dépasse au-dessus. */
+  margin: calc(var(--card-w, 88px) * 0.28) 11px 0;
+  border-radius: 11px;
+  /* Un creux : plus sombre au fond, éclairé par le bas, le bord du haut dans l'ombre. */
+  background:
+    radial-gradient(70% 55% at 50% 85%, rgb(255 255 255 / 0.18), transparent 70%),
+    linear-gradient(to bottom, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.08));
+  box-shadow:
+    inset 0 3px 6px rgb(0 0 0 / 0.35),
+    inset 0 -1px 0 rgb(255 255 255 / 0.22),
+    0 1px 0 rgb(255 255 255 / 0.18);
+  pointer-events: none;
+}
+
+.hand-card.light .hand-art {
+  background:
+    radial-gradient(70% 55% at 50% 85%, rgb(255 255 255 / 0.35), transparent 70%),
+    linear-gradient(to bottom, rgb(27 21 48 / 0.2), rgb(27 21 48 / 0.05));
+}
+
+.hand-label {
+  grid-row: 1;
+}
+
+.hand-kind {
+  grid-row: 3;
+}
+
 .hand-emoji {
-  margin-bottom: 2px;
-  font-size: calc(var(--card-w, 88px) * 0.58);
+  position: relative;
+  z-index: 2;
+  grid-row: 2;
+  grid-column: 1;
+  align-self: end;
+  display: grid;
+  place-items: center;
+  /* Plus grande que sa fenêtre : le haut en dépasse et passe devant le cadre. */
+  margin-bottom: 5px;
+  font-size: calc(var(--card-w, 88px) * 0.7);
   line-height: 1;
-  filter: drop-shadow(0 6px 5px rgb(0 0 0 / 0.32));
+  pointer-events: none;
+}
+
+.hand-emoji > * {
+  /* Deux ombres : une douce et lointaine (elle flotte), une nette et proche (elle a du volume). */
+  filter: drop-shadow(0 11px 7px rgb(0 0 0 / 0.3)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.28));
+  animation: hand-float 3.6s ease-in-out infinite;
+  will-change: translate;
+}
+
+/* L'ombre au sol, détachée de l'image : plus elle monte, plus l'ombre rétrécit. */
+.hand-emoji::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: -3px;
+  left: 50%;
+  width: 62%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), transparent);
+  translate: -50% 0;
+  animation: hand-float-shadow 3.6s ease-in-out infinite;
+}
+
+/* Chaque carte flotte à son rythme. */
+.hand-card:nth-child(2n) .hand-emoji > *,
+.hand-card:nth-child(2n) .hand-emoji::after {
+  animation-delay: -1.2s;
+}
+
+.hand-card:nth-child(3n) .hand-emoji > *,
+.hand-card:nth-child(3n) .hand-emoji::after {
+  animation-delay: -2.4s;
+}
+
+@keyframes hand-float {
+  0%,
+  100% {
+    translate: 0 -7px;
+  }
+  50% {
+    translate: 0 -12px;
+  }
+}
+
+@keyframes hand-float-shadow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 0.82;
+    opacity: 0.7;
+  }
 }
 
 /* Sa famille en bas, en petites capitales gravées. */
@@ -1834,6 +1937,8 @@ h1 {
   justify-self: stretch;
   padding: 11px 11px 4px;
   overflow: hidden;
+  /* La carte ne découpe plus ses enfants : le bandeau suit lui-même ses coins arrondis. */
+  border-radius: 18px 18px 0 0;
   background: linear-gradient(to top, transparent, rgb(0 0 0 / 0.22));
   font-size: 14px;
   font-weight: 900;
@@ -1959,7 +2064,9 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .hand-foil,
   .hand-foil::after,
-  .hand-sparkle {
+  .hand-sparkle,
+  .hand-emoji > *,
+  .hand-emoji::after {
     animation: none;
   }
 }
