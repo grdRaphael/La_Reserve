@@ -2933,6 +2933,7 @@ button.wheel-row-main {
 
 /* Les cases frémissent, comme les icônes de l'iPhone en mode édition. */
 .edit-jiggle {
+  position: relative;
   display: grid;
   place-items: center;
   width: 0;

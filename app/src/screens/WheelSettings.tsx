@@ -663,14 +663,15 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
               .join(' ')
             return (
               <div key={nodeKey(entry.node)} className={className} style={itemStyle}>
-                <button
-                  type="button"
-                  className="edit-bubble"
-                  aria-label={entry.node.type === 'folder' ? `Ouvrir ${look.label}` : look.label}
-                  onClick={() => tapNode(entry.index)}
-                  {...nodeHandlers(entry.index)}
-                >
-                  <span className="edit-jiggle" style={{ animationDelay: `${(entry.index % 4) * -0.07}s` }}>
+                {/* La bulle et son « − » frémissent d'un bloc, comme sur l'iPhone (retour du 07/12). */}
+                <div className="edit-jiggle" style={{ animationDelay: `${(entry.index % 4) * -0.07}s` }}>
+                  <button
+                    type="button"
+                    className="edit-bubble"
+                    aria-label={entry.node.type === 'folder' ? `Ouvrir ${look.label}` : look.label}
+                    onClick={() => tapNode(entry.index)}
+                    {...nodeHandlers(entry.index)}
+                  >
                     <BubbleFace
                       pathId={`edit-arc-${nodeKey(entry.node).replace(/[^a-z0-9]/gi, '-')}`}
                       itemSize={item}
@@ -678,21 +679,21 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                       label={shortLabel(look.label)}
                       emoji={look.emoji}
                     />
-                  </span>
-                </button>
-                {!drag && (
-                  <button
-                    type="button"
-                    className="edit-remove"
-                    style={badgeAt(position, item)}
-                    aria-label={`Retirer ${look.label}`}
-                    onClick={() =>
-                      save(removeAt(config, path, entry.index), `« ${look.label} » retiré de la roue`, true)
-                    }
-                  >
-                    −
                   </button>
-                )}
+                  {!drag && (
+                    <button
+                      type="button"
+                      className="edit-remove"
+                      style={badgeAt(position, item)}
+                      aria-label={`Retirer ${look.label}`}
+                      onClick={() =>
+                        save(removeAt(config, path, entry.index), `« ${look.label} » retiré de la roue`, true)
+                      }
+                    >
+                      −
+                    </button>
+                  )}
+                </div>
               </div>
             )
           })}
