@@ -2365,13 +2365,24 @@ h1 {
   }
 }
 
+/* L'étoile de l'IA, à cheval sur le coin en haut à droite : elle ne cache ni le nom ni le nombre. */
+.hand-card.shiny {
+  overflow: visible;
+}
+
+.hand-card.shiny .hand-label {
+  border-radius: 18px 18px 0 0;
+}
+
 .hand-sparkle {
   position: absolute;
-  bottom: 33px;
-  left: 7px;
-  font-size: 17px;
+  top: -19px;
+  right: -11px;
+  z-index: 2;
+  font-size: 30px;
   line-height: 1;
-  filter: drop-shadow(0 0 6px rgb(255 240 180 / 0.9));
+  /* Une ombre la détache de la carte voisine, parfois dorée comme elle. */
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6)) drop-shadow(0 0 6px rgb(255 240 180 / 0.9));
   animation: hand-sparkle 1.6s ease-in-out infinite;
 }
 
