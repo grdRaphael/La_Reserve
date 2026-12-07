@@ -4,7 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!--
+      Pas de « apple-mobile-web-app-status-bar-style » (retour du 07/12) : depuis iOS 26.1, avec
+      « black-translucent », l'iPhone pose un flou sombre en haut de l'app installée. Sans cette
+      balise, la barre d'état prend la couleur du haut de la page, sans flou (bug WebKit 317153).
+      L'iPhone ne la relit qu'à l'ajout sur l'écran d'accueil : il faut réinstaller l'app.
+    -->
     <meta name="apple-mobile-web-app-title" content="Réserve" />
     <meta name="theme-color" content="#14110f" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
