@@ -21,6 +21,9 @@ export type QuickTagOption = Pick<TagDto, 'id' | 'label' | 'emoji' | 'color' | '
  * Depuis le 05/12, l'arbre se règle (écran « Ma roue », voir shared/wheelConfig.ts).
  */
 
+/** Une bulle rangée dans un dossier, montrée en petit sur celui-ci. */
+export type Peek = { emoji: string; color: string }
+
 export type WheelItem =
   | {
       kind: 'category'
@@ -30,15 +33,16 @@ export type WheelItem =
       emoji: string
       color: string
       hasSubjects: boolean
+      peek?: Peek[]
     }
-  | { kind: 'group'; id: string; label: string; emoji: string; color: string }
+  | { kind: 'group'; id: string; label: string; emoji: string; color: string; peek?: Peek[] }
   | { kind: 'subject'; subject: SubjectOption }
   | { kind: 'more'; page: number }
   | { kind: 'search' }
   | { kind: 'back' }
   | { kind: 'close' }
   /** Le dossier des étiquettes perso (retour du 04/12 : elles quittent le haut de l'écran). */
-  | { kind: 'tags'; id: 'tags'; label: string; emoji: string; color: string }
+  | { kind: 'tags'; id: 'tags'; label: string; emoji: string; color: string; peek?: Peek[] }
   | { kind: 'quick'; tag: QuickTagOption }
   | { kind: 'create' }
 
@@ -98,6 +102,10 @@ export function collectedSubjects(source: WheelSource): Map<string, SubjectOptio
   return result
 }
 
+/** De quoi reconnaître un dossier : ses premières bulles. */
+const peekOf = (items: WheelItem[]): Peek[] =>
+  items.slice(0, WHEEL_MAX).map((item) => ({ emoji: wheelEmoji(item), color: wheelColor(item) }))
+
 /** Les cases d'un dossier (ou de la roue de départ), sans les cases dont le sujet n'existe plus. */
 function resolve(
   nodes: WheelNode[],
@@ -108,8 +116,9 @@ function resolve(
   const items: WheelItem[] = []
   for (const node of nodes) {
     if (node.type === 'folder') {
+      const inside = resolve(node.children, node.id, source, extras)
+      const peek = peekOf(inside)
       if (node.category) {
-        const inside = resolve(node.children, node.id, source, extras)
         items.push({
           kind: 'category',
           id: node.id,
@@ -118,9 +127,17 @@ function resolve(
           emoji: node.emoji,
           color: node.color,
           hasSubjects: inside.length > 0,
+          peek,
         })
       } else {
-        items.push({ kind: 'group', id: node.id, label: node.label, emoji: node.emoji, color: node.color })
+        items.push({
+          kind: 'group',
+          id: node.id,
+          label: node.label,
+          emoji: node.emoji,
+          color: node.color,
+          peek,
+        })
       }
     } else if (node.type === 'subject') {
       const subject = source.subjects.find((item) => item.id === node.id)
@@ -129,7 +146,7 @@ function resolve(
       const tag = source.quickTags.find((item) => item.id === node.id)
       if (tag) items.push({ kind: 'quick', tag })
     } else if (node.type === 'tags') {
-      items.push(TAGS_ITEM)
+      items.push({ ...TAGS_ITEM, peek: peekOf(source.quickTags.map((tag) => ({ kind: 'quick', tag }))) })
     } else {
       items.push({ kind: 'search' })
     }
@@ -213,8 +230,8 @@ export function wheelColor(item: WheelItem): string {
   return '#8D99AE'
 }
 
-/** Un dossier : sa bulle est posée dans un carré arrondi, un tag est une bulle seule (retour du 07/12). */
-export function isFolderItem(item: WheelItem): boolean {
+/** Un dossier : sa bulle est décorée (voir FolderDeco), un tag est une bulle seule (retour du 07/12). */
+export function isFolderItem(item: WheelItem): item is Extract<WheelItem, { peek?: Peek[] }> {
   return item.kind === 'category' || item.kind === 'group' || item.kind === 'tags'
 }
 

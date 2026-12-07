@@ -59,6 +59,8 @@ export function addChips({
       key,
       look,
       here,
+      placed: placed !== null,
+      photos,
       moves: single && placed !== null && !here,
       status: here
         ? 'Déjà ici'
@@ -105,6 +107,8 @@ export function addChips({
         key: nodeKey(folder),
         look: { emoji: folder.emoji, label: folder.label, color: folder.color, folder: true },
         here: false,
+        placed: false,
+        photos: 0,
         moves: false,
         status: folderDetail(folder),
         add: () => restoreFolder(config, path, folder.id),
@@ -116,4 +120,14 @@ export function addChips({
     chip({ type: 'search' }, { emoji: '⌨️', label: 'Chercher', color: '#8D99AE' }),
   ]
   return { tags, groups, folders, others }
+}
+
+/**
+ * Le tiroir (retour du 07/12) : tout ce qu'on peut glisser sur la roue ouverte. D'abord ce qui
+ * n'est nulle part, puis les tags les plus utilisés.
+ */
+export function drawerChips({ tags, groups, folders, others }: ReturnType<typeof addChips>): Chip[] {
+  return [...folders, ...tags, ...groups.flatMap((group) => group.chips), ...others]
+    .filter((chip) => !chip.here)
+    .sort((a, b) => Number(a.placed) - Number(b.placed) || b.photos - a.photos)
 }

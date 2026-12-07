@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { useBallStyle } from '../../lib/useBallStyle'
 import { Emoji } from '../../ui/Emoji'
 import { ChevronRightIcon, MinusIcon, PlusIcon } from '../settings/SettingsIcons'
+import { FolderDeco } from '../sort/FolderDeco'
 
 /** Les lignes communes au panneau d'ajout et à « Dossiers et tags », sur le modèle des Réglages. */
 
@@ -15,7 +16,7 @@ export function Group({ title, footer, children }: { title?: string; footer?: st
   )
 }
 
-/** La bulle de la roue en miniature, devant sa ligne (dans un carré arrondi pour un dossier). */
+/** La bulle de la roue en miniature, devant sa ligne (décorée pour un dossier). */
 export function Ball({ emoji, color, folder }: { emoji: string; color: string; folder?: boolean }) {
   const ball = useBallStyle()
   if (folder) {
@@ -25,10 +26,11 @@ export function Ball({ emoji, color, folder }: { emoji: string; color: string; f
         style={{ '--item-color': color } as CSSProperties}
         aria-hidden="true"
       >
-        <span className="folder-plate" />
+        <FolderDeco part="back" />
         <span className={`folder-ball ball ball-${ball}`}>
           <Emoji char={emoji} className="fan-emoji" />
         </span>
+        <FolderDeco part="front" />
       </span>
     )
   }

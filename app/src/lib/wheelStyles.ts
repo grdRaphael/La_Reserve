@@ -74,6 +74,21 @@ export const BALL_STYLES: readonly { id: BallStyleId; label: string; hint: strin
 
 export const DEFAULT_BALL_STYLE: BallStyleId = 'card'
 
+/**
+ * Comment on reconnaît un dossier d'un tag (retour du 07/12 : le carré arrondi ne plaisait pas,
+ * « chercher des idées sur internet pour que ça reste esthétique »). La bulle reste ronde.
+ */
+export type FolderStyleId = 'pile' | 'planet' | 'moons' | 'ring'
+
+export const FOLDER_STYLES: readonly { id: FolderStyleId; label: string; hint: string }[] = [
+  { id: 'pile', label: 'Pile', hint: 'D’autres bulles dépassent derrière' },
+  { id: 'planet', label: 'Planète', hint: 'Un anneau penché, comme Saturne' },
+  { id: 'moons', label: 'Petites bulles', hint: 'Trois petites bulles montrent ce qu’il y a dedans' },
+  { id: 'ring', label: 'Anneau', hint: 'Un cercle autour, un trait par bulle rangée dedans' },
+]
+
+export const DEFAULT_FOLDER_STYLE: FolderStyleId = 'pile'
+
 export function isWheelStyle(value: unknown): value is WheelStyleId {
   return WHEEL_STYLES.some((style) => style.id === value)
 }

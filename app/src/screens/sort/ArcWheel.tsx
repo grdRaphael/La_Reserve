@@ -21,6 +21,7 @@ import {
   wheelLabel,
 } from '../../lib/wheel'
 import { Emoji } from '../../ui/Emoji'
+import { FolderDeco } from './FolderDeco'
 import { WheelTitle } from './WheelTitle'
 
 /** Les Glass Icons de React Bits (WebGL) : chargées seulement si ce style est choisi. */
@@ -227,10 +228,7 @@ export function ArcWheel({
             return (
               <div key={key} className={slot === aimed ? 'arc-item active' : 'arc-item'} style={style}>
                 {isFolderItem(item) && (
-                  <span
-                    className={skin === 'glass' ? 'folder-plate is-frame' : 'folder-plate'}
-                    aria-hidden="true"
-                  />
+                  <FolderDeco part="back" peek={item.peek} style={skin === 'glass' ? 'moons' : undefined} />
                 )}
                 <span className={`arc-bubble ball ball-${ball}`}>
                   {skin !== 'glass' && <Emoji char={wheelEmoji(item)} className="arc-emoji" />}
@@ -240,6 +238,9 @@ export function ArcWheel({
                     </span>
                   )}
                 </span>
+                {isFolderItem(item) && (
+                  <FolderDeco part="front" peek={item.peek} style={skin === 'glass' ? 'moons' : undefined} />
+                )}
                 <span
                   className="arc-label"
                   ref={(element) => {

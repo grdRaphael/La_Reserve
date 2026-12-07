@@ -1,6 +1,7 @@
 import type { TagDto } from '../../../shared/api'
 import { CUSTOM_LABEL, type WheelFolder, type WheelNode, walkWheel } from '../../../shared/wheelConfig'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
+import type { Peek } from '../../lib/wheel'
 
 /** Ce qu'on montre d'une bulle de la roue quand on la règle. */
 export type NodeLook = {
@@ -8,8 +9,10 @@ export type NodeLook = {
   label: string
   detail: string
   color: string
-  /** Un dossier (ou « Mes tags ») : sa bulle est posée dans un carré arrondi. */
+  /** Un dossier (ou « Mes tags ») : sa bulle est décorée (voir FolderDeco). */
   folder?: boolean
+  /** Ses premières bulles. */
+  peek?: Peek[]
   /** Tag qui n'existe plus (supprimé, masqué) : la bulle ne s'affiche pas au tri. */
   missing?: boolean
 }
@@ -45,6 +48,10 @@ export function nodeLook(
       color: node.color,
       detail: folderDetail(node),
       folder: true,
+      peek: node.children
+        .map((child) => nodeLook(child, data))
+        .filter((look) => !look.missing)
+        .slice(0, 8),
     }
   }
   if (node.type === 'tags') {
@@ -54,6 +61,9 @@ export function nodeLook(
       color: '#9D7BD8',
       detail: plural(data.quickTags.length, 'tag'),
       folder: true,
+      peek: data.quickTags
+        .slice(0, 8)
+        .map((tag) => ({ emoji: tag.emoji ?? '🏷️', color: tag.color ?? '#8D99AE' })),
     }
   }
   if (node.type === 'search') {

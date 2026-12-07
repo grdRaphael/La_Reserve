@@ -1,4 +1,4 @@
-import { type CSSProperties, useRef } from 'react'
+import { type CSSProperties, type ReactNode, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useBallStyle } from '../../lib/useBallStyle'
 import {
@@ -6,6 +6,7 @@ import {
   FAN_ITEM,
   isFolderItem,
   type Offset,
+  type Peek,
   shortLabel,
   type WheelItem,
   wheelColor,
@@ -13,6 +14,7 @@ import {
   wheelLabel,
 } from '../../lib/wheel'
 import { Emoji } from '../../ui/Emoji'
+import { FolderDeco } from './FolderDeco'
 import { WheelTitle } from './WheelTitle'
 
 /** Écart entre la bulle et le nom qui s'enroule autour. */
@@ -162,6 +164,7 @@ export function Fan({
               emoji={wheelEmoji(item)}
               applied={applied}
               folder={isFolderItem(item)}
+              peek={isFolderItem(item) ? item.peek : undefined}
               itemSize={itemSize}
             />
           )
@@ -248,6 +251,8 @@ export function BubbleFace({
   emoji,
   applied = false,
   folder = false,
+  peek,
+  icon,
   itemSize = FAN_ITEM,
 }: {
   pathId: string
@@ -256,8 +261,11 @@ export function BubbleFace({
   label: string
   emoji: string
   applied?: boolean
-  /** Un dossier : sa bulle est posée dans un carré arrondi. */
+  /** Un dossier, et ses premières bulles. */
   folder?: boolean
+  peek?: Peek[]
+  /** À la place de l'emoji. */
+  icon?: ReactNode
   itemSize?: number
 }) {
   const arc = labelArc(position, itemSize)
@@ -280,15 +288,16 @@ export function BubbleFace({
           </textPath>
         </text>
       </svg>
-      {folder && <span className="folder-plate fan-plate" aria-hidden="true" />}
+      {folder && <FolderDeco part="back" peek={peek} position={position} />}
       <span className={`fan-bubble ball ball-${ball}`}>
-        <Emoji char={emoji} className="fan-emoji" />
+        {icon ?? <Emoji char={emoji} className="fan-emoji" />}
         {applied && (
           <span className="fan-check" aria-hidden="true">
             ✓
           </span>
         )}
       </span>
+      {folder && <FolderDeco part="front" peek={peek} position={position} />}
     </>
   )
 }

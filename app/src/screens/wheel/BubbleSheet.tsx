@@ -4,6 +4,7 @@ import { iconColor } from '../../lib/iconColor'
 import { useBallStyle } from '../../lib/useBallStyle'
 import { Emoji } from '../../ui/Emoji'
 import { PencilIcon } from '../settings/SettingsIcons'
+import { FolderDeco } from '../sort/FolderDeco'
 import { IconPicker } from './IconPicker'
 
 /** Ce qu'on choisit d'une bulle : la couleur suit l'icône. */
@@ -99,10 +100,11 @@ export function BubbleSheet({
             aria-expanded={picking}
             onClick={() => setPicking(!picking)}
           >
-            {folder && <span className="folder-plate" aria-hidden="true" />}
+            {folder && <FolderDeco part="back" />}
             <span className={`bubble-ball ball ball-${ball}`}>
               <Emoji char={fields.emoji} className="fan-emoji" />
             </span>
+            {folder && <FolderDeco part="front" />}
             <span className="bubble-pencil" aria-hidden="true">
               <PencilIcon size={15} />
             </span>

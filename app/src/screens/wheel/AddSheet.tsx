@@ -16,6 +16,9 @@ export type Chip = {
   here: boolean
   /** N'a qu'une place (« Mes tags », « Chercher ») et elle est ailleurs : l'ajouter ici la déplace. */
   moves: boolean
+  /** Déjà quelque part sur la roue, ici ou ailleurs. */
+  placed: boolean
+  photos: number
   /** La ligne grise sous le nom : où elle est déjà, combien de photos… */
   status: string
   add: () => WheelConfig

@@ -64,3 +64,20 @@ export function spring(element: HTMLElement | null) {
   element.classList.add('spring')
   element.addEventListener('animationend', () => element.classList.remove('spring'), { once: true })
 }
+
+/** Quelques éclats ronds autour d'un bouton qu'on vient d'enfoncer (la grosse bulle OK). */
+export function pop({ x, y }: { x: number; y: number }, colors: string[], zIndex: number) {
+  void confetti({
+    particleCount: 34,
+    spread: 360,
+    startVelocity: 22,
+    gravity: 0.7,
+    ticks: 70,
+    scalar: 0.9,
+    shapes: ['circle'],
+    origin: { x: x / window.innerWidth, y: y / window.innerHeight },
+    colors,
+    zIndex,
+    disableForReducedMotion: true,
+  })
+}

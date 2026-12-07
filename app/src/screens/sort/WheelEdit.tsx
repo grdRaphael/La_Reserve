@@ -1,30 +1,28 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import type { TagDto } from '../../../shared/api'
 import { TAGS_PATH, type WheelNode } from '../../../shared/wheelConfig'
-import { arcLayout } from '../../lib/arcLayout'
+import { editSlots, sortSlots, type WheelPlace } from '../../lib/editLayout'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer } from '../../lib/swipe'
 import { useBallStyle } from '../../lib/useBallStyle'
 import { useBubbleSize } from '../../lib/useBubbleSize'
-import {
-  bubbleDiameter,
-  collectedSubjects,
-  type FanSide,
-  fanLayout,
-  fitAnchor,
-  fitItem,
-  type Offset,
-  shortLabel,
-  wheelTrail,
-} from '../../lib/wheel'
+import { collectedSubjects, type Offset, type Peek, shortLabel, wheelTrail } from '../../lib/wheel'
 import { addNode, canAddFolder, childrenAt, nodeKey, removeAt, reorder } from '../../lib/wheelEdit'
 import { movedOrder, nearestSlot } from '../../lib/wheelEditor'
-import { ringLayout, type WheelStyleId } from '../../lib/wheelStyles'
+import type { WheelStyleId } from '../../lib/wheelStyles'
 import { Emoji } from '../../ui/Emoji'
 import { PlusIcon, SlidersIcon } from '../settings/SettingsIcons'
-import { AddSheet } from '../wheel/AddSheet'
-import { addChips } from '../wheel/addChips'
+import { AddSheet, type Chip } from '../wheel/AddSheet'
+import { addChips, drawerChips } from '../wheel/addChips'
 import { BubbleEditor, type BubbleTask } from '../wheel/BubbleEditor'
 import type { BubbleFields } from '../wheel/BubbleSheet'
 import { CaseSheets, type Sheet } from '../wheel/CaseSheets'
@@ -34,6 +32,9 @@ import { PlusMenu } from '../wheel/PlusMenu'
 import { type TagStore, useWheelSaver } from '../wheel/useWheelSaver'
 import { plateGradient } from './ArcWheel'
 import { BubbleFace } from './Fan'
+import { FolderDeco } from './FolderDeco'
+import { OkButton } from './OkButton'
+import { TagDrawer } from './TagDrawer'
 
 /** Au-delà de ce déplacement (px), le doigt glisse la bulle au lieu de la toucher. */
 const DRAG_START = 8
@@ -42,79 +43,25 @@ const LONG_PRESS_MS = 500
 /** Après l'appui long qui ouvre ce mode, le « clic » du doigt qui se lève ne compte pas. */
 const SETTLE_MS = 350
 
-/** D'où vient la roue ouverte : on garde exactement sa place. */
-export type WheelPlace = {
-  side: FanSide
-  thumb: Offset
-  box: { left: number; top: number; width: number; height: number }
-}
+/** Les bulles « + » et réglages, au bout de la roue. */
+const TOOLS = 2
+const TOOL_COLOR = '#7A7396'
 
-/** La place de chaque bulle à l'écran, dans le style de roue choisi. */
-function slotsFor(
-  style: WheelStyleId,
-  count: number,
-  { side, thumb, box }: WheelPlace,
-  bubble: { item: number; arc: { max: number; gap: number } },
-) {
-  if (style === 'arc' || style === 'arc-glass') {
-    const arc = arcLayout(count, side, { width: window.innerWidth, height: window.innerHeight }, bubble.arc)
-    return { centers: arc.centers, size: arc.size, item: arc.size, anchor: null, circle: arc.circle }
-  }
-  const layout = (item: number) => (style === 'ring' ? ringLayout(count, item) : fanLayout(count, side, item))
-  const item = fitItem(bubble.item, layout, box)
-  const positions = layout(item)
-  const inBox = fitAnchor(thumb, positions, box, item)
-  const anchor = { x: box.left + inBox.x, y: box.top + inBox.y }
-  return {
-    centers: positions.map((point) => ({ x: anchor.x + point.x, y: anchor.y + point.y })),
-    size: bubbleDiameter(item),
-    item,
-    anchor,
-    circle: null,
-  }
-}
-
-/** Une bulle du centre : sa place, son diamètre et sa couleur. */
-const spot = (at: Offset, size: number, color: string) =>
-  ({ left: at.x, top: at.y, '--spot': `${size}px`, '--item-color': color }) as CSSProperties
-
-/** La place libre entre le grand arc et le bord de l'écran, au milieu (voir arcLayout). */
-const CRESCENT = 98
-
-/**
- * Les bulles du centre (retour du 07/12) : la grosse OK, « + » et réglages, sans jamais couvrir
- * un « − ». Grand arc : dans le creux entre les bulles et le bord. Éventail : au départ du pouce,
- * les petites du côté libre. Anneau : OK au milieu, les petites juste en dessous.
- */
-function centerFor(style: WheelStyleId, slots: ReturnType<typeof slotsFor>, onRight: boolean) {
-  const { innerWidth: width, innerHeight: height } = window
-  const out = onRight ? 1 : -1
-  if (slots.circle) {
-    const y = slots.circle.center.y
-    const x = onRight ? width - CRESCENT / 2 + 2 : CRESCENT / 2 - 2
-    const side = x + 6 * out
-    return { ok: 76, tool: 52, at: { x, y }, plus: { x: side, y: y - 78 }, settings: { x: side, y: y + 78 } }
-  }
-  const { anchor } = slots
-  if (style === 'ring') {
-    const lowest = Math.max(anchor.y, ...slots.centers.map((point) => point.y))
-    const y = Math.min(lowest + slots.size / 2 + 56, height - 60)
-    return {
-      ok: 60,
-      tool: 48,
-      at: anchor,
-      plus: { x: anchor.x - 32, y },
-      settings: { x: anchor.x + 32, y },
-    }
-  }
-  const at = { x: onRight ? Math.min(anchor.x, width - 76) : Math.max(anchor.x, 76), y: anchor.y }
-  const side = at.x + 46 * out
-  return { ok: 64, tool: 44, at, plus: { x: side, y: at.y - 42 }, settings: { x: side, y: at.y + 42 } }
+type Face = {
+  label: string
+  emoji?: string
+  color: string
+  folder?: boolean
+  peek?: Peek[]
+  icon?: ReactNode
 }
 
 type Entry =
   | { kind: 'back' }
-  | { kind: 'done' }
+  | { kind: 'plus' }
+  | { kind: 'settings' }
+  /** Le tag du tiroir, sous le doigt au-dessus de la roue. */
+  | { kind: 'incoming'; chip: Chip }
   | { kind: 'node'; node: WheelNode; index: number }
   | { kind: 'auto'; subject: SubjectOption }
   /** Le dossier ou le tag qu'on est en train de créer. */
@@ -123,9 +70,11 @@ type Entry =
 /**
  * Modifier la roue sans quitter la photo (retour du 07/12, à l'essai), comme les apps de
  * l'iPhone : un appui long sur une bulle les fait toutes frémir, chacune avec son « − ». On
- * les glisse (le doigt de l'appui long peut continuer sa course), « + » ouvre un petit menu
- * (ajouter, créer un dossier, créer un tag), les curseurs mènent à « Dossiers et tags ». Seule la
- * grosse bulle OK, au centre, termine : toucher le fond par erreur ne ferme plus. Dans « Mes tags », qui se remplit tout seul, « − » supprime le tag.
+ * les glisse (le doigt de l'appui long peut continuer sa course). Au bout de la roue, « + »
+ * (ajouter, créer un dossier, créer un tag) et les réglages (« Dossiers et tags »). En bas, le
+ * tiroir des tags : on en glisse un sur la roue, ou une bulle dedans pour l'enlever. Seule
+ * l'énorme bulle OK, au centre, termine : toucher le fond par erreur ne ferme pas. Dans « Mes
+ * tags », qui se remplit tout seul, « − » supprime le tag.
  */
 export function WheelEdit({
   wheelStyle,
@@ -156,12 +105,19 @@ export function WheelEdit({
   const { config, save, deleteTag, toast } = useWheelSaver(store)
   const bubble = useBubbleSize()
   const ball = useBallStyle()
+  const drawer = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  /** Au premier affichage, les bulles sont là où elles étaient au tri, puis elles glissent. */
+  const [settled, setSettled] = useState(false)
+  const [frame, setFrame] = useState({ top: 66, drawer: 0 })
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [panel, setPanel] = useState<'menu' | 'add' | 'library' | null>(null)
   const [task, setTask] = useState<BubbleTask | null>(null)
   /** Le nom et l'icône en train d'être choisis : la bulle de la roue les montre déjà. */
   const [preview, setPreview] = useState<BubbleFields | null>(null)
   const [drag, setDrag] = useState<{ index: number; client: Offset; target: number } | null>(null)
+  /** Le tag qu'on sort du tiroir ; `target` : sa place sur la roue, ou null au-dessus du tiroir. */
+  const [incoming, setIncoming] = useState<{ chip: Chip; client: Offset; target: number | null } | null>(null)
   const [, redraw] = useState(0)
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> | null } | null>(null)
   const swallowClick = useRef(false)
@@ -190,26 +146,63 @@ export function WheelEdit({
   const trail = wheelTrail(config, path).filter(Boolean)
   const first = path.length > 0 ? 1 : 0
 
+  // La roue tient entre le titre et le tiroir : on mesure les deux.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: le tiroir n'est pas là dans « Mes tags »
+  useLayoutEffect(() => {
+    const measure = () => {
+      const top = Math.round(heading.current?.getBoundingClientRect().bottom ?? 62) + 4
+      const height = drawer.current?.offsetHeight ?? 0
+      setFrame((old) => (old.top === top && old.drawer === height ? old : { top, drawer: height }))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [inTags])
+  useEffect(() => {
+    const timer = requestAnimationFrame(() => requestAnimationFrame(() => setSettled(true)))
+    return () => cancelAnimationFrame(timer)
+  }, [])
+  const drawerTop = window.innerHeight - frame.drawer
+  const inDrawer = ({ y }: Offset) => frame.drawer > 0 && y > drawerTop
+
   const nodeEntries = nodes.map((node, index): Entry => ({ kind: 'node', node, index }))
   const entries: Entry[] = [
     ...(first ? [{ kind: 'back' } as const] : []),
     ...(drag ? movedOrder(nodeEntries, drag.index, drag.target) : nodeEntries),
     ...(task && !task.id ? [{ kind: 'draft' } as const] : []),
     ...auto.map((subject): Entry => ({ kind: 'auto', subject })),
-    // Dans l'éventail et l'anneau, la place de « Fermer » reste vide : rien ne bouge.
-    ...(arc ? [] : [{ kind: 'done' } as const]),
+    { kind: 'plus' },
+    { kind: 'settings' },
   ]
-  const slots = slotsFor(wheelStyle, entries.length, place, bubble)
-  const center = centerFor(wheelStyle, slots, onRight)
+  if (incoming && incoming.target !== null)
+    entries.splice(first + incoming.target, 0, { kind: 'incoming', chip: incoming.chip })
+  const slots = (settled ? editSlots : sortSlots)(wheelStyle, entries.length - TOOLS, TOOLS, place, bubble, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    top: frame.top,
+    bottom: Math.min(drawerTop - 12, window.innerHeight * 0.93),
+  })
+  const plusAt = slots.centers[entries.length - TOOLS] ?? { x: 0, y: 0 }
 
-  const aim = (client: Offset) =>
-    nodes.length === 0 ? 0 : nearestSlot(client, slots.centers, first, first + nodes.length) - first
+  /** La place visée parmi les `count` premières bulles. */
+  const aim = (client: Offset, count = nodes.length) =>
+    count === 0 ? 0 : nearestSlot(client, slots.centers, first, first + count) - first
   const clearPress = () => {
     if (press.current?.timer) clearTimeout(press.current.timer)
     press.current = null
   }
+  const remove = (index: number) => {
+    const node = nodes[index]
+    if (!node) return
+    if (inTags && node.type === 'tag') deleteTag(node.id)
+    else save(removeAt(config, path, index), removedText(nodeLook(node, data).label, trail.at(-1)), true)
+  }
+  /** Où en est la bulle sous le doigt ; au-dessus du tiroir, elle garde sa place en attendant. */
+  const dragTo = (index: number, client: Offset) =>
+    setDrag({ index, client, target: inDrawer(client) ? index : aim(client) })
   const drop = () => {
-    if (drag && drag.target !== drag.index) save(reorder(config, path, drag.index, drag.target))
+    if (drag && inDrawer(drag.client)) remove(drag.index)
+    else if (drag && drag.target !== drag.index) save(reorder(config, path, drag.index, drag.target))
     setDrag(null)
   }
 
@@ -222,7 +215,7 @@ export function WheelEdit({
       origin.current ??= client
       const { x, y } = origin.current
       if (inTags || grabbedIndex < 0 || (!drag && Math.hypot(client.x - x, client.y - y) < DRAG_START)) return
-      setDrag({ index: grabbedIndex, client, target: aim(client) })
+      dragTo(grabbedIndex, client)
     },
     up: () => {
       ready.current = performance.now() + SETTLE_MS
@@ -275,7 +268,7 @@ export function WheelEdit({
       if (inTags || (!drag && Math.hypot(client.x - start.x, client.y - start.y) < DRAG_START)) return
       if (start.timer) clearTimeout(start.timer)
       start.timer = null
-      setDrag({ index, client, target: aim(client) })
+      dragTo(index, client)
     },
     onPointerUp: () => {
       clearPress()
@@ -300,80 +293,161 @@ export function WheelEdit({
   })
 
   const face = (
-    label: string,
-    emoji: string,
-    color: string,
+    { label, emoji = '', color, folder = false, peek, icon }: Face,
     position: Offset,
     key: string,
-    folder = false,
-  ) =>
-    arc ? (
+  ) => {
+    const glass = wheelStyle === 'arc-glass'
+    const deco = (part: 'back' | 'front') =>
+      folder && <FolderDeco part={part} peek={peek} style={glass ? 'moons' : undefined} />
+    if (!arc) {
+      return (
+        <BubbleFace
+          pathId={`wheel-edit-${key.replace(/[^a-z0-9]/gi, '-')}`}
+          itemSize={slots.item}
+          position={position}
+          label={shortLabel(label)}
+          emoji={emoji}
+          icon={icon}
+          folder={folder}
+          peek={peek}
+        />
+      )
+    }
+    return (
       <span className="wheel-edit-arc">
-        {folder && (
-          <span
-            className={wheelStyle === 'arc-glass' ? 'folder-plate is-frame' : 'folder-plate'}
-            aria-hidden="true"
-          />
-        )}
-        {wheelStyle === 'arc-glass' ? (
-          <span
-            className="arc-bubble wheel-edit-tile"
-            style={{ '--plate': plateGradient(color) } as CSSProperties}
-          >
-            <Emoji char={emoji} className="arc-emoji" />
-          </span>
-        ) : (
-          <span className={`arc-bubble ball ball-${ball}`}>
-            <Emoji char={emoji} className="arc-emoji" />
-          </span>
-        )}
+        {deco('back')}
+        <span
+          className={glass ? 'arc-bubble wheel-edit-tile' : `arc-bubble ball ball-${ball}`}
+          style={glass ? ({ '--plate': plateGradient(color) } as CSSProperties) : undefined}
+        >
+          {icon ?? <Emoji char={emoji} className="arc-emoji" />}
+        </span>
+        {deco('front')}
         <span className="arc-label">{label}</span>
       </span>
-    ) : (
-      <BubbleFace
-        pathId={`wheel-edit-${key.replace(/[^a-z0-9]/gi, '-')}`}
-        itemSize={slots.item}
-        position={position}
-        label={shortLabel(label)}
-        emoji={emoji}
-        folder={folder}
-      />
     )
+  }
 
-  /** Le « − » : en haut à gauche comme sur l'iPhone ; dans l'éventail, du côté opposé au nom. */
+  /** Le « − » : en haut, loin de OK ; dans l'éventail, du côté opposé au nom. */
   const badge = (position: Offset): CSSProperties => {
-    const angle = arc ? (-3 * Math.PI) / 4 : Math.atan2(-position.y, -position.x)
+    const angle = arc ? ((onRight ? -3 : -1) * Math.PI) / 4 : Math.atan2(-position.y, -position.x)
     const edge = slots.size / 2
     return { left: Math.cos(angle) * edge, top: Math.sin(angle) * edge }
   }
 
-  const chips = addChips({ config, path, subjects, counts, tags })
-  const finish = () => {
-    if (performance.now() >= ready.current) onDone()
+  const chips = useMemo(
+    () => addChips({ config, path, subjects, counts, tags }),
+    [config, path, subjects, counts, tags],
+  )
+  const inside = useMemo(() => drawerChips(chips), [chips])
+
+  // ── Le tiroir : toucher un tag l'ajoute à la fin, le glisser le pose où on veut ──
+  const addedText = (chip: Chip) => `« ${chip.look.label} » ${chip.moves ? 'déplacé ici' : 'ajouté'}`
+  const lift = (chip: Chip, client: Offset) =>
+    setIncoming({ chip, client, target: inDrawer(client) ? null : aim(client, nodes.length + 1) })
+  const land = () => {
+    if (incoming && incoming.target !== null) {
+      const { chip, target } = incoming
+      const next = chip.add()
+      const last = (childrenAt(next, path)?.length ?? 0) - 1
+      save(last > target ? reorder(next, path, last, target) : next, addedText(chip), true)
+    }
+    setIncoming(null)
   }
 
   return createPortal(
     <>
       <div className="wheel-veil editing" aria-hidden="true" />
+      {!inTags && (
+        <TagDrawer
+          ref={drawer}
+          chips={inside}
+          lifted={incoming?.chip.key ?? null}
+          removing={drag ? (inDrawer(drag.client) ? 'over' : 'ready') : null}
+          onTap={(chip) => save(chip.add(), addedText(chip), true)}
+          onLift={lift}
+          onDrop={land}
+          onCancel={() => setIncoming(null)}
+        />
+      )}
       <div
-        className={['wheel-edit', arc && `arc-layer ${onRight ? 'right' : 'left'}`, drag && 'dragging']
+        className={[
+          'wheel-edit',
+          arc && `arc-layer ${onRight ? 'right' : 'left'}`,
+          (drag || incoming) && 'dragging',
+        ]
           .filter(Boolean)
           .join(' ')}
-        style={{ '--size': `${slots.size}px`, '--bubble': `${slots.size}px` } as CSSProperties}
+        style={
+          {
+            '--size': `${slots.size}px`,
+            '--bubble': `${slots.size}px`,
+            bottom: frame.drawer,
+          } as CSSProperties
+        }
         role="dialog"
         aria-label="Modifier la roue"
       >
-        <h2 key={path.join('/')} className="wheel-edit-title">
+        <h2 key={path.join('/')} ref={heading} className="wheel-edit-title">
           {trail.at(-1) ?? 'Ma roue'}
         </h2>
+        <OkButton
+          shape={slots.ok}
+          cut={arc ? (onRight ? 'right' : 'left') : null}
+          ready={() => performance.now() >= ready.current}
+          onPress={onDone}
+        />
         <div className={wheelStyle === 'glass' ? 'wheel-edit-items fan glass' : 'wheel-edit-items fan'}>
           {entries.map((entry, slot) => {
             const point = slots.centers[slot] ?? { x: 0, y: 0 }
             const position = slots.anchor
               ? { x: point.x - slots.anchor.x, y: point.y - slots.anchor.y }
               : { x: 0, y: 0 }
-            const at = { left: point.x, top: point.y, '--i': slot }
-            if (entry.kind === 'done') return null
+            const size = slots.sizes[slot] ?? slots.size
+            const at = {
+              left: point.x,
+              top: point.y,
+              '--i': slot,
+              '--size': `${size}px`,
+              '--bubble': `${size}px`,
+            }
+            if (entry.kind === 'plus' || entry.kind === 'settings') {
+              const plus = entry.kind === 'plus'
+              const Icon = plus ? PlusIcon : SlidersIcon
+              return (
+                <button
+                  key={entry.kind}
+                  type="button"
+                  className="edit-item tool"
+                  style={{ ...at, '--item-color': TOOL_COLOR } as CSSProperties}
+                  aria-label={plus ? 'Ajouter ou créer' : 'Dossiers et tags'}
+                  aria-expanded={plus ? panel === 'menu' : undefined}
+                  onClick={() => {
+                    if (performance.now() < ready.current) return
+                    setPanel(plus ? (panel === 'menu' ? null : 'menu') : 'library')
+                  }}
+                >
+                  {face(
+                    {
+                      label: plus ? 'Ajouter' : 'Réglages',
+                      color: TOOL_COLOR,
+                      icon: <Icon size={Math.round(size * 0.5)} />,
+                    },
+                    position,
+                    entry.kind,
+                  )}
+                </button>
+              )
+            }
+            if (entry.kind === 'incoming') {
+              // Sa place vide ; la bulle, elle, suit le doigt (plus bas).
+              return (
+                <div key="incoming" className="edit-item hole" style={at as CSSProperties}>
+                  <span className={arc ? 'wheel-edit-arc' : 'wheel-edit-hole'} />
+                </div>
+              )
+            }
             if (entry.kind === 'back') {
               return (
                 <button
@@ -384,7 +458,7 @@ export function WheelEdit({
                   aria-label="Retour"
                   onClick={() => onPath(path.slice(0, -1))}
                 >
-                  {face('Retour', '↩︎', '#5A5470', position, entry.kind)}
+                  {face({ label: 'Retour', emoji: '↩︎', color: '#5A5470' }, position, entry.kind)}
                 </button>
               )
             }
@@ -400,7 +474,7 @@ export function WheelEdit({
                   className="edit-item draft"
                   style={{ ...at, '--item-color': look.color } as CSSProperties}
                 >
-                  {face(look.label, look.emoji, look.color, position, 'draft', task?.kind === 'folder')}
+                  {face({ ...look, folder: task?.kind === 'folder' }, position, 'draft')}
                 </div>
               )
             }
@@ -421,7 +495,11 @@ export function WheelEdit({
                     )
                   }
                 >
-                  {face(subject.label, subject.emoji ?? '🏷️', color, position, `auto-${subject.id}`)}
+                  {face(
+                    { label: subject.label, emoji: subject.emoji ?? '🏷️', color },
+                    position,
+                    `auto-${subject.id}`,
+                  )}
                 </button>
               )
             }
@@ -450,7 +528,7 @@ export function WheelEdit({
                     aria-label={entry.node.type === 'folder' ? `Ouvrir ${look.label}` : look.label}
                     {...handlers(entry.index)}
                   >
-                    {face(look.label, look.emoji, look.color, position, nodeKey(entry.node), look.folder)}
+                    {face(look, position, nodeKey(entry.node))}
                   </button>
                   {!lifted && (
                     <button
@@ -458,15 +536,7 @@ export function WheelEdit({
                       className="edit-remove"
                       style={badge(position)}
                       aria-label={`${inTags ? 'Supprimer' : 'Retirer'} ${look.label}`}
-                      onClick={() => {
-                        if (inTags && entry.node.type === 'tag') deleteTag(entry.node.id)
-                        else
-                          save(
-                            removeAt(config, path, entry.index),
-                            removedText(look.label, trail.at(-1)),
-                            true,
-                          )
-                      }}
+                      onClick={() => remove(entry.index)}
                     >
                       −
                     </button>
@@ -477,46 +547,30 @@ export function WheelEdit({
           })}
         </div>
 
-        <div className="wheel-edit-center">
-          {panel === 'menu' && (
-            <PlusMenu
-              at={center.plus}
-              bubble={center.tool}
-              onAdd={inTags ? undefined : () => setPanel('add')}
-              onFolder={inTags || !canAddFolder(path) ? undefined : () => setTask({ kind: 'folder', path })}
-              onTag={() => setTask({ kind: 'tag', path: inTags ? null : path })}
-              onClose={() => setPanel(null)}
-            />
-          )}
-          <button
-            type="button"
-            className={`wheel-edit-tool ball ball-${ball}`}
-            style={spot(center.plus, center.tool, '#7A7396')}
-            aria-label="Ajouter ou créer"
-            aria-expanded={panel === 'menu'}
-            onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
+        {incoming && (
+          <div
+            className="edit-item lifted wheel-edit-incoming"
+            style={
+              {
+                left: incoming.client.x,
+                top: incoming.client.y,
+                '--item-color': incoming.chip.look.color,
+              } as CSSProperties
+            }
           >
-            <PlusIcon size={center.tool / 2} />
-          </button>
-          <button
-            type="button"
-            className={`wheel-edit-ok ball ball-${ball}`}
-            style={spot(center.at, center.ok, '#35B56A')}
-            aria-label="Terminer"
-            onClick={finish}
-          >
-            OK
-          </button>
-          <button
-            type="button"
-            className={`wheel-edit-tool ball ball-${ball}`}
-            style={spot(center.settings, center.tool, '#7A7396')}
-            aria-label="Dossiers et tags"
-            onClick={() => setPanel('library')}
-          >
-            <SlidersIcon size={center.tool / 2} />
-          </button>
-        </div>
+            {face(incoming.chip.look, { x: 0, y: -1 }, 'incoming')}
+          </div>
+        )}
+        {panel === 'menu' && (
+          <PlusMenu
+            at={plusAt}
+            bubble={slots.sizes.at(-1) ?? slots.size}
+            onAdd={inTags ? undefined : () => setPanel('add')}
+            onFolder={inTags || !canAddFolder(path) ? undefined : () => setTask({ kind: 'folder', path })}
+            onTag={() => setTask({ kind: 'tag', path: inTags ? null : path })}
+            onClose={() => setPanel(null)}
+          />
+        )}
       </div>
 
       {panel === 'add' && (

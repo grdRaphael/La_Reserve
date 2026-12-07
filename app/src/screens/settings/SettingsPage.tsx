@@ -9,10 +9,12 @@ import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
 import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
+import { setFolderStyle, useFolderStyle } from '../../lib/useFolderStyle'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
-import { BALL_STYLES, BUBBLE_SIZES, WHEEL_STYLES } from '../../lib/wheelStyles'
+import { BALL_STYLES, BUBBLE_SIZES, FOLDER_STYLES, WHEEL_STYLES } from '../../lib/wheelStyles'
 import { Emoji } from '../../ui/Emoji'
+import { FolderDeco } from '../sort/FolderDeco'
 import { TOOL_ICONS } from '../sort/PhotoDial'
 import { resetTutorial } from '../sort/Tutorial'
 import { AI_MODE_CHOICES } from './aiModes'
@@ -28,6 +30,7 @@ import {
   ChevronRightIcon,
   CloudIcon,
   DownloadIcon,
+  FolderIcon,
   HandIcon,
   HelpIcon,
   PaletteIcon,
@@ -45,12 +48,13 @@ export type SettingsTarget = 'wheel' | 'tags' | 'trash'
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
 type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
 
-type Page = 'root' | 'wheel-style' | 'ball-style' | 'bubble-size'
+type Page = 'root' | 'wheel-style' | 'ball-style' | 'folder-style' | 'bubble-size'
 
 const PAGE_TITLES: Record<Page, string> = {
   root: 'Réglages',
   'wheel-style': 'Style de la roue',
   'ball-style': 'Aspect des bulles',
+  'folder-style': 'Aspect des dossiers',
   'bubble-size': 'Taille des bulles',
 }
 
@@ -118,6 +122,8 @@ export function SettingsPage({
           <WheelStylePage />
         ) : page === 'ball-style' ? (
           <BallStylePage />
+        ) : page === 'folder-style' ? (
+          <FolderStylePage />
         ) : (
           <BubbleSizePage />
         )}
@@ -140,6 +146,7 @@ function RootPage({
   const style = useWheelStyle()
   const bubble = useBubbleSize()
   const ball = useBallStyle()
+  const folder = useFolderStyle()
   const aiMode = useAiMode()
   const { quota } = useAiStore()
   const { tools, sound } = usePhotoTools()
@@ -166,6 +173,14 @@ function RootPage({
           value={BALL_STYLES.find((entry) => entry.id === ball)?.label}
           chevron
           onClick={() => onPage('ball-style')}
+        />
+        <Row
+          icon={<FolderIcon />}
+          tone="amber"
+          label="Aspect des dossiers"
+          value={FOLDER_STYLES.find((entry) => entry.id === folder)?.label}
+          chevron
+          onClick={() => onPage('folder-style')}
         />
         <Row
           icon={<BubblesIcon />}
@@ -334,6 +349,45 @@ function BallStylePage() {
           detail={entry.hint}
           checked={entry.id === ball}
           onClick={() => setBallStyle(entry.id)}
+        />
+      ))}
+    </Group>
+  )
+}
+
+/** Un dossier d'exemple, pour comparer les styles. */
+const SAMPLE = [
+  { emoji: '🦁', color: '#E9A23B' },
+  { emoji: '🐘', color: '#7C8DA6' },
+  { emoji: '🦓', color: '#4C956C' },
+  { emoji: '🦒', color: '#D98E4A' },
+]
+
+function FolderStylePage() {
+  const ball = useBallStyle()
+  const style = useFolderStyle()
+  return (
+    <Group
+      footer="Pour reconnaître un dossier d’un tag sur la roue. Le Grand arc en verre garde les petites bulles."
+      radio="Aspect des dossiers"
+    >
+      {FOLDER_STYLES.map((entry) => (
+        <Row
+          key={entry.id}
+          icon={
+            <span className="ball-swatch is-folder" style={{ '--item-color': '#2f9e6e' } as CSSProperties}>
+              <FolderDeco part="back" peek={SAMPLE} style={entry.id} />
+              <span className={`folder-ball ball ball-${ball}`}>
+                <Emoji char="🐾" className="fan-emoji" />
+              </span>
+              <FolderDeco part="front" peek={SAMPLE} style={entry.id} />
+            </span>
+          }
+          tone="schematic"
+          label={entry.label}
+          detail={entry.hint}
+          checked={entry.id === style}
+          onClick={() => setFolderStyle(entry.id)}
         />
       ))}
     </Group>

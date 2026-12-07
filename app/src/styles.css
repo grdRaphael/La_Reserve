@@ -1823,43 +1823,113 @@ h1 {
 }
 
 /*
- * Un dossier (retour du 07/12) : sa bulle est posée dans un carré arrondi, comme les dossiers de
- * l'iPhone. Un tag est une bulle seule.
+ * Un dossier (retour du 07/12) : sa bulle reste ronde, avec un détail autour (Réglages, « Aspect
+ * des dossiers »). Tout est en % de la bulle. Un tag est une bulle seule.
  */
-.folder-plate {
+.folder-deco {
   position: absolute;
   inset: 0;
-  border-radius: 31%;
-  background:
-    linear-gradient(160deg, rgb(255 255 255 / 0.36), rgb(255 255 255 / 0.1) 70%),
-    color-mix(in srgb, var(--item-color) 58%, rgb(46 40 66 / 0.72));
-  box-shadow:
-    0 10px 20px rgb(0 0 0 / 0.32),
-    inset 0 0 0 1.5px rgb(255 255 255 / 0.3);
+  container-type: size;
   pointer-events: none;
 }
 
-.folder-plate.fan-plate {
+.folder-deco.is-centered {
   inset: 0 auto auto 0;
   width: var(--bubble, 60px);
   height: var(--bubble, 60px);
   transform: translate(-50%, -50%);
 }
 
-/* En verre, la tuile est déjà carrée : le dossier a un cadre autour. */
-.folder-plate.is-frame {
-  inset: -3%;
-  background: none;
-  box-shadow: inset 0 0 0 2.5px rgb(255 255 255 / 0.75);
+/* Petites bulles : trois lunes posées sur le bord, avec les icônes de ce qu'il y a dedans. */
+.folder-moons > .ball {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 29%;
+  height: 29%;
+  /* Sur le bord du bas, en éventail. */
+  translate: calc(-50% + cos(var(--at)) * 50cqw) calc(-50% + sin(var(--at)) * 50cqw);
+  box-shadow:
+    0 0 0 max(1px, 1.8cqw) rgb(255 255 255 / 0.9),
+    0 3px 8px rgb(0 0 0 / 0.4);
 }
 
-.folder-plate + .fan-bubble {
-  width: calc(var(--bubble, 60px) * 0.78);
-  height: calc(var(--bubble, 60px) * 0.78);
+.folder-moons > .ball:nth-child(1) {
+  --at: 128deg;
 }
 
-.folder-plate + .fan-bubble > .fan-emoji {
-  font-size: calc(var(--bubble, 60px) * 0.5);
+.folder-moons > .ball:nth-child(2) {
+  --at: 90deg;
+}
+
+.folder-moons > .ball:nth-child(3) {
+  --at: 52deg;
+}
+
+.folder-moons > .ball::before {
+  content: none;
+}
+
+.folder-moon {
+  position: relative;
+  font-size: 19cqw;
+  line-height: 1;
+}
+
+/* Pile : deux autres bulles dépassent derrière, aux couleurs de ce qu'il y a dedans. */
+.folder-pile > .ball {
+  position: absolute;
+  inset: 0;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.3);
+}
+
+.folder-pile > .ball::before {
+  content: none;
+}
+
+.folder-pile > .ball:last-child {
+  transform: translate(var(--lean-x, 10%), var(--lean-y, -10%)) scale(0.93);
+}
+
+.folder-pile > .ball:first-child:not(:last-child) {
+  transform: translate(calc(var(--lean-x, 10%) * 2), calc(var(--lean-y, -10%) * 2)) scale(0.85);
+}
+
+/* Anneau : un cercle autour, un trait par bulle rangée dedans. */
+.folder-ring::before {
+  --step: calc(360deg / var(--segments, 1));
+  content: "";
+  position: absolute;
+  inset: -7%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 7deg,
+    #fff 0deg calc(var(--step) - 14deg),
+    transparent calc(var(--step) - 14deg) var(--step)
+  );
+  -webkit-mask: radial-gradient(circle closest-side, transparent 93.5%, #000 94.5% 99%, transparent);
+  mask: radial-gradient(circle closest-side, transparent 93.5%, #000 94.5% 99%, transparent);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.5));
+}
+
+/* Planète : un anneau penché, qui passe derrière puis devant la bulle. */
+.folder-planet::before {
+  content: "";
+  position: absolute;
+  left: -27%;
+  right: -27%;
+  top: 32%;
+  bottom: 32%;
+  border: max(3px, 6cqw) solid color-mix(in srgb, var(--item-color) 30%, #fff);
+  border-radius: 50%;
+  rotate: -24deg;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.4));
+}
+
+.folder-planet.is-front::before {
+  clip-path: inset(50% -10px -10px -10px);
 }
 
 /* Le nom, courbé autour de la case, du côté opposé au pouce. */
@@ -2791,14 +2861,6 @@ img.emoji-3d {
 
 .arc-emoji {
   font-size: calc(var(--size) * 0.62);
-}
-
-.folder-plate:not(.is-frame) + .arc-bubble {
-  inset: 11%;
-}
-
-.folder-plate:not(.is-frame) + .arc-bubble > .arc-emoji {
-  font-size: calc(var(--size) * 0.5);
 }
 
 .arc-label {
@@ -3767,24 +3829,12 @@ label.settings-row:not(.is-locked):active {
   background: none;
 }
 
-.add-ball .folder-plate,
-.add-ball .folder-ball {
-  box-shadow: none;
-}
-
-.add-ball .folder-plate {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
-}
-
 .folder-ball {
   position: absolute;
-  inset: 10%;
+  inset: 0;
+  box-shadow: none;
   display: grid;
   place-items: center;
-}
-
-.folder-ball .fan-emoji {
-  font-size: 21px;
 }
 
 .add-scroll .settings-row.add-row,
@@ -4001,74 +4051,388 @@ body:has(.wheel-edit) .sort-controls {
   }
 }
 
-/* Les bulles du centre (retour du 07/12) : la grosse OK, et les petites « + » et réglages. */
-.wheel-edit-center {
-  transition: opacity 160ms ease;
+/* ── « + » et réglages, au bout de la roue (retour du 07/12) ── */
+
+.wheel-edit .edit-item {
+  transition-duration: 320ms, 320ms, 160ms;
 }
 
-/* Pendant qu'on glisse une bulle, elles s'effacent. */
-.wheel-edit.dragging .wheel-edit-center {
-  opacity: 0.25;
-  pointer-events: none;
+.wheel-edit .edit-item.lifted {
+  transition: none;
 }
 
-.wheel-edit-tool,
-.wheel-edit-ok {
-  position: fixed;
-  display: grid;
-  place-items: center;
-  width: var(--spot);
-  height: var(--spot);
-  translate: -50% -50%;
-  padding: 0;
-  border: 0;
-  color: #fff;
-  font: inherit;
+.wheel-edit-arc {
+  transition:
+    width 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.edit-item.tool {
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+}
+
+.edit-item.tool .arc-bubble,
+.edit-item.tool .fan-bubble {
   transition: transform 120ms ease;
-  animation: wheel-edit-pop 360ms cubic-bezier(0.2, 0.9, 0.3, 1.4) 60ms both;
+  animation: wheel-edit-pop 360ms cubic-bezier(0.2, 0.9, 0.3, 1.4) 120ms both;
 }
 
-.wheel-edit-tool {
-  animation-delay: 140ms;
-}
-
-.wheel-edit-tool:active,
-.wheel-edit-ok:active {
+.edit-item.tool:active .arc-bubble {
   transform: scale(0.92);
 }
 
-.wheel-edit-ok {
-  font-size: calc(var(--spot) * 0.34);
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
-}
-
 /* Un signe sur la bulle, pas une icône posée dessus : pas d'ombre au sol. */
-.wheel-edit-center .ball-card::before {
+.edit-item.tool .ball-card::before {
   display: none;
 }
 
-.wheel-edit-tool svg {
+.edit-item.tool .ball > svg,
+.edit-item.tool .wheel-edit-tile > svg {
   position: relative;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
   transition: rotate 220ms ease;
 }
 
-.wheel-edit-tool[aria-expanded="true"] svg {
+.edit-item.tool[aria-expanded="true"] .ball > svg {
   rotate: 45deg;
 }
 
-/* Le menu passe sur les bulles ; « + », par-dessus, le referme. */
-.wheel-edit-center > .plus-out,
-.wheel-edit-center > .plus-menu {
+/* La place du tag qui arrive du tiroir. */
+.edit-item.hole .wheel-edit-arc,
+.wheel-edit-hole {
+  border: 3px dashed rgb(255 255 255 / 0.55);
+  border-radius: 50%;
+}
+
+.wheel-edit-hole {
+  width: var(--bubble);
+  height: var(--bubble);
+}
+
+.wheel-edit-incoming {
+  pointer-events: none;
+}
+
+/* Le menu passe sur les bulles. */
+.wheel-edit > .plus-out,
+.wheel-edit > .plus-menu {
   z-index: 10;
 }
 
-.wheel-edit-tool[aria-expanded="true"] {
-  z-index: 11;
+/* ── L'énorme bulle OK (retour du 07/12) : une face brillante posée sur sa tranche ── */
+
+.ok-bubble {
+  --lip-x: 0px;
+  --lip-y: 8px;
+  --ok-spring: cubic-bezier(0.3, 2.2, 0.5, 1);
+  position: fixed;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  transition: opacity 160ms ease;
+  animation:
+    ok-in 520ms cubic-bezier(0.2, 1.4, 0.4, 1) both,
+    ok-breathe 2.8s ease-in-out 700ms infinite;
+}
+
+.ok-bubble.cut-right {
+  --lip-x: -7px;
+  --lip-y: 4px;
+  transform-origin: 100% 50%;
+}
+
+.ok-bubble.cut-left {
+  --lip-x: 7px;
+  --lip-y: 4px;
+  transform-origin: 0% 50%;
+}
+
+@keyframes ok-in {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+
+@keyframes ok-breathe {
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+.ok-bubble.is-down {
+  animation: none;
+}
+
+.ok-bubble.is-done {
+  animation: ok-done 260ms ease-out forwards;
+}
+
+@keyframes ok-done {
+  40% {
+    scale: 1.07;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+/* Pendant qu'on glisse une bulle, elle s'efface. */
+.wheel-edit.dragging .ok-bubble {
+  opacity: 0.25;
+}
+
+.wheel-edit.dragging .ok-face {
+  pointer-events: none;
+}
+
+.ok-glow {
+  position: absolute;
+  left: calc(var(--cx) - var(--r));
+  top: calc(var(--cy) - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  border-radius: 50%;
+  box-shadow:
+    0 0 34px 8px rgb(76 240 150 / 0.5),
+    0 10px 26px rgb(0 0 0 / 0.5);
+  animation: ok-glow 2.8s ease-in-out infinite;
+}
+
+@keyframes ok-glow {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.ok-lip,
+.ok-face {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(var(--r) at var(--cx) var(--cy));
+}
+
+.ok-lip {
+  background: linear-gradient(#1a8549, #0b4d28);
+  translate: var(--lip-x) var(--lip-y);
+}
+
+.ok-face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0 var(--pad-right) 0 var(--pad-left);
+  border: 0;
+  background:
+    /* Le biseau clair du bord, puis l'ombre qui tourne. */
+    radial-gradient(
+      circle at var(--cx) var(--cy),
+      transparent calc(var(--r) - 7px),
+      rgb(214 255 230 / 0.85) calc(var(--r) - 3px),
+      rgb(214 255 230 / 0.2) var(--r)
+    ),
+    radial-gradient(
+      circle at var(--cx) var(--cy),
+      transparent calc(var(--r) - 44px),
+      rgb(3 74 36 / 0.42) var(--r)
+    ),
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.05) 0 1px, transparent 1px 8px),
+    /* Le reflet de la lampe, en haut, et la lumière qui remonte d'en bas. */
+    radial-gradient(70% 20% at 58% 17%, rgb(255 255 255 / 0.75), transparent 72%),
+    radial-gradient(90% 26% at 60% 98%, rgb(196 255 120 / 0.55), transparent 80%),
+    linear-gradient(#4fe892, #1fc267 42%, #0c8f47);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  /* Remonte en ressort… */
+  transition: transform 480ms var(--ok-spring);
+}
+
+/* … et s'enfonce d'un coup jusqu'à sa tranche. */
+.ok-bubble.is-down .ok-face {
+  transform: translate(var(--lip-x), var(--lip-y));
+  transition: transform 50ms ease-out;
+  filter: brightness(0.94);
+}
+
+.ok-bubble.is-down .ok-glow {
+  opacity: 0.4;
+  animation: none;
+}
+
+.ok-text {
+  position: relative;
+  font-size: var(--text);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-shadow:
+    0 2px 0 #178046,
+    0 4px 0 #126537,
+    0 8px 14px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+
+/* Un reflet passe de temps en temps. */
+.ok-shine {
+  position: absolute;
+  inset: -10% 0;
+  background: linear-gradient(168deg, transparent 44%, rgb(255 255 255 / 0.55) 50%, transparent 56%);
+  pointer-events: none;
+  animation: ok-shine 4.2s ease-in-out infinite;
+}
+
+@keyframes ok-shine {
+  0%,
+  45% {
+    translate: 0 60%;
+  }
+  85%,
+  100% {
+    translate: 0 -60%;
+  }
+}
+
+/* ── Le tiroir des tags (retour du 07/12, à l'essai) ── */
+
+.tag-drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 52;
+  padding: 10px 0 max(env(safe-area-inset-bottom), 10px);
+  border-radius: 28px 28px 0 0;
+  background: rgb(38 32 54 / 0.86);
+  box-shadow:
+    0 -10px 30px rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.16);
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background 160ms ease;
+  animation: settings-in 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tag-drawer-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.tag-drawer-row {
+  display: flex;
+  gap: 2px;
+  min-height: 84px;
+  padding: 11px 12px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  transition: opacity 160ms ease;
+}
+
+.tag-drawer-row::-webkit-scrollbar {
+  display: none;
+}
+
+.drawer-tag {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  width: 76px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    opacity 160ms ease,
+    transform 120ms ease;
+}
+
+.drawer-tag:active {
+  transform: scale(0.94);
+}
+
+.drawer-tag.is-gone {
+  opacity: 0.2;
+}
+
+.drawer-ball {
+  position: relative;
+  width: 52px;
+  height: 52px;
+}
+
+.drawer-ball .fan-emoji {
+  font-size: 33px;
+}
+
+.drawer-name {
+  max-width: 72px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-drawer.is-removing .tag-drawer-row,
+.tag-drawer.is-removing .tag-drawer-title {
+  opacity: 0.12;
+}
+
+.tag-drawer-remove {
+  position: absolute;
+  inset: 8px 12px max(env(safe-area-inset-bottom), 10px);
+  display: grid;
+  place-items: start center;
+  margin: 0;
+  padding-top: 10px;
+  border: 2px dashed rgb(255 255 255 / 0.4);
+  border-radius: 20px;
+  font-size: 17px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.tag-drawer.is-over {
+  background: rgb(190 38 56 / 0.92);
+}
+
+body:has(.tag-drawer.is-over) .wheel-edit .lifted .arc-label {
+  opacity: 0;
+}
+
+.tag-drawer.is-over .tag-drawer-remove {
+  border-color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ok-bubble,
+  .ok-glow,
+  .ok-shine,
+  .tag-drawer {
+    animation: none;
+  }
+
+  .ok-shine {
+    display: none;
+  }
 }
 
 /* Le dossier qu'on modifie. */
@@ -4146,8 +4510,6 @@ body:has(.wheel-edit) .sort-controls {
 
 @media (prefers-reduced-motion: reduce) {
   .wheel-edit .edit-remove,
-  .wheel-edit-tool,
-  .wheel-edit-ok,
   .wheel-edit-title,
   .add-sheet {
     animation: none;
@@ -4319,14 +4681,6 @@ body:has(.wheel-edit) .sort-controls {
 
 .bubble-ball .fan-emoji {
   font-size: 58px;
-}
-
-.folder-plate + .bubble-ball {
-  inset: 11%;
-}
-
-.folder-plate + .bubble-ball .fan-emoji {
-  font-size: 46px;
 }
 
 .bubble-pencil {
@@ -4523,4 +4877,9 @@ body:has(.library) .wheel-edit-toast {
   .wheel-edit .edit-item.draft {
     animation: none;
   }
+}
+
+.ball-swatch.is-folder {
+  width: 42px;
+  height: 42px;
 }
