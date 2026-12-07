@@ -14,6 +14,7 @@ import { resetTutorial } from '../sort/Tutorial'
 import { AI_MODE_CHOICES } from '../wheel/AiModePicker'
 import { Schematic } from '../wheel/WheelStylePicker'
 import {
+  ArchiveIcon,
   BinIcon,
   CheckIcon,
   ChevronLeftIcon,
@@ -26,6 +27,7 @@ import {
   ServerIcon,
   SparklesIcon,
   SpeakerIcon,
+  TableIcon,
   TagIcon,
   WheelIcon,
 } from './SettingsIcons'
@@ -39,13 +41,13 @@ type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
 type Page = 'root' | 'wheel-style'
 
 /**
- * La page Réglages (retour du 07/12) : tous les réglages au même endroit, en plein écran,
- * sur le modèle de l'app Réglages de l'iPhone (Apple, Human Interface Guidelines) :
- * - des groupes arrondis sur un fond sombre, un titre de section au-dessus, une phrase
- *   d'explication en dessous, plutôt qu'un texte d'aide dans chaque ligne ;
- * - une ligne = 44 pt au moins, une pastille de couleur, un nom, et à droite soit un
- *   interrupteur, soit la valeur choisie et un chevron, soit une coche ;
- * - une seule couleur d'accent (l'ambre de l'app) pour ce qui est actif ou cliquable.
+ * La page Réglages (retours du 07/12) : tous les réglages au même endroit, en plein écran,
+ * dans l'esthétique des réglages des apps iPhone soignées (exemple envoyé le 07/12) :
+ * - des groupes très arrondis sur fond noir, un titre de section au-dessus ;
+ * - une ligne = une icône de couleur, un nom en gras, une ligne grise d'explication, et à
+ *   droite un interrupteur, la valeur choisie et un chevron, ou une coche ;
+ * - un bouton retour rond en haut à gauche : il remonte d'une page, et sur la première,
+ *   il ramène à l'écran de l'app.
  * L'appui long sur la roue ouvre toujours l'éditeur de la roue : on ne change pas ce que
  * l'amie connaît déjà.
  */
@@ -61,10 +63,10 @@ export function SettingsPage({
 }) {
   const [page, setPage] = useState<Page>('root')
   const [direction, setDirection] = useState<'push' | 'pop' | 'enter'>('enter')
-  const done = useRef<HTMLButtonElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    done.current?.focus({ preventScroll: true })
+    back.current?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
@@ -79,21 +81,21 @@ export function SettingsPage({
 
   return (
     <div className="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      {/* Le bouton retour remonte d'une page ; sur la première, il ramène à l'app (retour du 07/12). */}
       <header className="settings-bar">
-        {page !== 'root' ? (
-          <button type="button" className="settings-back" onClick={() => go('root')}>
-            <ChevronLeftIcon size={22} />
-            Réglages
-          </button>
-        ) : (
-          <span />
-        )}
-        <span className="settings-bar-title" aria-hidden="true">
-          {page === 'root' ? '' : 'Style de la roue'}
-        </span>
-        <button ref={done} type="button" className="settings-done" onClick={onClose}>
-          OK
+        <button
+          ref={back}
+          type="button"
+          className="settings-back"
+          aria-label={page === 'root' ? 'Fermer les réglages' : 'Retour aux réglages'}
+          onClick={() => (page === 'root' ? onClose() : go('root'))}
+        >
+          <ChevronLeftIcon size={24} />
         </button>
+        <h1 id="settings-title" className="settings-bar-title">
+          {page === 'root' ? 'Réglages' : 'Style de la roue'}
+        </h1>
+        <span aria-hidden="true" />
       </header>
       <div key={page} className={`settings-scroll is-${direction}`}>
         {page === 'root' ? (
@@ -127,10 +129,6 @@ function RootPage({
 
   return (
     <>
-      <h1 id="settings-title" className="settings-title">
-        Réglages
-      </h1>
-
       <Group title="Roue" footer="Un appui long sur la roue, pendant le tri, ouvre aussi les cases.">
         <Row
           icon={<PaletteIcon />}
@@ -221,7 +219,7 @@ function RootPage({
           icon={<HelpIcon />}
           tone="gray"
           label="Revoir le tutoriel"
-          action
+          chevron
           onClick={() => {
             resetTutorial()
             setReplayed(true)
@@ -307,18 +305,20 @@ function BackupGroup() {
         }
       />
       <Row
-        icon={<DownloadIcon />}
-        tone="teal"
+        icon={<TableIcon />}
+        tone="green"
         label={busy === 'csv' ? 'Export en cours…' : 'Exporter pour Excel'}
-        action
+        detail="Un tableau des photos triées"
+        action={<DownloadIcon />}
         disabled={busy !== null}
         onClick={() => run('csv')}
       />
       <Row
-        icon={<DownloadIcon />}
+        icon={<ArchiveIcon />}
         tone="teal"
         label={busy === 'json' ? 'Export en cours…' : 'Sauvegarde complète'}
-        action
+        detail="Tout le tri, pour le restaurer un jour"
+        action={<DownloadIcon />}
         disabled={busy !== null}
         onClick={() => run('json')}
       />
@@ -397,8 +397,8 @@ type RowProps = {
   chevron?: boolean
   /** Un choix d'une liste : coche à droite quand il est pris. */
   checked?: boolean
-  /** Une action (export, tutoriel) : le nom à la couleur d'accent, comme un lien. */
-  action?: boolean
+  /** Une action (export) : son symbole à droite, à la place du chevron. */
+  action?: ReactNode
   disabled?: boolean
   toggle?: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }
   onClick?: () => void
@@ -423,7 +423,7 @@ function Row({
         {icon}
       </span>
       <span className="settings-text">
-        <span className={action ? 'settings-label is-action' : 'settings-label'}>{label}</span>
+        <span className="settings-label">{label}</span>
         {detail && <span className="settings-detail">{detail}</span>}
       </span>
       {value !== undefined && <span className="settings-value">{value}</span>}
@@ -441,6 +441,11 @@ function Row({
       {checked !== undefined && (
         <span className="settings-check" aria-hidden="true">
           {checked && <CheckIcon size={20} />}
+        </span>
+      )}
+      {action && (
+        <span className="settings-chevron" aria-hidden="true">
+          {action}
         </span>
       )}
       {chevron && (

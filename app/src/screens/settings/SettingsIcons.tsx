@@ -160,3 +160,23 @@ export function ServerIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** L'export pour Excel : un tableau. */
+export function TableIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M3 9.5h18M3 15h18M9.5 9.5V20" />
+    </Svg>
+  )
+}
+
+/** La sauvegarde complète : une boîte d'archives. */
+export function ArchiveIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.5" y="3.5" width="19" height="5" rx="1.5" />
+      <path d="M4.5 8.5v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-10M10 12.5h4" />
+    </Svg>
+  )
+}

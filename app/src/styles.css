@@ -3904,20 +3904,20 @@ img.emoji-3d {
   }
 }
 
-/* ── Page Réglages (retour du 07/12) ─────────────────────────────────────
- * Sur le modèle de l'app Réglages de l'iPhone (Human Interface Guidelines d'Apple) :
- * fond très sombre, groupes un cran plus clairs (« élevés »), texte blanc et gris
- * secondaire, une seule couleur d'accent, police système droite pour la lisibilité,
- * lignes de 44 pt au moins. Les pastilles de couleur classent les familles de réglages.
+/* ── Page Réglages (retours du 07/12) ────────────────────────────────────
+ * Sur le modèle des réglages des apps iPhone soignées (Human Interface Guidelines d'Apple,
+ * et l'exemple envoyé le 07/12) : fond noir, grands groupes très arrondis un cran plus
+ * clairs, titres de section en minuscules, lignes hautes avec le nom en gras et une ligne
+ * grise dessous, icônes de couleur posées à nu, un seul bouton retour rond en haut à gauche.
  */
 .settings {
-  --set-bg: #0c0b0a;
-  --set-cell: #1c1a18;
-  --set-cell-active: #2b2825;
-  --set-separator: rgb(255 255 255 / 0.09);
-  --set-label: #f5f2ee;
-  --set-secondary: rgb(235 230 225 / 0.56);
-  --set-tertiary: rgb(235 230 225 / 0.3);
+  --set-bg: #000;
+  --set-cell: #1c1c1e;
+  --set-cell-active: #2c2c2e;
+  --set-separator: rgb(84 84 88 / 0.55);
+  --set-label: #fff;
+  --set-secondary: rgb(235 235 245 / 0.6);
+  --set-tertiary: rgb(235 235 245 / 0.3);
   --set-ease: cubic-bezier(0.32, 0.72, 0, 1);
   position: fixed;
   inset: 0;
@@ -3926,7 +3926,6 @@ img.emoji-3d {
   flex-direction: column;
   background: var(--set-bg);
   color: var(--set-label);
-  font-family: -apple-system, system-ui, "SF Pro Text", "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
@@ -3940,48 +3939,48 @@ img.emoji-3d {
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 48px 1fr 48px;
   align-items: center;
-  min-height: 44px;
-  padding: max(env(safe-area-inset-top), 8px) 8px 0;
+  gap: 8px;
+  padding: max(env(safe-area-inset-top), 10px) 16px 10px;
   background: var(--set-bg);
 }
 
-.settings-bar-title {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.4px;
-}
-
-.settings-back,
-.settings-done {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: 17px;
-  letter-spacing: -0.4px;
-  cursor: pointer;
-}
-
 .settings-back {
-  justify-self: start;
-  gap: 2px;
-  padding-left: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--set-cell);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  color: var(--set-label);
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
 }
 
-.settings-done {
-  justify-self: end;
+.settings-back:active {
+  transform: scale(0.92);
+  background: var(--set-cell-active);
+}
+
+.settings-back svg {
+  margin-left: -2px;
+}
+
+.settings-bar-title {
+  margin: 0;
+  font-size: 18px;
   font-weight: 600;
-}
-
-.settings-back:active,
-.settings-done:active {
-  opacity: 0.5;
+  letter-spacing: -0.2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .settings-scroll {
@@ -3989,7 +3988,7 @@ img.emoji-3d {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 16px max(env(safe-area-inset-bottom), 24px);
+  padding: 12px 18px max(env(safe-area-inset-bottom), 28px);
 }
 
 .settings-scroll.is-push {
@@ -4027,40 +4026,34 @@ img.emoji-3d {
   }
 }
 
-/* Le grand titre d'iOS : 34 pt, gras, aligné sur le bord des groupes. */
-.settings-title {
-  margin: 4px 4px 20px;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 41px;
-  letter-spacing: 0.37px;
-}
-
 .settings-group {
-  margin-bottom: 32px;
+  margin-bottom: 30px;
 }
 
+.settings-group.is-untitled {
+  margin-top: 4px;
+}
+
+/* Titre de section : en minuscules, gris, un peu gras, aligné sur le texte des lignes. */
 .settings-group-title {
-  margin: 0 16px 7px;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 18px;
-  letter-spacing: 0.2px;
-  text-transform: uppercase;
+  margin: 0 22px 12px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: -0.2px;
   color: var(--set-secondary);
 }
 
 .settings-list {
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 26px;
   background: var(--set-cell);
 }
 
 .settings-footer {
-  margin: 7px 16px 0;
+  margin: 10px 22px 0;
   font-size: 13px;
   line-height: 18px;
-  letter-spacing: -0.08px;
   color: var(--set-secondary);
 }
 
@@ -4068,10 +4061,10 @@ img.emoji-3d {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
-  min-height: 44px;
-  padding: 8px 16px;
+  min-height: 62px;
+  padding: 14px 20px;
   border: 0;
   background: none;
   color: inherit;
@@ -4079,13 +4072,13 @@ img.emoji-3d {
   text-align: left;
 }
 
-/* Le trait entre deux lignes part du texte, pas du bord, comme dans Réglages. */
+/* Le trait entre deux lignes part du texte, pas du bord. */
 .settings-row + .settings-row::before {
   content: "";
   position: absolute;
   top: 0;
-  right: 0;
-  left: 57px;
+  right: 20px;
+  left: 64px;
   border-top: 0.5px solid var(--set-separator);
 }
 
@@ -4107,111 +4100,99 @@ label.settings-row:not(.is-locked):active {
   color: var(--set-tertiary);
 }
 
-.settings-row:focus-visible {
+.settings-row:focus-visible,
+.settings-back:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 16px;
 }
 
-/* La pastille : 29 pt, coins de 7 pt, symbole blanc. */
+/* L'icône : de couleur, posée à nu, comme dans l'exemple. */
 .settings-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 29px;
-  height: 29px;
-  border-radius: 7px;
-  color: #fff;
+  width: 28px;
+  height: 28px;
 }
 
 .settings-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.1;
 }
 
 .settings-icon.is-amber {
-  background: #e0912f;
+  color: #ff9f0a;
 }
 
 .settings-icon.is-blue {
-  background: #3b82f0;
+  color: #0a84ff;
 }
 
 .settings-icon.is-violet {
-  background: #8b5cf6;
+  color: #bf5af2;
 }
 
 .settings-icon.is-green {
-  background: #30a46c;
+  color: #30d158;
 }
 
 .settings-icon.is-red {
-  background: #e5484d;
+  color: #ff453a;
 }
 
 .settings-icon.is-teal {
-  background: #1f9fb4;
+  color: #40c8e0;
 }
 
 .settings-icon.is-gray {
-  background: #6f6a66;
+  color: #aeaeb2;
 }
 
-/* Le dessin du style de roue, dans la pastille. */
+/* Le dessin du style de roue : dans une petite tuile, il a besoin d'un fond. */
 .settings-icon.is-schematic {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   background: rgb(255 255 255 / 0.06);
 }
 
 .settings-icon.is-schematic svg {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   overflow: visible;
   border-radius: 0;
   background: none;
 }
 
-/* Avec ces pastilles plus grandes, le trait entre deux lignes part toujours du texte. */
 .settings-list:has(.is-schematic) .settings-row + .settings-row::before {
-  left: 68px;
-}
-
-/* Une sous-page : pas de titre de section, le titre est déjà dans la barre. */
-.settings-group.is-untitled {
-  margin-top: 16px;
+  left: 80px;
 }
 
 .settings-text {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: 3px;
 }
 
 .settings-label {
-  font-size: 17px;
-  line-height: 22px;
-  letter-spacing: -0.4px;
-}
-
-.settings-label.is-action {
-  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 23px;
+  letter-spacing: -0.2px;
 }
 
 .settings-detail {
-  font-size: 13px;
-  line-height: 17px;
-  letter-spacing: -0.08px;
+  font-size: 15px;
+  line-height: 20px;
   color: var(--set-secondary);
 }
 
 .settings-value {
   flex: none;
   max-width: 50%;
-  font-size: 17px;
-  letter-spacing: -0.4px;
+  font-size: 16px;
   color: var(--set-secondary);
   text-align: right;
 }
@@ -4219,14 +4200,18 @@ label.settings-row:not(.is-locked):active {
 .settings-chevron {
   flex: none;
   display: grid;
-  margin-left: -4px;
   color: var(--set-tertiary);
+}
+
+.settings-chevron svg {
+  width: 20px;
+  height: 20px;
 }
 
 .settings-check {
   flex: none;
   display: grid;
-  width: 20px;
+  width: 22px;
   color: var(--accent);
 }
 
@@ -4234,7 +4219,7 @@ label.settings-row:not(.is-locked):active {
   flex: none;
   margin: 0;
   scale: 1.15;
-  accent-color: var(--accent);
+  accent-color: #30d158;
 }
 
 .settings-status {
@@ -4250,9 +4235,9 @@ label.settings-row:not(.is-locked):active {
 }
 
 .settings-dot.ok {
-  background: #30a46c;
+  background: #30d158;
 }
 
 .settings-dot.ko {
-  background: #e5484d;
+  background: #ff453a;
 }
