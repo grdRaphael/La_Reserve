@@ -9,7 +9,6 @@ import {
 } from 'react'
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
-import { PHOTOS_PER_MILESTONE } from '../../shared/constants'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, recyclePhotos } from '../lib/api'
@@ -64,7 +63,6 @@ import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { Fan } from './sort/Fan'
-import { BlurBadge, FocusRing } from './sort/FocusRing'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
@@ -73,6 +71,7 @@ import { PhotoTags } from './sort/PhotoTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
+import { Tutorial, tutorialDone } from './sort/Tutorial'
 import { ZoomView } from './sort/ZoomView'
 import { BottomSheet } from './wheel/BottomSheet'
 import { CustomCaseForm, type CustomFields } from './wheel/CustomCaseForm'
@@ -162,7 +161,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   /** Paliers franchis à fêter, l'un après l'autre (ticket n°28). */
   const [celebrations, setCelebrations] = useState<Milestone[]>([])
   /** Dernier sujet trié : sa jauge « 7/10 » reste affichée (ticket n°28). */
-  const [lastSubject, setLastSubject] = useState<string | null>(null)
 
   useEffect(
     () =>
@@ -177,9 +175,8 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
-  const screen = useRef<HTMLElement>(null)
-  /** Aide des gestes : seulement pour les premières photos, comme un tutoriel (retour du 07/12). */
-  const [helpSeen, setHelpSeen] = useState(readHelpSeen)
+  /** Tutoriel de la première ouverture, à la place de la ligne d'aide (retour du 07/12). */
+  const [showTutorial, setShowTutorial] = useState(() => !tutorialDone())
   const [zooming, setZooming] = useState(false)
   /** Loupe (appui long) : position du doigt à l'écran, ou rien. */
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null)
@@ -277,16 +274,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
     flying.current = false
   }
 
-  const currentId = current?.id
-  useEffect(() => {
-    if (!currentId) return
-    setHelpSeen((seen) => {
-      if (seen >= GESTURE_HELP_PHOTOS) return seen
-      writeHelpSeen(seen + 1)
-      return seen + 1
-    })
-  }, [currentId])
-
   // Chaque choix est gardé sur le téléphone tant que la photo n'est pas décidée.
   useEffect(() => {
     if (draft) saveDraft({ draft })
@@ -338,7 +325,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         photo?.burstId ?? null,
       )
       rememberQuick(finished.quickTags.map((tag) => tag.id))
-      if (finished.subjects[0]) setLastSubject(finished.subjects[0].id)
       if (photo) {
         const chosen = finished.subjects
           .map((chosenSubject) => subjects.find((subject) => subject.id === chosenSubject.id))
@@ -806,7 +792,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
 
   return (
     <main
-      ref={screen}
       className={look ? 'sort swiping' : 'sort'}
       style={
         {
@@ -896,7 +881,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
                 {onTop && appliedTags.length > 0 && (
                   <PhotoTags tags={appliedTags} onRemove={(tag) => toggleQuick(tag)} />
                 )}
-                {onTop && <BlurBadge sharpness={draft?.sharpness ?? null} />}
                 {onTop && !wheel && (
                   // Dans le coin de la photo, comme le plein écran d'une vidéo (retour du 07/12).
                   <button
@@ -975,12 +959,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             ⏳ Elle reviendra plus tard
           </p>
         )}
-        {lastSubject && (
-          <SubjectGauge
-            subject={subjects.find((s) => s.id === lastSubject)}
-            count={counts[lastSubject] ?? 0}
-          />
-        )}
         {feedback && (
           <p
             key={feedback.key}
@@ -1011,18 +989,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       )}
 
       <footer className="sort-controls">
-        {helpSeen < GESTURE_HELP_PHOTOS && (
-          <p className="gesture-help">
-            <Emoji char="👆" /> la roue · ← écarter · → garder · ↑ Expo/Insta · ↓ plus tard
-          </p>
-        )}
-        {current && draft && (
-          <FocusRing
-            sharpness={draft.sharpness}
-            onChange={(sharpness) => setDraft((previous) => previous && { ...previous, sharpness })}
-            onTurn={(blur) => screen.current?.style.setProperty('--focus-blur', `${blur.toFixed(1)}px`)}
-          />
-        )}
         <Hand
           cards={hand}
           chosenIds={chosenIds}
@@ -1081,6 +1047,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       {loupe && current && <Loupe photo={current} finger={loupe} />}
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
+      )}
+      {showTutorial && current && sessionDialog === null && !celebrations[0] && (
+        <Tutorial onClose={() => setShowTutorial(false)} />
       )}
       {sessionDialog === 'start' && !celebrations[0] && (
         <SessionStart
@@ -1191,17 +1160,6 @@ function SessionBar({ kept, rejected }: { kept: number; rejected: number }) {
   )
 }
 
-/** Jauge du dernier sujet trié : « 🦁 Lion 7/10 » jusqu'au prochain palier. */
-function SubjectGauge({ subject, count }: { subject: SubjectOption | undefined; count: number }) {
-  if (!subject || count === 0) return null
-  const inLevel = count % PHOTOS_PER_MILESTONE || PHOTOS_PER_MILESTONE
-  return (
-    <p className="subject-gauge" style={{ '--gauge': inLevel / PHOTOS_PER_MILESTONE } as CSSProperties}>
-      <Emoji char={subject.emoji} /> {subject.label} {inLevel}/{PHOTOS_PER_MILESTONE}
-    </p>
-  )
-}
-
 /** Au-dessus de cette confiance, la carte devinée par l'IA brille (mode « carte brillante »). */
 const AI_SHINY_SCORE = 0.5
 /** Les suivantes suggérées par l'IA n'entrent dans la main qu'au-dessus de cette confiance. */
@@ -1222,26 +1180,6 @@ function writeAiNoticeSeen(resetsAt: string) {
     localStorage.setItem(AI_NOTICE_KEY, resetsAt)
   } catch {
     // Navigation privée : l'avis reviendra à la prochaine visite.
-  }
-}
-
-/** Nombre de photos pendant lesquelles l'aide des gestes reste affichée. */
-const GESTURE_HELP_PHOTOS = 8
-const HELP_KEY = 'reserve:gesture-help-seen'
-
-function readHelpSeen(): number {
-  try {
-    return Number(localStorage.getItem(HELP_KEY)) || 0
-  } catch {
-    return 0
-  }
-}
-
-function writeHelpSeen(seen: number) {
-  try {
-    localStorage.setItem(HELP_KEY, String(seen))
-  } catch {
-    // Stockage indisponible (navigation privée) : l'aide reviendra, ce n'est pas grave.
   }
 }
 

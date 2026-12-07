@@ -1,0 +1,92 @@
+import { useEffect, useRef } from 'react'
+import { Emoji } from '../../ui/Emoji'
+
+const TUTORIAL_KEY = 'reserve:tutorial-done'
+
+/** Le tutoriel a-t-il déjà été vu sur ce téléphone ? */
+export function tutorialDone(): boolean {
+  try {
+    return localStorage.getItem(TUTORIAL_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+function markTutorialDone() {
+  try {
+    localStorage.setItem(TUTORIAL_KEY, '1')
+  } catch {
+    // Stockage indisponible (navigation privée) : rien de grave, il reviendra.
+  }
+}
+
+/**
+ * Le tutoriel de la première ouverture (retour du 07/12), comme celui de Tinder : un seul
+ * écran, court, qui montre les gestes avec un doigt animé au-dessus de la photo, puis
+ * disparaît pour de bon. Il remplace la ligne d'aide qui restait sous la photo.
+ * Un seul écran plutôt qu'une suite de bulles : https://www.nngroup.com/articles/mobile-instructional-overlay/
+ */
+export function Tutorial({ onClose }: { onClose: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => button.current?.focus(), [])
+
+  const close = () => {
+    markTutorialDone()
+    onClose()
+  }
+
+  return (
+    <div
+      className="tutorial"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tutorial-title"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={close}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') close()
+      }}
+    >
+      <h2 id="tutorial-title" className="tutorial-title">
+        Trier, c'est un jeu de glisse
+      </h2>
+      <div className="tutorial-stage" aria-hidden="true">
+        <span className="tutorial-dir up">
+          <Emoji char="🖼️" /> Expo / Insta
+        </span>
+        <span className="tutorial-dir left">
+          <Emoji char="🗑️" /> Écarter
+        </span>
+        <div className="tutorial-photo">
+          <span className="tutorial-finger">
+            <Emoji char="👆" />
+          </span>
+        </div>
+        <span className="tutorial-dir right">
+          <Emoji char="👍" /> Garder
+        </span>
+        <span className="tutorial-dir down">
+          <Emoji char="⏳" /> Plus tard
+        </span>
+      </div>
+      <ul className="tutorial-tips">
+        <li>
+          <Emoji char="🃏" /> Touche une carte : son sujet se colle sur la photo.
+        </li>
+        <li>
+          <Emoji char="✨" /> La carte qui brille, au milieu, c'est la suggestion de l'IA.
+        </li>
+        <li>
+          <Emoji char="🎡" /> Touche la photo pour ouvrir la roue des catégories.
+        </li>
+      </ul>
+      <p className="sr-only">
+        Glisse la photo à droite pour la garder, à gauche pour l'écarter, vers le haut pour Expo ou Insta,
+        vers le bas pour plus tard.
+      </p>
+      <button ref={button} type="button" className="tutorial-go" onClick={close}>
+        C'est parti !
+      </button>
+    </div>
+  )
+}

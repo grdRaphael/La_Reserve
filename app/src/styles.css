@@ -306,22 +306,11 @@ h1 {
   transition: none;
 }
 
-.sort.swiping .subject-gauge {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
 .sort-photo {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* La bague de mise au point floute la photo pendant qu'on la tourne (ticket n°61). */
-.sort-card.on-top .sort-photo {
-  filter: blur(var(--focus-blur, 0px));
-  transition: filter 220ms ease;
 }
 
 .sort-message {
@@ -1007,29 +996,6 @@ h1 {
   font-weight: 700;
 }
 
-.subject-gauge {
-  position: absolute;
-  left: 18px;
-  bottom: 14px;
-  z-index: 3;
-  margin: 0;
-  padding: 6px 12px;
-  border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 999px;
-  background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--accent) 75%, transparent) calc(var(--gauge) * 100%),
-      transparent 0
-    )
-    rgb(0 0 0 / 0.35);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  pointer-events: none;
-}
-
 .celebration {
   position: fixed;
   inset: 0;
@@ -1153,14 +1119,6 @@ h1 {
 }
 
 /* ── Refonte, deuxième temps : main de cartes, tampons, décisions (ticket n°30) ── */
-
-.gesture-help {
-  margin: 0;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 600;
-  color: rgb(255 255 255 / 0.5);
-}
 
 .combo-badge,
 .later-toast {
@@ -3180,129 +3138,147 @@ img.emoji-3d {
   }
 }
 
-/* ── Bague de mise au point (ticket n°61, demande du 07/12) ──────────────────── */
+/* ── Tutoriel de la première ouverture (retour du 07/12) ─────────────────────── */
 
-.focus-ring {
-  position: relative;
-  margin: 0 auto;
-  width: min(100%, 320px);
-}
-
-/* Le repère rouge de l'objectif, au milieu, au-dessus de la bague. */
-.focus-ring-index {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  z-index: 1;
-  width: 0;
-  height: 0;
-  margin-left: -6px;
-  border-left: 6px solid transparent;
-  border-right: 6px solid transparent;
-  border-top: 8px solid #ff5c7a;
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
-  pointer-events: none;
-}
-
-.focus-ring-track {
-  height: 44px;
-  overflow-x: scroll;
-  overflow-y: hidden;
-  border-radius: 12px;
-  background: #1d1d22;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16),
-    inset 0 -2px 6px rgb(0 0 0 / 0.5),
-    0 6px 14px rgb(0 0 0 / 0.3);
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  touch-action: pan-x;
-  cursor: grab;
-  outline-offset: 3px;
-}
-
-.focus-ring-track::-webkit-scrollbar {
-  display: none;
-}
-
-/*
- * La bague fait deux largeurs d'écran : les crans sont espacés d'une demi-largeur, si bien
- * qu'au repos on voit le cran choisi sous le repère et ses voisins sur les côtés. En haut,
- * les stries en relief ; en bas, l'échelle gravée.
- */
-.focus-ring-teeth {
+.tutorial {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
   display: flex;
-  width: 200%;
-  height: 100%;
-  background:
-    linear-gradient(to bottom, rgb(255 255 255 / 0.12), transparent 45%, rgb(0 0 0 / 0.4)) top / 100% 22px
-    no-repeat,
-    repeating-linear-gradient(90deg, #707079 0 3px, #2b2b31 3px 5px, transparent 5px 10px) top / 100% 22px
-    repeat-x,
-    linear-gradient(to bottom, #2a2a30, #141418);
-}
-
-.focus-ring-pad {
-  flex: 0 0 12.5%;
-}
-
-.focus-ring-stop {
-  flex: 0 0 25%;
-  display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding-bottom: 4px;
-  scroll-snap-align: center;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: rgb(255 255 255 / 0.42);
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: color 150ms ease;
-}
-
-.focus-ring-stop.current {
+  gap: 22px;
+  padding: max(env(safe-area-inset-top), 24px) 20px max(env(safe-area-inset-bottom), 24px);
+  background: rgb(14 8 36 / 0.82);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: #fff;
+  text-align: center;
+  animation: tutorial-in 260ms ease-out;
 }
 
-/* Le badge laissé sur la photo : « Flou joli » ou « Flou raté ». */
-.blur-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 800;
-  box-shadow: 0 4px 10px rgb(0 0 0 / 0.3);
-  animation: blur-badge 320ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
-}
-
-.blur-badge.pretty {
-  background: #e9e4ff;
-  color: #3c3489;
-}
-
-.blur-badge.missed {
-  background: #ffe1e6;
-  color: #8a1f33;
-}
-
-@keyframes blur-badge {
+@keyframes tutorial-in {
   from {
     opacity: 0;
-    scale: 0.6;
   }
+}
+
+.tutorial-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+/* La photo fantôme, ses quatre directions autour, et le doigt qui la fait glisser. */
+.tutorial-stage {
+  display: grid;
+  grid-template-columns: auto 150px auto;
+  grid-template-rows: auto 110px auto;
+  grid-template-areas:
+    ". up ."
+    "left photo right"
+    ". down .";
+  align-items: center;
+  justify-items: center;
+  gap: 10px;
+}
+
+.tutorial-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tutorial-dir.up {
+  grid-area: up;
+}
+
+.tutorial-dir.left {
+  grid-area: left;
+  background: rgb(255 92 122 / 0.32);
+}
+
+.tutorial-dir.right {
+  grid-area: right;
+  background: rgb(72 214 140 / 0.32);
+}
+
+.tutorial-dir.down {
+  grid-area: down;
+}
+
+.tutorial-photo {
+  grid-area: photo;
+  position: relative;
+  width: 150px;
+  height: 100px;
+  border: 2px dashed rgb(255 255 255 / 0.55);
+  border-radius: 18px;
+  animation: tutorial-photo 2.8s ease-in-out infinite;
+}
+
+.tutorial-finger {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 34px;
+  translate: -50% -30%;
+}
+
+@keyframes tutorial-photo {
+  0%,
+  12%,
+  50%,
+  62%,
+  100% {
+    transform: none;
+  }
+
+  30% {
+    transform: translateX(46px) rotate(6deg);
+  }
+
+  80% {
+    transform: translateX(-46px) rotate(-6deg);
+  }
+}
+
+.tutorial-tips {
+  display: grid;
+  gap: 10px;
+  max-width: 330px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.tutorial-go {
+  min-width: 200px;
+  min-height: 50px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #2a1d5c;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blur-badge {
+  .tutorial,
+  .tutorial-photo {
     animation: none;
-  }
-
-  .sort-card.on-top .sort-photo {
-    transition: none;
   }
 }

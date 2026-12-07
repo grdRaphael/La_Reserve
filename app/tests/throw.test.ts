@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { cardSize, isLightColor } from '../src/lib/cardColor'
-import { stopOf } from '../src/lib/focusRing'
 import { cardPose, slotOf } from '../src/lib/handLayout'
 import { loupeOffset } from '../src/lib/loupe'
 import { DEFAULT_SPOTS, freeSpot, isThrow, landing, toPercent, velocityOf } from '../src/lib/throw'
@@ -90,14 +89,5 @@ describe('place des cartes dans la main (retour du 07/12)', () => {
   it('sort la carte du milieu un peu plus haut que les autres', () => {
     expect(cardPose(2, 5, 60).y).toBeLessThan(cardPose(1, 5, 60).y)
     expect(cardPose(2, 5, 60).x).toBe(0)
-  })
-})
-
-describe('bague de mise au point (ticket n°61)', () => {
-  it('range Net, Flou joli et Flou raté sur ses trois crans', () => {
-    expect(stopOf(null)).toBe(0)
-    expect(stopOf(3)).toBe(0)
-    expect(stopOf(2)).toBe(1)
-    expect(stopOf(1)).toBe(2)
   })
 })
