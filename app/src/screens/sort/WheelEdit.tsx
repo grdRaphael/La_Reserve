@@ -34,7 +34,6 @@ import { PlusMenu } from '../wheel/PlusMenu'
 import { type TagStore, useWheelSaver } from '../wheel/useWheelSaver'
 import { plateGradient } from './ArcWheel'
 import { BubbleFace } from './Fan'
-import { WheelTitle } from './WheelTitle'
 
 /** Au-delà de ce déplacement (px), le doigt glisse la bulle au lieu de la toucher. */
 const DRAG_START = 8
@@ -75,6 +74,44 @@ function slotsFor(
   }
 }
 
+/** Une bulle du centre : sa place, son diamètre et sa couleur. */
+const spot = (at: Offset, size: number, color: string) =>
+  ({ left: at.x, top: at.y, '--spot': `${size}px`, '--item-color': color }) as CSSProperties
+
+/** La place libre entre le grand arc et le bord de l'écran, au milieu (voir arcLayout). */
+const CRESCENT = 98
+
+/**
+ * Les bulles du centre (retour du 07/12) : la grosse OK, « + » et réglages, sans jamais couvrir
+ * un « − ». Grand arc : dans le creux entre les bulles et le bord. Éventail : au départ du pouce,
+ * les petites du côté libre. Anneau : OK au milieu, les petites juste en dessous.
+ */
+function centerFor(style: WheelStyleId, slots: ReturnType<typeof slotsFor>, onRight: boolean) {
+  const { innerWidth: width, innerHeight: height } = window
+  const out = onRight ? 1 : -1
+  if (slots.circle) {
+    const y = slots.circle.center.y
+    const x = onRight ? width - CRESCENT / 2 + 2 : CRESCENT / 2 - 2
+    const side = x + 6 * out
+    return { ok: 76, tool: 52, at: { x, y }, plus: { x: side, y: y - 78 }, settings: { x: side, y: y + 78 } }
+  }
+  const { anchor } = slots
+  if (style === 'ring') {
+    const lowest = Math.max(anchor.y, ...slots.centers.map((point) => point.y))
+    const y = Math.min(lowest + slots.size / 2 + 56, height - 60)
+    return {
+      ok: 60,
+      tool: 48,
+      at: anchor,
+      plus: { x: anchor.x - 32, y },
+      settings: { x: anchor.x + 32, y },
+    }
+  }
+  const at = { x: onRight ? Math.min(anchor.x, width - 76) : Math.max(anchor.x, 76), y: anchor.y }
+  const side = at.x + 46 * out
+  return { ok: 64, tool: 44, at, plus: { x: side, y: at.y - 42 }, settings: { x: side, y: at.y + 42 } }
+}
+
 type Entry =
   | { kind: 'back' }
   | { kind: 'done' }
@@ -87,8 +124,8 @@ type Entry =
  * Modifier la roue sans quitter la photo (retour du 07/12, à l'essai), comme les apps de
  * l'iPhone : un appui long sur une bulle les fait toutes frémir, chacune avec son « − ». On
  * les glisse (le doigt de l'appui long peut continuer sa course), « + » ouvre un petit menu
- * (ajouter, créer un dossier, créer un tag), les curseurs mènent à « Dossiers et tags », OK ou
- * un toucher à côté termine. Dans « Mes tags », qui se remplit tout seul, « − » supprime le tag.
+ * (ajouter, créer un dossier, créer un tag), les curseurs mènent à « Dossiers et tags ». Seule la
+ * grosse bulle OK, au centre, termine : toucher le fond par erreur ne ferme plus. Dans « Mes tags », qui se remplit tout seul, « − » supprime le tag.
  */
 export function WheelEdit({
   wheelStyle,
@@ -159,10 +196,11 @@ export function WheelEdit({
     ...(drag ? movedOrder(nodeEntries, drag.index, drag.target) : nodeEntries),
     ...(task && !task.id ? [{ kind: 'draft' } as const] : []),
     ...auto.map((subject): Entry => ({ kind: 'auto', subject })),
-    // Dans l'éventail et l'anneau, « OK » prend la place de « Fermer » : rien ne bouge.
+    // Dans l'éventail et l'anneau, la place de « Fermer » reste vide : rien ne bouge.
     ...(arc ? [] : [{ kind: 'done' } as const]),
   ]
   const slots = slotsFor(wheelStyle, entries.length, place, bubble)
+  const center = centerFor(wheelStyle, slots, onRight)
 
   const aim = (client: Offset) =>
     nodes.length === 0 ? 0 : nearestSlot(client, slots.centers, first, first + nodes.length) - first
@@ -325,37 +363,28 @@ export function WheelEdit({
         role="dialog"
         aria-label="Modifier la roue"
       >
-        <button type="button" className="wheel-edit-out" aria-label="Terminer" onClick={finish} />
-        {slots.circle && (
-          <WheelTitle
-            key={path.join('/')}
-            names={trail}
-            center={slots.circle.center}
-            radius={slots.circle.radius - slots.size / 2 - 46}
-            angle={onRight ? Math.PI : 0}
-            fontSize={30}
-            rim
-          />
-        )}
+        <h2 key={path.join('/')} className="wheel-edit-title">
+          {trail.at(-1) ?? 'Ma roue'}
+        </h2>
         <div className={wheelStyle === 'glass' ? 'wheel-edit-items fan glass' : 'wheel-edit-items fan'}>
           {entries.map((entry, slot) => {
-            const center = slots.centers[slot] ?? { x: 0, y: 0 }
+            const point = slots.centers[slot] ?? { x: 0, y: 0 }
             const position = slots.anchor
-              ? { x: center.x - slots.anchor.x, y: center.y - slots.anchor.y }
+              ? { x: point.x - slots.anchor.x, y: point.y - slots.anchor.y }
               : { x: 0, y: 0 }
-            const at = { left: center.x, top: center.y, '--i': slot }
-            if (entry.kind === 'back' || entry.kind === 'done') {
-              const back = entry.kind === 'back'
+            const at = { left: point.x, top: point.y, '--i': slot }
+            if (entry.kind === 'done') return null
+            if (entry.kind === 'back') {
               return (
                 <button
                   key={entry.kind}
                   type="button"
                   className="edit-item control"
                   style={{ ...at, '--item-color': '#5A5470' } as CSSProperties}
-                  aria-label={back ? 'Retour' : 'Terminer'}
-                  onClick={() => (back ? onPath(path.slice(0, -1)) : finish())}
+                  aria-label="Retour"
+                  onClick={() => onPath(path.slice(0, -1))}
                 >
-                  {face(back ? 'Retour' : 'OK', back ? '↩︎' : '✓', '#5A5470', position, entry.kind)}
+                  {face('Retour', '↩︎', '#5A5470', position, entry.kind)}
                 </button>
               )
             }
@@ -448,9 +477,11 @@ export function WheelEdit({
           })}
         </div>
 
-        <div className={arc ? 'wheel-edit-bar' : 'wheel-edit-bar is-centered'}>
+        <div className="wheel-edit-center">
           {panel === 'menu' && (
             <PlusMenu
+              at={center.plus}
+              bubble={center.tool}
               onAdd={inTags ? undefined : () => setPanel('add')}
               onFolder={inTags || !canAddFolder(path) ? undefined : () => setTask({ kind: 'folder', path })}
               onTag={() => setTask({ kind: 'tag', path: inTags ? null : path })}
@@ -459,23 +490,31 @@ export function WheelEdit({
           )}
           <button
             type="button"
-            className="wheel-edit-tool"
+            className={`wheel-edit-tool ball ball-${ball}`}
+            style={spot(center.plus, center.tool, '#7A7396')}
             aria-label="Ajouter ou créer"
             aria-expanded={panel === 'menu'}
             onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           >
-            <PlusIcon size={26} />
+            <PlusIcon size={center.tool / 2} />
           </button>
           <button
             type="button"
-            className="wheel-edit-tool"
+            className={`wheel-edit-ok ball ball-${ball}`}
+            style={spot(center.at, center.ok, '#35B56A')}
+            aria-label="Terminer"
+            onClick={finish}
+          >
+            OK
+          </button>
+          <button
+            type="button"
+            className={`wheel-edit-tool ball ball-${ball}`}
+            style={spot(center.settings, center.tool, '#7A7396')}
             aria-label="Dossiers et tags"
             onClick={() => setPanel('library')}
           >
-            <SlidersIcon size={24} />
-          </button>
-          <button type="button" className="wheel-edit-ok" onClick={finish}>
-            OK
+            <SlidersIcon size={center.tool / 2} />
           </button>
         </div>
       </div>

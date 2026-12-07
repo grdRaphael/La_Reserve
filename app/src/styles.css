@@ -3926,13 +3926,6 @@ body:has(.wheel-edit) .sort-controls {
   -webkit-touch-callout: none;
 }
 
-.wheel-edit-out {
-  position: absolute;
-  inset: 0;
-  border: 0;
-  background: none;
-}
-
 .wheel-edit-items {
   left: 0;
   top: 0;
@@ -4008,66 +4001,89 @@ body:has(.wheel-edit) .sort-controls {
   }
 }
 
-.wheel-edit-bar {
-  position: absolute;
-  bottom: max(env(safe-area-inset-bottom), 18px);
-  display: flex;
-  gap: 12px;
-  animation: wheel-edit-bar-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+/* Les bulles du centre (retour du 07/12) : la grosse OK, et les petites « + » et réglages. */
+.wheel-edit-center {
+  transition: opacity 160ms ease;
 }
 
-/* Grand arc : du côté libre, en face des bulles. */
-.wheel-edit.right .wheel-edit-bar {
-  left: 18px;
-}
-
-.wheel-edit.left .wheel-edit-bar {
-  right: 18px;
-}
-
-.wheel-edit-bar.is-centered {
-  left: 50%;
-  translate: -50% 0;
-}
-
-@keyframes wheel-edit-bar-in {
-  from {
-    transform: translateY(90px);
-    opacity: 0;
-  }
+/* Pendant qu'on glisse une bulle, elles s'effacent. */
+.wheel-edit.dragging .wheel-edit-center {
+  opacity: 0.25;
+  pointer-events: none;
 }
 
 .wheel-edit-tool,
 .wheel-edit-ok {
+  position: fixed;
   display: grid;
   place-items: center;
-  height: 56px;
+  width: var(--spot);
+  height: var(--spot);
+  translate: -50% -50%;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  color: #fff;
   font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 120ms ease;
+  animation: wheel-edit-pop 360ms cubic-bezier(0.2, 0.9, 0.3, 1.4) 60ms both;
+}
+
+.wheel-edit-tool {
+  animation-delay: 140ms;
 }
 
 .wheel-edit-tool:active,
 .wheel-edit-ok:active {
-  transform: scale(0.93);
-}
-
-.wheel-edit-tool {
-  width: 56px;
-  background: rgb(255 255 255 / 0.18);
-  color: #fff;
+  transform: scale(0.92);
 }
 
 .wheel-edit-ok {
-  padding: 0 28px;
-  background: #fff;
-  color: #1b1530;
-  font-size: 18px;
-  font-weight: 800;
+  font-size: calc(var(--spot) * 0.34);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
+}
+
+/* Un signe sur la bulle, pas une icône posée dessus : pas d'ombre au sol. */
+.wheel-edit-center .ball-card::before {
+  display: none;
+}
+
+.wheel-edit-tool svg {
+  position: relative;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
+  transition: rotate 220ms ease;
+}
+
+.wheel-edit-tool[aria-expanded="true"] svg {
+  rotate: 45deg;
+}
+
+/* Le menu passe sur les bulles ; « + », par-dessus, le referme. */
+.wheel-edit-center > .plus-out,
+.wheel-edit-center > .plus-menu {
+  z-index: 10;
+}
+
+.wheel-edit-tool[aria-expanded="true"] {
+  z-index: 11;
+}
+
+/* Le dossier qu'on modifie. */
+.wheel-edit-title {
+  position: absolute;
+  top: max(env(safe-area-inset-top), 18px);
+  left: 22px;
+  right: 22px;
+  margin: 0;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  animation: wheel-title-in 320ms ease-out both;
 }
 
 .wheel-edit-toast {
@@ -4130,7 +4146,9 @@ body:has(.wheel-edit) .sort-controls {
 
 @media (prefers-reduced-motion: reduce) {
   .wheel-edit .edit-remove,
-  .wheel-edit-bar,
+  .wheel-edit-tool,
+  .wheel-edit-ok,
+  .wheel-edit-title,
   .add-sheet {
     animation: none;
   }
@@ -4167,19 +4185,13 @@ body:has(.wheel-edit) .sort-controls {
 }
 
 .plus-menu {
-  position: absolute;
-  bottom: calc(100% + 14px);
-  left: 0;
-  width: 248px;
+  position: fixed;
   padding: 8px;
   border-radius: 30px;
   background: rgb(52 47 66);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
   box-shadow:
     0 18px 50px rgb(0 0 0 / 0.45),
     inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
-  transform-origin: 28px calc(100% + 40px);
   animation: plus-menu-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 
@@ -4209,21 +4221,6 @@ body:has(.wheel-edit) .sort-controls {
 
 .plus-item:active {
   background: rgb(255 255 255 / 0.14);
-}
-
-/* Au-dessus du menu ouvert, un second toucher sur « + » le referme. */
-.wheel-edit-bar > .wheel-edit-tool,
-.wheel-edit-bar > .wheel-edit-ok,
-.wheel-edit-bar > .plus-menu {
-  z-index: 1;
-}
-
-.wheel-edit-bar > .wheel-edit-tool[aria-expanded="true"] svg {
-  rotate: 45deg;
-}
-
-.wheel-edit-tool svg {
-  transition: rotate 220ms ease;
 }
 
 /* ── La fiche d'un dossier ou d'un tag : son icône, son nom (retour du 07/12) ── */
