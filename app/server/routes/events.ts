@@ -1,6 +1,7 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { type EventResult, type EventsResponse, eventsBody, type SortEvent } from '../../shared/api'
+import { ASPECT_TAGS } from '../../shared/aspects'
 import { type Db, getDb, type Statement } from '../db/client'
 import { event, photo, photoTag, photoUsage, tag } from '../db/schema'
 import type { AppEnv } from '../env'
@@ -164,6 +165,35 @@ eventRoutes.post('/', validate('json', eventsBody), async (c) => {
   const seen = new Set(known.map((row) => row.id))
   const states = new Map<string, PhotoState>(photos.map(({ id, ...state }) => [id, state]))
   const tagKinds = new Map(tags.map((row) => [row.id, row.kind]))
+
+  // Aspects photo (tickets n°61 et n°62) : leurs tags « ambiance » masqués sont créés la
+  // première fois qu'on s'en sert, plutôt que par une migration.
+  const missingAspects = ASPECT_TAGS.filter(
+    (aspect) => tagIds.includes(aspect.id) && !tagKinds.has(aspect.id),
+  )
+  if (missingAspects.length > 0) {
+    await db
+      .insert(tag)
+      .values(
+        missingAspects.map((aspect) => ({
+          id: aspect.id,
+          kind: 'mood' as const,
+          label: aspect.label,
+          hidden: true,
+        })),
+      )
+      .onConflictDoNothing()
+    const created = await db
+      .select({ id: tag.id, kind: tag.kind })
+      .from(tag)
+      .where(
+        inArray(
+          tag.id,
+          missingAspects.map((aspect) => aspect.id),
+        ),
+      )
+    for (const row of created) tagKinds.set(row.id, row.kind)
+  }
   const touchedPhotos = new Set<string>()
   /** Sujets dont une photo a été annulée : leur palier peut redescendre (points repris). */
   const undoneSubjects = new Set<string>()

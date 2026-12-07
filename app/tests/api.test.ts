@@ -256,6 +256,22 @@ describe('POST /api/events (gestes du tri)', () => {
     await seed(3)
   })
 
+  it('crée le tag masqué d’un aspect photo la première fois qu’il est posé (ticket n°62)', async () => {
+    const photoId = 'photo-0001'
+    const tagId = 'aspect-cadrage-gros-plan-tete'
+    const { results } = await send(sortEvent({ type: 'photo.tag', photoId, tagId }))
+    expect(results.map((r) => r.status)).toEqual(['applied'])
+    expect(api.sqlite.prepare('SELECT kind, label, hidden FROM tag WHERE id = ?').get(tagId)).toEqual({
+      kind: 'mood',
+      label: 'Cadrage : Gros plan tête',
+      hidden: 1,
+    })
+    const again = await send(sortEvent({ type: 'photo.tag', photoId: 'photo-0002', tagId }))
+    expect(again.results.map((r) => r.status)).toEqual(['applied'])
+    const unknown = await send(sortEvent({ type: 'photo.tag', photoId, tagId: 'aspect-inconnu' }))
+    expect(unknown.results.map((r) => r.status)).toEqual(['rejected'])
+  })
+
   it('enregistre catégorie, tags, appréciation, usage et fin du tri', async () => {
     const photoId = 'photo-0001'
     const { results } = await send(

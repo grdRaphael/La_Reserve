@@ -64,3 +64,13 @@ export function ExpandIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** Appareil photo : le bouton qui change l'outil de la bague. */
+export function CameraIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </Svg>
+  )
+}

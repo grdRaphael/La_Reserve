@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
+import { ASPECT_TOOLS, FOCUS_SHARPNESS, FOCUS_TOOL, stopIndex } from '../../shared/aspects'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
@@ -28,6 +29,7 @@ import {
   newDraft,
   nextCheer,
   rejectGestures,
+  setAspect,
   toggleQuickTag,
   toggleSubject,
   type Verdict,
@@ -59,6 +61,7 @@ import {
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
 import { ArcWheel } from './sort/ArcWheel'
+import { AspectChips, AspectRing } from './sort/AspectRing'
 import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
@@ -175,6 +178,10 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const pending = useRef<{ id: string; startedAt: number; wasReady: boolean } | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const screen = useRef<HTMLElement>(null)
+  /** L'outil de la bague (mise au point, cadrage…), changé par le bouton appareil photo. */
+  const [toolIndex, setToolIndex] = useState(0)
+  const aspectTool = ASPECT_TOOLS[toolIndex] ?? FOCUS_TOOL
   /** Tutoriel de la première ouverture, à la place de la ligne d'aide (retour du 07/12). */
   const [showTutorial, setShowTutorial] = useState(() => !tutorialDone())
   const [zooming, setZooming] = useState(false)
@@ -792,6 +799,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
 
   return (
     <main
+      ref={screen}
       className={look ? 'sort swiping' : 'sort'}
       style={
         {
@@ -878,6 +886,7 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
                 dragging={dragging}
               >
                 {onTop && <Stickers stickers={stickers} />}
+                {onTop && <AspectChips sharpness={draft?.sharpness ?? null} aspects={draft?.aspects} />}
                 {onTop && appliedTags.length > 0 && (
                   <PhotoTags tags={appliedTags} onRemove={(tag) => toggleQuick(tag)} />
                 )}
@@ -989,6 +998,29 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       )}
 
       <footer className="sort-controls">
+        {current && draft && (
+          <AspectRing
+            tool={aspectTool}
+            index={stopIndex(aspectTool, {
+              sharpness: draft.sharpness,
+              tagId: draft.aspects?.[aspectTool.id] ?? null,
+            })}
+            onNextTool={() => setToolIndex((index) => (index + 1) % ASPECT_TOOLS.length)}
+            onChange={(stop) =>
+              setDraft((previous) => {
+                if (!previous) return previous
+                if (aspectTool.id === FOCUS_TOOL.id)
+                  return { ...previous, sharpness: FOCUS_SHARPNESS[stop] ?? 3 }
+                return setAspect(previous, aspectTool.id, aspectTool.stops[stop]?.tagId ?? null)
+              })
+            }
+            onTurn={
+              aspectTool.id === FOCUS_TOOL.id
+                ? (blur) => screen.current?.style.setProperty('--focus-blur', `${blur.toFixed(1)}px`)
+                : undefined
+            }
+          />
+        )}
         <Hand
           cards={hand}
           chosenIds={chosenIds}

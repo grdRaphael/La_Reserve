@@ -53,6 +53,8 @@ export type Draft = {
   quickTags: QuickTag[]
   /** Catégorie posée par la roue (Détails, Autre…) : place de son autocollant, en %. */
   categoryAt?: { x: number; y: number }
+  /** Aspects réglés avec la bague (ticket n°62) : un tag par outil (cadrage, regard…). */
+  aspects?: Record<string, string>
 }
 
 /** Un tag rapide posé, avec son type (un « défaut » retire l'Expo). */
@@ -75,6 +77,12 @@ export function newDraft(photoId: string, size = { width: 0, height: 0 }): Draft
 export function usagesOf(draft: Draft) {
   const hasDefect = draft.quickTags.some((tag) => tag.kind === 'defect')
   return resolveUsages(suggestUsages({ ...draft, hasDefect }), draft.usageOverrides)
+}
+
+/** Règle un aspect avec la bague (null : rien de précisé). */
+export function setAspect(draft: Draft, toolId: string, tagId: string | null): Draft {
+  const { [toolId]: _previous, ...others } = draft.aspects ?? {}
+  return { ...draft, aspects: tagId ? { ...others, [toolId]: tagId } : others }
 }
 
 /** Pose ou retire un tag rapide. */
@@ -163,6 +171,9 @@ export function gesturesForDraft(draft: Draft): Gesture[] {
   }
   for (const tag of draft.quickTags) {
     gestures.push({ type: 'photo.tag', photoId: draft.photoId, tagId: tag.id })
+  }
+  for (const tagId of Object.values(draft.aspects ?? {})) {
+    gestures.push({ type: 'photo.tag', photoId: draft.photoId, tagId })
   }
   if (draft.love !== null || draft.sharpness !== null) {
     gestures.push({

@@ -1,5 +1,6 @@
 import { type CSSProperties, useCallback, useEffect, useState } from 'react'
 import type { TagDto } from '../../shared/api'
+import { isAspectTag } from '../../shared/aspects'
 import type { TagKind } from '../../shared/constants'
 import { deleteTag, getTags, mergeTag, updateTag } from '../lib/api'
 import { Emoji } from '../ui/Emoji'
@@ -23,7 +24,8 @@ export function TagsScreen({ onClose }: { onClose: () => void }) {
 
   const reload = useCallback(() => {
     getTags(true)
-      .then(({ tags }) => setTags(tags))
+      // Les aspects photo (bague) ne se gèrent pas ici (tickets n°61 et n°62).
+      .then(({ tags }) => setTags(tags.filter((tag) => !isAspectTag(tag.id))))
       .catch(() => setError('Impossible de charger les tags. Vérifie la connexion.'))
   }, [])
 
