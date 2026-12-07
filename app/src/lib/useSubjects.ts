@@ -37,6 +37,8 @@ export function useSubjects() {
   const [quickTags, setQuickTags] = useState<TagDto[]>([])
   const [recentQuick, setRecentQuick] = useState<string[]>(() => readList(RECENT_QUICK_KEY))
   const [counts, setCounts] = useState<Record<string, number>>({})
+  /** Les compteurs sont-ils arrivés ? (hors ligne, non) */
+  const [counted, setCounted] = useState(false)
   /** Tokens et photos triées en tout, pour l'en-tête et le palier global (ticket n°28). */
   const [tokens, setTokens] = useState(0)
   const [sortedCount, setSortedCount] = useState(0)
@@ -53,6 +55,7 @@ export function useSubjects() {
     apiGet<ProgressResponse>('/api/progress')
       .then((progress) => {
         setCounts(Object.fromEntries(progress.subjects.map((s) => [s.tagId, s.count])))
+        setCounted(true)
         setTokens(progress.tokens)
         setSortedCount(progress.sorted)
       })
@@ -116,6 +119,7 @@ export function useSubjects() {
   return {
     subjects,
     counts,
+    counted,
     tokens,
     sortedCount,
     applyServer,

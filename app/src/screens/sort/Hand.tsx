@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { CATEGORIES } from '../../../shared/catalog'
 import { cardSize, isLightColor } from '../../lib/cardColor'
 import { cardPose, slotOf } from '../../lib/handLayout'
 import type { ChosenSubject } from '../../lib/sortFlow'
@@ -19,6 +18,7 @@ import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/t
 import { useFloatingIcons } from '../../lib/useFloatingIcons'
 import { shortLabel } from '../../lib/wheel'
 import { Emoji, fluentizeElement } from '../../ui/Emoji'
+import { plural } from '../wheel/nodeLook'
 
 gsap.registerPlugin(useGSAP, MotionPathPlugin)
 
@@ -104,6 +104,7 @@ type Drag = {
  */
 export function Hand({
   cards,
+  counts,
   chosenIds,
   nextSpot,
   shinyId = null,
@@ -111,6 +112,8 @@ export function Hand({
   onToggle,
 }: {
   cards: SubjectOption[]
+  /** Combien de photos a déjà chaque sujet (null : pas encore su). */
+  counts: Record<string, number> | null
   chosenIds: Set<string>
   /** Le sujet reconnu par l'IA (ticket n°43) : sa carte brille, avec un petit ✨. */
   shinyId?: string | null
@@ -394,14 +397,14 @@ export function Hand({
             }}
             onClick={(event) => play(subject, event.currentTarget)}
           >
-            {/* Comme une carte à collectionner : le nom gravé, l'image éclairée, sa famille en bas. */}
+            {/* Comme une carte à collectionner : le nom gravé, l'image éclairée, ses photos en bas. */}
             <span className="hand-frame" aria-hidden="true" />
             <span className="hand-label">{shortLabel(subject.label)}</span>
             <span className="hand-emoji" aria-hidden="true">
               <Emoji char={subject.emoji ?? '🏷️'} />
             </span>
             <span className="hand-kind" aria-hidden="true">
-              {CATEGORIES.find((category) => category.id === subject.category)?.label ?? 'Perso'}
+              {counts ? countText(counts[subject.id] ?? 0, side === 'middle') : '\u00a0'}
             </span>
             {shiny && (
               <>
@@ -421,4 +424,13 @@ export function Hand({
       })}
     </div>
   )
+}
+
+/**
+ * Gravé en bas de la carte (demande du 07/12) : les photos déjà triées de ce sujet. En court sur
+ * les côtés, où la carte voisine cacherait le nombre.
+ */
+function countText(count: number, full: boolean): string {
+  if (count === 0) return 'Nouveau'
+  return full ? plural(count, 'photo') : `×${count}`
 }

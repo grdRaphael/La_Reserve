@@ -187,6 +187,7 @@ export function SortScreen({
     removeTag,
     tokens,
     applyServer,
+    counted,
   } = useSubjects()
   /** La roue réglée dans « Ma roue » (demande du 05/12). */
   const { config: wheelConfig } = useWheelConfig()
@@ -1097,6 +1098,7 @@ export function SortScreen({
       <footer className="sort-controls">
         <Hand
           cards={hand}
+          counts={counted ? counts : null}
           chosenIds={chosenIds}
           nextSpot={freeSpot([
             ...(draft?.subjects.flatMap((chosen) => (chosen.at ? [chosen.at] : [])) ?? []),
