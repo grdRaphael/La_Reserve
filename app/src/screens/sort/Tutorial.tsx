@@ -2,28 +2,31 @@ import { useEffect, useRef } from 'react'
 import { Emoji } from '../../ui/Emoji'
 
 const TUTORIAL_KEY = 'reserve:tutorial-done'
+/** Celui de l'écran « Ma roue », à sa première ouverture (retour du 07/12). */
+export const WHEEL_TUTORIAL_KEY = 'reserve:wheel-tutorial-done'
 
 /** Le tutoriel a-t-il déjà été vu sur ce téléphone ? */
-export function tutorialDone(): boolean {
+export function tutorialDone(key: string = TUTORIAL_KEY): boolean {
   try {
-    return localStorage.getItem(TUTORIAL_KEY) === '1'
+    return localStorage.getItem(key) === '1'
   } catch {
     return true
   }
 }
 
-/** « Revoir le tutoriel » (page Réglages) : il revient à la prochaine ouverture du tri. */
+/** « Revoir le tutoriel » (page Réglages) : il revient à la prochaine ouverture du tri (et de « Ma roue »). */
 export function resetTutorial() {
   try {
     localStorage.removeItem(TUTORIAL_KEY)
+    localStorage.removeItem(WHEEL_TUTORIAL_KEY)
   } catch {
     // Stockage indisponible : rien à effacer.
   }
 }
 
-function markTutorialDone() {
+export function markTutorialDone(key: string = TUTORIAL_KEY) {
   try {
-    localStorage.setItem(TUTORIAL_KEY, '1')
+    localStorage.setItem(key, '1')
   } catch {
     // Stockage indisponible (navigation privée) : rien de grave, il reviendra.
   }

@@ -1,5 +1,4 @@
-import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
-import { WHEEL_STYLES, type WheelStyleId } from '../../lib/wheelStyles'
+import type { WheelStyleId } from '../../lib/wheelStyles'
 
 /** Petit dessin de chaque style : le doigt (point blanc) et les cases autour. */
 export function Schematic({ id }: { id: WheelStyleId }) {
@@ -29,38 +28,5 @@ export function Schematic({ id }: { id: WheelStyleId }) {
         className="finger"
       />
     </svg>
-  )
-}
-
-/**
- * Le choix du style de roue (retour du 06/12). Le choix est gardé sur l'appareil : chacun
- * peut essayer sans changer la roue de l'autre.
- */
-export function WheelStylePicker({ onPicked }: { onPicked: (label: string) => void }) {
-  const current = useWheelStyle()
-  return (
-    <div className="style-picker" role="radiogroup" aria-label="Style de roue">
-      {WHEEL_STYLES.map((style) => (
-        // biome-ignore lint/a11y/useSemanticElements: cartes cliquables, plus simples en boutons
-        <button
-          key={style.id}
-          type="button"
-          role="radio"
-          aria-checked={style.id === current}
-          className={style.id === current ? 'style-card chosen' : 'style-card'}
-          onClick={() => {
-            setWheelStyle(style.id)
-            onPicked(style.label)
-          }}
-        >
-          <Schematic id={style.id} />
-          <span className="style-text">
-            <strong>{style.label}</strong>
-            <small>{style.hint}</small>
-          </span>
-        </button>
-      ))}
-      <p className="wheel-hint">Le choix vaut pour ce téléphone.</p>
-    </div>
   )
 }

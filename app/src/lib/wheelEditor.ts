@@ -1,4 +1,4 @@
-import { fanLayout, type Offset } from './wheel'
+import { FAN_ITEM, fanLayout, type Offset } from './wheel'
 
 /**
  * Géométrie de l'édition sur la roue (« Ma roue », 06/12) : les mêmes places que l'éventail
@@ -12,9 +12,14 @@ export type EditorLayout = {
   first: number
 }
 
-export function editorLayout(nodeCount: number, autoCount: number, hasBack: boolean): EditorLayout {
+export function editorLayout(
+  nodeCount: number,
+  autoCount: number,
+  hasBack: boolean,
+  item: number = FAN_ITEM,
+): EditorLayout {
   const total = (hasBack ? 1 : 0) + nodeCount + autoCount + 1
-  return { positions: fanLayout(total, 'left'), first: hasBack ? 1 : 0 }
+  return { positions: fanLayout(total, 'left', item), first: hasBack ? 1 : 0 }
 }
 
 /** La place la plus proche du doigt parmi les places [from, to). */

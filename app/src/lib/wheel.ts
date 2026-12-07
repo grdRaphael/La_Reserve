@@ -311,8 +311,9 @@ export function fitItem(
   wanted: number,
   layout: (item: number) => Offset[],
   box: { width: number; height: number },
+  min: number = FAN_ITEM,
 ): number {
-  for (let item = wanted; item > FAN_ITEM; item -= 2) {
+  for (let item = wanted; item > min; item -= 2) {
     const points = layout(item)
     const xs = points.map((point) => point.x)
     const ys = points.map((point) => point.y)
@@ -323,7 +324,7 @@ export function fitItem(
     )
       return item
   }
-  return FAN_ITEM
+  return min
 }
 
 /**

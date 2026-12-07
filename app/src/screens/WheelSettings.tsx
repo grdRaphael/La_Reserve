@@ -3,14 +3,16 @@ import { CATEGORIES } from '../../shared/catalog'
 import { CUSTOM_LABEL, type WheelConfig, type WheelNode } from '../../shared/wheelConfig'
 import { createTag, updateTag } from '../lib/api'
 import { rankQuickTags } from '../lib/quickTags'
-import { normalize } from '../lib/subjectSuggestions'
 import { capturePointer } from '../lib/swipe'
+import { useBallStyle } from '../lib/useBallStyle'
+import { useBubbleSize } from '../lib/useBubbleSize'
 import { useSubjects } from '../lib/useSubjects'
 import { resetWheelConfig, saveWheelConfig, useWheelConfig } from '../lib/useWheelConfig'
 import {
+  bubbleDiameter,
   collectedSubjects,
-  FAN_ITEM,
   fitAnchor,
+  fitItem,
   type Offset,
   shortLabel,
   WHEEL_MAX,
@@ -34,25 +36,28 @@ import {
 import { editorLayout, movedOrder, nearestSlot } from '../lib/wheelEditor'
 import { Emoji } from '../ui/Emoji'
 import { BubbleFace } from './sort/Fan'
-import { AiModePicker } from './wheel/AiModePicker'
+import { tutorialDone, WHEEL_TUTORIAL_KEY } from './sort/Tutorial'
+import { AddPanel, type Chip, type PanelPage } from './wheel/AddPanel'
 import { BottomSheet } from './wheel/BottomSheet'
 import { CustomCaseForm, type CustomKind, DEFAULT_CUSTOM_EMOJI } from './wheel/CustomCaseForm'
 import { FolderForm } from './wheel/FolderForm'
-import { type NodeLook, nodeLook } from './wheel/nodeLook'
-import { PhotoToolsPicker } from './wheel/PhotoToolsPicker'
-import { WheelStylePicker } from './wheel/WheelStylePicker'
+import { type NodeLook, nodeLook, plural } from './wheel/nodeLook'
+import { WheelTutorial } from './wheel/WheelTutorial'
 
-/** Marge pour une case et son nom courbé (comme fitAnchor). */
-const MARGIN = FAN_ITEM / 2 + 22
+/** La plus petite bulle de l'éditeur : en dessous, on ne l'attrape plus bien du doigt. */
+const MIN_ITEM = 42
+/** Marge autour des cases : la moitié d'une bulle et son nom courbé (comme fitAnchor). */
+const LABEL_MARGIN = 22
 /** Au-delà de ce déplacement (px), le doigt glisse une case au lieu de la toucher. */
 const DRAG_START = 6
 /**
  * Place du « − » sur le bord de la case, du côté du pouce : le nom courbé est de l'autre
  * côté, le badge ne le cache jamais (ni celui des voisines).
  */
-function badgeAt(position: Offset): CSSProperties {
+function badgeAt(position: Offset, item: number): CSSProperties {
   const angle = Math.atan2(-position.y, -position.x)
-  return { left: Math.cos(angle) * 30, top: Math.sin(angle) * 30 }
+  const edge = bubbleDiameter(item) / 2
+  return { left: Math.cos(angle) * edge, top: Math.sin(angle) * edge }
 }
 
 /** Appui long sur une case de la roue : ses options. */
@@ -76,16 +81,6 @@ function useMediaQuery(query: string): boolean {
   return matches
 }
 
-type Chip = {
-  key: string
-  look: Pick<NodeLook, 'emoji' | 'label' | 'color'>
-  /** La case à ajouter (créée au moment où on la pose). */
-  make: () => WheelNode
-  /** Déjà à cet endroit de la roue : on ne la rajoute pas. */
-  here: boolean
-  status: string
-}
-
 type Drag =
   | { source: 'node'; index: number; client: Offset; target: number; overTray: boolean }
   | { source: 'chip'; chip: Chip; client: Offset; target: number | null }
@@ -97,27 +92,25 @@ type Sheet =
   | { kind: 'new-folder' }
   | { kind: 'new-tag' }
   | { kind: 'edit-tag'; id: string }
-  | { kind: 'style' }
-  | { kind: 'ai' }
-  | { kind: 'photo' }
-
-type TrayTab = 'tags' | 'subjects' | 'more'
 
 /**
  * « Ma roue » (ticket n°30, retour du 06/12) : on règle la roue directement sur la roue,
  * comme le centre de contrôle de l'iPhone. Les cases frémissent ; on les glisse le long de
- * l'arc pour changer leur place, « − » les retire, toucher un dossier l'ouvre. En dessous,
- * le bac « À ajouter » (comme les réglages rapides d'Android) : toucher une pastille l'ajoute,
- * la maintenir puis la glisser la pose à la place voulue ; glisser une case dans le bac la
- * retire. La version liste d'avant reste à /roue/liste.
+ * l'arc pour changer leur place, « − » les retire, toucher un dossier l'ouvre. La roue prend
+ * la moitié du haut ; celle du bas est le panneau d'ajout (AddPanel), dans l'esprit de la page
+ * Réglages (retour du 07/12) : toucher une ligne l'ajoute, la maintenir puis la glisser la pose
+ * à la place voulue ; glisser une case dans le panneau la retire. Le mode d'emploi s'affiche à
+ * la première ouverture. La version liste d'avant reste à /roue/liste.
  */
 export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; onOpenList: () => void }) {
   const { config, custom, pending } = useWheelConfig()
   const { subjects, counts, quickTags, recentQuick, addQuickTag } = useSubjects()
   const [path, setPath] = useState<string[]>([])
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [tab, setTab] = useState<TrayTab>('tags')
-  const [query, setQuery] = useState('')
+  const [panel, setPanel] = useState<PanelPage>('root')
+  const [tutorial, setTutorial] = useState(() => !tutorialDone(WHEEL_TUTORIAL_KEY))
+  const bubble = useBubbleSize()
+  const ball = useBallStyle()
   const [notice, setNotice] = useState<{ text: string; undo: WheelConfig | null } | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -140,6 +133,8 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
     moved: boolean
   } | null>(null)
   const [width, setWidth] = useState(360)
+  /** Hauteur de la moitié du haut de l'écran, pour la roue. */
+  const [half, setHalf] = useState(380)
   const press = useRef<{
     x: number
     y: number
@@ -165,7 +160,9 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
       const page = editor.current?.getBoundingClientRect()
       const title = top.current?.getBoundingClientRect()
       const collapsed = slot.current?.clientHeight ?? 200
-      if (!page || !title) return
+      if (!page || !title || !editor.current) return
+      const inset = Number.parseFloat(getComputedStyle(editor.current).paddingTop) || 0
+      setHalf(Math.round(page.height * 0.5 - inset))
       setSizes({ collapsed, full: Math.max(collapsed, Math.round(page.bottom - title.bottom - 8)) })
     }
     const observer = new ResizeObserver(measure)
@@ -245,12 +242,25 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
     ),
     { kind: 'close' },
   ]
-  const layout = editorLayout(shown.length, auto.length, hasBack)
+  // La taille choisie dans Réglages, ou un peu moins si la roue ne tient pas dans sa moitié.
+  const item = fitItem(
+    bubble.item,
+    (size) => editorLayout(nodes.length + 1, auto.length, hasBack, size).positions,
+    { width, height: half },
+    MIN_ITEM,
+  )
+  const layout = editorLayout(shown.length, auto.length, hasBack, item)
   // Hauteur prévue pour une case de plus (celle qu'on glisse depuis le bac) : rien ne saute.
-  const tallest = editorLayout(nodes.length + 1, auto.length, hasBack).positions
+  const tallest = editorLayout(nodes.length + 1, auto.length, hasBack, item).positions
   const ys = tallest.map((point) => point.y)
-  const height = Math.max(250, Math.ceil(Math.max(...ys) - Math.min(...ys) + 2 * MARGIN + 8))
-  const anchor = fitAnchor({ x: width - 56, y: height - 44 }, tallest, { width, height })
+  const spread = Math.ceil(Math.max(...ys) - Math.min(...ys) + item + 2 * LABEL_MARGIN)
+  const height = Math.max(sheetMode ? half : 250, spread)
+  const anchor = fitAnchor(
+    { x: width - 56, y: (height - Math.max(...ys) - Math.min(...ys)) / 2 },
+    tallest,
+    { width, height },
+    item,
+  )
 
   /** Le doigt (coordonnées de l'écran) par rapport au point de départ de l'éventail. */
   const fromAnchor = (client: Offset): Offset | null => {
@@ -268,7 +278,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
   const targetFor = (client: Offset, count: number): number => {
     const finger = fromAnchor(client)
     if (!finger) return 0
-    const { positions, first } = editorLayout(count, auto.length, hasBack)
+    const { positions, first } = editorLayout(count, auto.length, hasBack, item)
     return nearestSlot(finger, positions, first, first + count) - first
   }
 
@@ -337,6 +347,10 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
     else setSheet({ kind: 'case', index })
   }
 
+  /** Pose une case ; si elle était ailleurs sur la roue, on le dit, et ça s'annule. */
+  const place = (chip: Chip, next: WheelConfig) =>
+    save(next, `« ${chip.look.label} » ${chip.elsewhere ? 'déplacé ici' : 'ajouté'}`, chip.elsewhere)
+
   // ── Une pastille du bac : toucher = ajouter, maintenir puis glisser = poser ──
   const chipHandlers = (chip: Chip) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -383,10 +397,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
       if (current?.source !== 'chip') return
       setDrag(null)
       if (current.target !== null) {
-        save(
-          insertAt(config, path, current.chip.make(), current.target),
-          `« ${current.chip.look.label} » ajouté`,
-        )
+        place(current.chip, insertAt(config, path, current.chip.make(), current.target))
       }
     },
     onPointerCancel: () => {
@@ -398,49 +409,50 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         swallowClick.current = false
         return
       }
-      if (!chip.here) save(addNode(config, path, chip.make()), `« ${chip.look.label} » ajouté`)
+      if (!chip.here) place(chip, addNode(config, path, chip.make()))
     },
   })
 
   // ── Le contenu du bac ─────────────────────────────────────────────────────
-  const statusOf = (key: string, subjectId?: string): { here: boolean; status: string } => {
+  const statusOf = (
+    key: string,
+    subject?: { id: string; photos: number },
+  ): Pick<Chip, 'here' | 'elsewhere' | 'status'> => {
     const placed = placementOf(config, key)
     if (placed) {
       const isHere = placed.join('/') === path.join('/')
-      return { here: isHere, status: isHere ? '✓' : (wheelTrail(config, placed).at(-1) ?? 'roue') }
+      if (isHere) return { here: true, status: 'Déjà ici' }
+      const folder = wheelTrail(config, placed).at(-1)
+      return { here: false, elsewhere: true, status: folder ? `Dans « ${folder} »` : 'Sur la roue de départ' }
     }
-    if (subjectId && config.hidden.includes(subjectId)) return { here: false, status: 'retiré' }
-    return { here: false, status: '' }
+    if (subject && config.hidden.includes(subject.id)) return { here: false, status: 'Retiré de la roue' }
+    return { here: false, status: subject && subject.photos > 0 ? plural(subject.photos, 'photo') : '' }
   }
-  const tagChips: Chip[] = ranked.map((tag) => {
-    const where = statusOf(`tag:${tag.id}`)
-    return {
-      key: `tag:${tag.id}`,
-      look: { emoji: tag.emoji ?? '🏷️', label: tag.label, color: tag.color ?? '#8D99AE' },
-      make: () => ({ type: 'tag', id: tag.id }),
-      here: where.here,
-      // Où elle est déjà, sinon combien de photos la portent (les plus utilisées en premier).
-      status: where.status || (tag.photoCount > 0 ? `${tag.photoCount} 📷` : ''),
-    }
-  })
+  const tagChips: Chip[] = ranked.map((tag) => ({
+    key: `tag:${tag.id}`,
+    look: { emoji: tag.emoji ?? '🏷️', label: tag.label, color: tag.color ?? '#8D99AE' },
+    make: () => ({ type: 'tag', id: tag.id }),
+    ...statusOf(`tag:${tag.id}`, { id: tag.id, photos: tag.photoCount }),
+  }))
   const subjectGroups = CATEGORIES.map((category) => ({
     category,
     chips: subjects
       .filter((subject) => subject.category === category.id)
-      .filter((subject) => normalize(subject.label).includes(normalize(query)))
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map(
         (subject): Chip => ({
           key: `subject:${subject.id}`,
           look: { emoji: subject.emoji ?? '🏷️', label: subject.label, color: subject.color ?? '#8D99AE' },
           make: () => ({ type: 'subject', id: subject.id }),
-          ...statusOf(`subject:${subject.id}`, subject.id),
+          ...statusOf(`subject:${subject.id}`, { id: subject.id, photos: counts[subject.id] ?? 0 }),
         }),
       ),
   })).filter((group) => group.chips.length > 0)
   const folders = allFolders(config)
   const moreChips: Chip[] = [
-    ...CATEGORIES.filter((category) => !folders.some(({ folder }) => folder.category === category.id)).map(
+    ...CATEGORIES.filter(
+      (category) => canAddFolder(path) && !folders.some(({ folder }) => folder.category === category.id),
+    ).map(
       (category): Chip => ({
         key: `category:${category.id}`,
         look: { emoji: category.emoji, label: category.label, color: category.color },
@@ -453,8 +465,8 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
           category: category.id,
           children: [],
         }),
-        here: !canAddFolder(path),
-        status: 'catégorie',
+        here: false,
+        status: 'Le dossier de la catégorie',
       }),
     ),
     {
@@ -535,23 +547,6 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
   const total = nodes.length + auto.length
   const dragged = drag?.source === 'node' ? nodes[drag.index] : undefined
 
-  const renderChip = (chip: Chip) => (
-    <button
-      key={chip.key}
-      type="button"
-      className={chip.here ? 'tray-chip here' : 'tray-chip'}
-      style={{ '--tag-color': chip.look.color } as CSSProperties}
-      disabled={chip.here}
-      {...chipHandlers(chip)}
-    >
-      <span className="tray-chip-emoji" aria-hidden="true">
-        <Emoji char={chip.look.emoji} />
-      </span>
-      {chip.look.label}
-      {chip.status && <small>{chip.status}</small>}
-    </button>
-  )
-
   return (
     <main ref={editor} className={drag ? 'wheel-editor dragging' : 'wheel-editor'}>
       <header ref={top} className="wheel-editor-top">
@@ -563,38 +558,20 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         >
           ‹
         </button>
-        <h1>{path.length > 0 ? trail.join(' › ') : 'Ma roue'}</h1>
-        <span className="wheel-saved" aria-live="polite">
-          {pending ? 'Envoi…' : 'Enregistré'}
-        </span>
-        <button
-          type="button"
-          className="wheel-style-open"
-          aria-label="Style"
-          onClick={() => setSheet({ kind: 'style' })}
-        >
-          <Emoji char="🎨" /> <span className="wheel-style-label">Style</span>
-        </button>
-        <button
-          type="button"
-          className="wheel-style-open"
-          aria-label="IA"
-          onClick={() => setSheet({ kind: 'ai' })}
-        >
-          <Emoji char="✨" /> <span className="wheel-style-label">IA</span>
-        </button>
-        <button
-          type="button"
-          className="wheel-style-open"
-          aria-label="Photo"
-          onClick={() => setSheet({ kind: 'photo' })}
-        >
-          <Emoji char="📸" /> <span className="wheel-style-label">Photo</span>
-        </button>
+        <div className="wheel-editor-title">
+          <h1>{trail.at(-1) ?? 'Ma roue'}</h1>
+          <span className="wheel-saved" aria-live="polite">
+            {pending ? 'Envoi…' : 'Enregistré'}
+          </span>
+        </div>
       </header>
 
       <div className="wheel-editor-main">
-        <div ref={stage} className="wheel-stage" style={{ height }}>
+        <div
+          ref={stage}
+          className="wheel-stage"
+          style={{ height, '--bubble': `${bubbleDiameter(item)}px` } as CSSProperties}
+        >
           <span
             className="wheel-preview-thumb"
             style={{ left: anchor.x, top: anchor.y }}
@@ -622,6 +599,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                 >
                   <BubbleFace
                     pathId={`edit-arc-${entry.kind}`}
+                    itemSize={item}
                     position={position}
                     label={back ? 'Retour' : 'Fermer'}
                     emoji={back ? '↩︎' : '✕'}
@@ -658,6 +636,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                 >
                   <BubbleFace
                     pathId={`edit-arc-auto-${entry.subjectId}`}
+                    itemSize={item}
                     position={position}
                     label={shortLabel(entry.look.label)}
                     emoji={entry.look.emoji}
@@ -694,6 +673,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                   <span className="edit-jiggle" style={{ animationDelay: `${(entry.index % 4) * -0.07}s` }}>
                     <BubbleFace
                       pathId={`edit-arc-${nodeKey(entry.node).replace(/[^a-z0-9]/gi, '-')}`}
+                      itemSize={item}
                       position={finger ?? position}
                       label={shortLabel(look.label)}
                       emoji={look.emoji}
@@ -704,7 +684,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
                   <button
                     type="button"
                     className="edit-remove"
-                    style={badgeAt(position)}
+                    style={badgeAt(position, item)}
                     aria-label={`Retirer ${look.label}`}
                     onClick={() =>
                       save(removeAt(config, path, entry.index), `« ${look.label} » retiré de la roue`, true)
@@ -719,11 +699,6 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         </div>
 
         <div className="wheel-editor-side">
-          <p className="wheel-hint wheel-editor-hint">
-            {drag?.source === 'node'
-              ? 'Lâche à la nouvelle place, ou dans le bac pour retirer.'
-              : 'Glisse pour déplacer · touche un dossier pour l’ouvrir · appui long : options'}
-          </p>
           {notice && (
             <p className="wheel-notice wheel-toast" role="status">
               {notice.text}
@@ -741,12 +716,6 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
               )}
             </p>
           )}
-          {total > WHEEL_MAX && (
-            <p className="wheel-hint">
-              {total} cases : au tri, la roue en montrera {WHEEL_MAX - 1} et « Plus… » pour la suite.
-            </p>
-          )}
-
           <div ref={slot} className="wheel-tray-slot" />
           <section
             ref={tray}
@@ -762,116 +731,45 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
               .join(' ')}
             style={sheetMode ? ({ '--tray-h': `${trayHeight}px` } as CSSProperties) : undefined}
           >
-            {drag?.source === 'node' ? (
-              <p className="wheel-tray-drop">
-                <Emoji char="🗑" /> Glisser ici pour retirer «{' '}
-                {nodeLook(dragged ?? { type: 'search' }, data).label} »
-              </p>
-            ) : (
-              <>
-                <header className="wheel-tray-top">
-                  <button
-                    type="button"
-                    className="wheel-tray-grab"
-                    aria-expanded={expanded}
-                    aria-label={expanded ? 'Réduire le bac' : 'Agrandir le bac'}
-                    {...grabHandlers}
-                  >
-                    <span className="wheel-tray-pill" aria-hidden="true" />
-                    <h2>À ajouter</h2>
-                  </button>
-                  <div className="wheel-tabs" role="tablist">
-                    {(
-                      [
-                        ['tags', CUSTOM_LABEL],
-                        ['subjects', 'Sujets'],
-                        ['more', 'Dossiers'],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === value}
-                        className={tab === value ? 'wheel-tab chosen' : 'wheel-tab'}
-                        onClick={() => setTab(value)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </header>
-                <p className="wheel-tray-hint">
-                  Touche pour ajouter à la fin · maintiens puis glisse pour choisir la place
-                </p>
-                <div className="wheel-tray-body">
-                  {tab === 'tags' && (
-                    <div className="tray-chips">
-                      {tagChips.map(renderChip)}
-                      <button
-                        type="button"
-                        className="tray-chip create"
-                        onClick={() => setSheet({ kind: 'new-tag' })}
-                      >
-                        ＋ Nouvelle catégorie
-                      </button>
-                    </div>
-                  )}
-                  {tab === 'subjects' && (
-                    <>
-                      <input
-                        className="wheel-search"
-                        type="search"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        onFocus={() => setExpanded(true)}
-                        placeholder="Chercher un sujet"
-                        aria-label="Chercher un sujet"
-                      />
-                      {subjectGroups.map((group) => (
-                        <div key={group.category.id}>
-                          <h3 className="tray-group">
-                            <Emoji char={group.category.emoji} /> {group.category.label}
-                          </h3>
-                          <div className="tray-chips">{group.chips.map(renderChip)}</div>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                  {tab === 'more' && (
-                    <div className="tray-chips">
-                      <button
-                        type="button"
-                        className="tray-chip create"
-                        disabled={!canAddFolder(path)}
-                        onClick={() => setSheet({ kind: 'new-folder' })}
-                      >
-                        <Emoji char="📁" /> Nouveau dossier
-                      </button>
-                      {moreChips.map(renderChip)}
-                    </div>
-                  )}
-                </div>
-                <footer className="wheel-tray-links">
-                  <button
-                    type="button"
-                    className="sort-link"
-                    disabled={!custom}
-                    onClick={() => {
+            <AddPanel
+              page={panel}
+              onPage={setPanel}
+              title={path.length > 0 ? `Ajouter dans « ${trail.at(-1)} »` : 'Ajouter à la roue'}
+              warning={
+                total > WHEEL_MAX
+                  ? `${total} bulles ici : au tri, la roue en montrera ${WHEEL_MAX - 1}, puis « Plus… ».`
+                  : undefined
+              }
+              expanded={expanded}
+              grabHandlers={grabHandlers}
+              tags={tagChips}
+              groups={subjectGroups}
+              others={moreChips}
+              chipHandlers={chipHandlers}
+              canAddFolder={canAddFolder(path)}
+              onNewTag={() => setSheet({ kind: 'new-tag' })}
+              onNewFolder={() => setSheet({ kind: 'new-folder' })}
+              onSearch={() => setExpanded(true)}
+              onTutorial={() => setTutorial(true)}
+              onOpenList={onOpenList}
+              onReset={
+                custom
+                  ? () => {
                       if (window.confirm('Revenir à la roue de départ ? Tes réglages seront perdus.')) {
                         void resetWheelConfig()
                         setPath([])
                         setNotice({ text: 'Roue de départ remise.', undo: null })
                       }
-                    }}
-                  >
-                    Roue de départ
-                  </button>
-                  <button type="button" className="sort-link" onClick={onOpenList}>
-                    Ancienne version (liste)
-                  </button>
-                </footer>
-              </>
+                    }
+                  : undefined
+              }
+            />
+            {/* Par-dessus le panneau, qui garde ainsi sa page et son défilement. */}
+            {drag?.source === 'node' && (
+              <p className="wheel-tray-drop">
+                <Emoji char="🗑" /> Glisser ici pour retirer «{' '}
+                {nodeLook(dragged ?? { type: 'search' }, data).label} »
+              </p>
             )}
           </section>
         </div>
@@ -885,7 +783,7 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
           }
           aria-hidden="true"
         >
-          <span className="fan-bubble">
+          <span className={`fan-bubble ball ball-${ball}`}>
             <Emoji char={drag.chip.look.emoji} className="fan-emoji" />
           </span>
         </span>
@@ -1025,34 +923,6 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         </BottomSheet>
       )}
 
-      {sheet?.kind === 'style' && (
-        <BottomSheet title="Style de roue" onClose={() => setSheet(null)}>
-          <WheelStylePicker
-            onPicked={(label) => {
-              setSheet(null)
-              setNotice({ text: `Style « ${label} » choisi : essaie-le au tri.`, undo: null })
-            }}
-          />
-        </BottomSheet>
-      )}
-
-      {sheet?.kind === 'ai' && (
-        <BottomSheet title="Suggestions par IA" onClose={() => setSheet(null)}>
-          <AiModePicker
-            onPicked={(label) => {
-              setSheet(null)
-              setNotice({ text: `IA : « ${label} ». Essaie-la au tri.`, undo: null })
-            }}
-          />
-        </BottomSheet>
-      )}
-
-      {sheet?.kind === 'photo' && (
-        <BottomSheet title="Réglages de la photo" onClose={() => setSheet(null)}>
-          <PhotoToolsPicker />
-        </BottomSheet>
-      )}
-
       {sheet?.kind === 'new-tag' && (
         <BottomSheet title="Nouvelle catégorie perso" onClose={() => setSheet(null)}>
           <CustomCaseForm
@@ -1101,6 +971,8 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
             </BottomSheet>
           )
         })()}
+
+      {tutorial && <WheelTutorial onClose={() => setTutorial(false)} />}
     </main>
   )
 }

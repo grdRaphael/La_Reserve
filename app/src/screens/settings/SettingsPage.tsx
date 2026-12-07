@@ -15,8 +15,8 @@ import { BALL_STYLES, BUBBLE_SIZES, WHEEL_STYLES } from '../../lib/wheelStyles'
 import { Emoji } from '../../ui/Emoji'
 import { TOOL_ICONS } from '../sort/PhotoDial'
 import { resetTutorial } from '../sort/Tutorial'
-import { AI_MODE_CHOICES } from '../wheel/AiModePicker'
-import { Schematic } from '../wheel/WheelStylePicker'
+import { AI_MODE_CHOICES } from './aiModes'
+import { Schematic } from './Schematic'
 import {
   ArchiveIcon,
   BallIcon,
