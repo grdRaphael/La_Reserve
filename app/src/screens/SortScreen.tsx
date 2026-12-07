@@ -10,6 +10,7 @@ import {
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { ASPECT_TOOLS, FOCUS_SHARPNESS, FOCUS_TOOL, stopIndex } from '../../shared/aspects'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
+import { TAGS_PATH } from '../../shared/wheelConfig'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, recyclePhotos } from '../lib/api'
@@ -80,7 +81,9 @@ import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { Tutorial, tutorialDone } from './sort/Tutorial'
+import { WheelEdit } from './sort/WheelEdit'
 import { ZoomView } from './sort/ZoomView'
+import { rankedTags } from './wheel/addChips'
 import { BottomSheet } from './wheel/BottomSheet'
 import { CustomCaseForm, type CustomFields } from './wheel/CustomCaseForm'
 
@@ -213,7 +216,12 @@ export function SortScreen({
   const [searching, setSearching] = useState(false)
   /** « Nouvelle » étiquette demandée depuis la roue. */
   const [creatingTag, setCreatingTag] = useState(false)
-  /** Appui long sur une case de la roue (retour du 06/12) : ses options. */
+  /**
+   * Appui long sur une bulle (retour du 07/12) : la roue se modifie sur place. `grabbed` : la
+   * bulle que le doigt de l'appui long tient encore.
+   */
+  const [edit, setEdit] = useState<{ grabbed: string | null } | null>(null)
+  /** Dans « Mes catégories », qui se remplit tout seul, l'appui long donne les options. */
   const [caseMenu, setCaseMenu] = useState<WheelItem | null>(null)
   /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
   const [awaitingCategory, setAwaitingCategory] = useState<Verdict | null>(null)
@@ -626,6 +634,15 @@ export function SortScreen({
     }
   }
 
+  const editWheel = (index: number) => {
+    const item = wheel && fanGeometry(wheel, wheelSource, wheelStyle, bubble.item).items[index]
+    const key = item ? caseKey(item) : null
+    if (!wheel || !item || !key) return
+    vibrate()
+    if (wheel.path[0] === TAGS_PATH) setCaseMenu(item)
+    else setEdit({ grabbed: key })
+  }
+
   /**
    * Sur la photo (retour du 04/12) : toucher = la roue, là où on a touché ; glisser = une
    * décision ; appui long = la loupe, tant que le doigt reste posé.
@@ -726,7 +743,10 @@ export function SortScreen({
         return
       }
       if (wheel) {
-        if (event.key === 'Escape') setWheel(null)
+        if (event.key === 'Escape') {
+          if (edit) setEdit(null)
+          else setWheel(null)
+        }
         return
       }
       if (awaitingCategory) {
@@ -761,7 +781,7 @@ export function SortScreen({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [wheel, awaitingCategory, commit, hand, toggle, undo, onClose])
+  }, [wheel, edit, awaitingCategory, commit, hand, toggle, undo, onClose])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
@@ -986,13 +1006,8 @@ export function SortScreen({
             trail={trail}
             appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
             onPick={tapWheel}
-            onLongPress={(index) => {
-              const item = fan.items[index]
-              if (item && caseKey(item)) {
-                vibrate()
-                setCaseMenu(item)
-              }
-            }}
+            onLongPress={editWheel}
+            handedOff={edit !== null}
             onClose={() => {
               if (performance.now() - wheel.openedAt > 350) setWheel(null)
             }}
@@ -1012,13 +1027,8 @@ export function SortScreen({
             level={`${wheel.path.join('/')}#${wheel.page}`}
             interactive
             onPick={tapWheel}
-            onLongPress={(index) => {
-              const item = fan.items[index]
-              if (item && caseKey(item)) {
-                vibrate()
-                setCaseMenu(item)
-              }
-            }}
+            onLongPress={editWheel}
+            handedOff={edit !== null}
             onClose={() => {
               if (performance.now() - wheel.openedAt > 350) setWheel(null)
             }}
@@ -1084,6 +1094,23 @@ export function SortScreen({
         />
       </footer>
 
+      {wheel && edit && (
+        <WheelEdit
+          wheelStyle={wheelStyle}
+          place={wheel}
+          path={wheel.path}
+          grabbed={edit.grabbed}
+          onGrabEnd={() => setEdit({ grabbed: null })}
+          onPath={(path) => setWheel({ ...wheel, path, page: 0 })}
+          onDone={() => setEdit(null)}
+          onOpenWheel={onOpenWheel}
+          subjects={subjects}
+          counts={counts}
+          quickTags={quickTags}
+          tags={rankedTags(quickTags, recentQuick)}
+          addQuickTag={addQuickTag}
+        />
+      )}
       {caseMenu && (
         <CaseMenu
           item={caseMenu}

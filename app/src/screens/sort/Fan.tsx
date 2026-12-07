@@ -74,7 +74,10 @@ export function Fan({
   itemSize = FAN_ITEM,
   overlay = false,
   trail = [],
+  handedOff = false,
 }: {
+  /** La roue se modifie par-dessus (WheelEdit) : celle-ci ne garde que le doigt posé. */
+  handedOff?: boolean
   /** Par-dessus toute la page, cartes comprises, sur un fond adouci ; `anchor` est alors dans l'écran. */
   overlay?: boolean
   /** Le chemin jusqu'à ce niveau : le dernier nom devient le titre de la roue. */
@@ -200,7 +203,9 @@ export function Fan({
   )
   const layer = (
     <div
-      className={['fan-layer', interactive && 'interactive', overlay && 'overlay'].filter(Boolean).join(' ')}
+      className={['fan-layer', interactive && 'interactive', overlay && 'overlay', handedOff && 'handed-off']
+        .filter(Boolean)
+        .join(' ')}
       role="dialog"
       aria-label={trail.length > 0 ? `Choisir un sujet : ${trail.join(' › ')}` : 'Choisir un sujet'}
     >

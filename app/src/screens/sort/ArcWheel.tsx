@@ -60,7 +60,7 @@ function useScreen() {
  * toute la hauteur de l'écran, collé au bord du côté du pouce, avec les noms écrits à plat
  * à côté. La bulle sous le doigt grossit (comme le Dock du Mac) ; on peut toucher une
  * bulle, ou poser le doigt et glisser le long de l'arc puis relâcher sur la bonne.
- * Toucher à côté ferme ; appui long = les options de la case.
+ * Toucher à côté ferme ; appui long = modifier la roue (WheelEdit).
  */
 export function ArcWheel({
   items,
@@ -72,7 +72,10 @@ export function ArcWheel({
   onLongPress,
   onClose,
   skin = 'marble',
+  handedOff = false,
 }: {
+  /** La roue se modifie par-dessus (WheelEdit) : celle-ci ne garde que le doigt posé. */
+  handedOff?: boolean
   /** Billes brillantes, ou tuiles de verre sur une plaque de couleur (retour du 06/12). */
   skin?: 'marble' | 'glass'
   items: WheelItem[]
@@ -169,7 +172,7 @@ export function ArcWheel({
     <>
       <div className={`wheel-veil ${onRight ? 'right' : 'left'}`} aria-hidden="true" />
       <div
-        className={`arc-layer ${onRight ? 'right' : 'left'}${skin === 'glass' ? ' glass-tiles' : ''}`}
+        className={`arc-layer ${onRight ? 'right' : 'left'}${skin === 'glass' ? ' glass-tiles' : ''}${handedOff ? ' handed-off' : ''}`}
         role="dialog"
         aria-label={trail.length > 0 ? `Choisir un sujet : ${trail.join(' › ')}` : 'Choisir un sujet'}
         {...handlers}

@@ -150,7 +150,10 @@ function RootPage({
 
   return (
     <>
-      <Group title="Roue" footer="Un appui long sur la roue, pendant le tri, ouvre aussi les cases.">
+      <Group
+        title="Roue"
+        footer="Pendant le tri, un appui long sur une bulle permet aussi de modifier la roue."
+      >
         <Row
           icon={<PaletteIcon />}
           tone="amber"

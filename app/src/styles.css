@@ -2943,10 +2943,10 @@ button.wheel-row-main {
 
 @keyframes edit-jiggle {
   from {
-    rotate: -2.2deg;
+    rotate: calc(-1 * var(--jiggle, 2.2deg));
   }
   to {
-    rotate: 2.2deg;
+    rotate: var(--jiggle, 2.2deg);
   }
 }
 
@@ -4052,7 +4052,8 @@ img.emoji-3d {
  * grise dessous, icônes de couleur posées à nu, un seul bouton retour rond en haut à gauche.
  */
 .settings,
-.wheel-editor {
+.wheel-editor,
+.add-sheet {
   --set-bg: #000;
   --set-cell: #1c1c1e;
   --set-cell-active: #2c2c2e;
@@ -4560,4 +4561,234 @@ label.settings-row:not(.is-locked):active {
 
 .add-warning {
   margin: 0 22px 18px;
+}
+
+/* ── Modifier la roue pendant le tri, comme les apps de l'iPhone (retour du 07/12, à l'essai) ── */
+
+/* La roue normale reste là, invisible : le doigt de l'appui long y est encore, et « OK » la retrouve sans la rouvrir. */
+.arc-layer.handed-off > *,
+.fan-layer.handed-off > * {
+  opacity: 0;
+}
+
+/* Les cartes s'effacent : pas de sujet posé par erreur, et la place aux boutons. */
+.sort-controls {
+  transition: opacity 220ms ease;
+}
+
+body:has(.wheel-edit) .sort-controls {
+  opacity: 0;
+}
+
+/* Plus flou que pour choisir : on voit qu'on ne trie plus. */
+.wheel-veil.editing {
+  z-index: 51;
+}
+
+.wheel-veil.editing::before {
+  background: rgb(10 6 24 / 0.5);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.wheel-veil.editing::after {
+  content: none;
+}
+
+.wheel-edit {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.wheel-edit-out {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+}
+
+.wheel-edit-items {
+  left: 0;
+  top: 0;
+  border: 0;
+}
+
+/* Les bulles sont déjà là : elles se mettent à frémir sans réapparaître. */
+.wheel-edit .edit-item {
+  animation: none;
+}
+
+.wheel-edit .edit-jiggle {
+  animation-duration: 180ms;
+}
+
+.wheel-edit.arc-layer .edit-jiggle {
+  --jiggle: 1.5deg;
+}
+
+.wheel-edit-arc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+}
+
+.wheel-edit-arc,
+.wheel-edit .edit-bubble {
+  touch-action: none;
+}
+
+.wheel-edit .arc-label {
+  pointer-events: none;
+}
+
+.wheel-edit-tile {
+  border-radius: 26%;
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.4), transparent 60%), var(--plate);
+  box-shadow:
+    0 10px 20px rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+.wheel-edit .edit-item.auto .arc-bubble {
+  opacity: 0.6;
+}
+
+.wheel-edit .edit-item.lifted .arc-bubble {
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--item-color) 45%, transparent),
+    0 18px 34px rgb(0 0 0 / 0.5);
+}
+
+/* Le « − » d'iPhone, avec une zone de toucher plus large que le dessin. */
+.wheel-edit .edit-remove {
+  width: 26px;
+  height: 26px;
+  animation: wheel-edit-pop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+.wheel-edit .edit-remove::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+}
+
+@keyframes wheel-edit-pop {
+  from {
+    scale: 0;
+  }
+}
+
+.wheel-edit-bar {
+  position: absolute;
+  bottom: max(env(safe-area-inset-bottom), 18px);
+  display: flex;
+  gap: 12px;
+  animation: wheel-edit-bar-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+/* Grand arc : du côté libre, en face des bulles. */
+.wheel-edit.right .wheel-edit-bar {
+  left: 18px;
+}
+
+.wheel-edit.left .wheel-edit-bar {
+  right: 18px;
+}
+
+.wheel-edit-bar.is-centered {
+  left: 50%;
+  translate: -50% 0;
+}
+
+@keyframes wheel-edit-bar-in {
+  from {
+    transform: translateY(90px);
+    opacity: 0;
+  }
+}
+
+.wheel-edit-tool,
+.wheel-edit-ok {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms ease;
+}
+
+.wheel-edit-tool:active,
+.wheel-edit-ok:active {
+  transform: scale(0.93);
+}
+
+.wheel-edit-tool {
+  width: 56px;
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+
+.wheel-edit-ok {
+  padding: 0 28px;
+  background: #fff;
+  color: #1b1530;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.wheel-edit-toast {
+  top: max(env(safe-area-inset-top), 18px);
+  bottom: auto;
+  z-index: 70;
+  color: #fff;
+}
+
+.add-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.add-sheet-out {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+}
+
+.add-sheet {
+  flex: 0 1 560px;
+  height: calc(var(--sheet-h) - var(--pull, 0px));
+  max-height: 94dvh;
+  margin: 0;
+  transition: height 340ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  animation: settings-in 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.add-sheet.pulling {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-edit .edit-remove,
+  .wheel-edit-bar,
+  .add-sheet {
+    animation: none;
+  }
 }

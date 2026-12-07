@@ -93,6 +93,17 @@ export function ResetIcon(props: IconProps) {
   )
 }
 
+/** Régler la roue en détail. */
+export function SlidersIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3 7h10M19 7h2M3 17h2M11 17h10" />
+      <circle cx="16" cy="7" r="3" />
+      <circle cx="8" cy="17" r="3" />
+    </Svg>
+  )
+}
+
 /** La roue en liste. */
 export function ListIcon(props: IconProps) {
   return (

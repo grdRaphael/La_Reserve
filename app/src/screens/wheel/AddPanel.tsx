@@ -73,8 +73,9 @@ export function AddPanel({
   onNewTag: () => void
   onNewFolder: () => void
   onSearch: () => void
-  onTutorial: () => void
-  onOpenList: () => void
+  /** Les lignes du bas (aide, liste, remise à zéro) : seulement dans « Ma roue ». */
+  onTutorial?: () => void
+  onOpenList?: () => void
   /** Absent : la roue est déjà celle de départ. */
   onReset?: () => void
 }) {
@@ -191,23 +192,25 @@ export function AddPanel({
 
             <Group title="Autres bulles">{rows(others)}</Group>
 
-            <Group title="Ma roue">
-              <MenuRow
-                icon={<HelpIcon />}
-                tone="gray"
-                label="Comment ça marche"
-                chevron
-                onClick={onTutorial}
-              />
-              <MenuRow icon={<ListIcon />} tone="gray" label="Voir en liste" chevron onClick={onOpenList} />
-              <MenuRow
-                icon={<ResetIcon />}
-                tone="red"
-                label="Remettre la roue de départ"
-                disabled={!onReset}
-                onClick={() => onReset?.()}
-              />
-            </Group>
+            {onTutorial && onOpenList && (
+              <Group title="Ma roue">
+                <MenuRow
+                  icon={<HelpIcon />}
+                  tone="gray"
+                  label="Comment ça marche"
+                  chevron
+                  onClick={onTutorial}
+                />
+                <MenuRow icon={<ListIcon />} tone="gray" label="Voir en liste" chevron onClick={onOpenList} />
+                <MenuRow
+                  icon={<ResetIcon />}
+                  tone="red"
+                  label="Remettre la roue de départ"
+                  disabled={!onReset}
+                  onClick={() => onReset?.()}
+                />
+              </Group>
+            )}
           </>
         )}
 
