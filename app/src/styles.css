@@ -149,6 +149,29 @@ h1 {
   z-index: 1;
 }
 
+/*
+ * Le haut de l'iPhone dans l'app installée (retour du 07/12). Sans « black-translucent »,
+ * iOS 26 peint la barre d'état d'après une bande fixe, opaque et pleine largeur collée au
+ * bord haut de la page ; sans elle, la barre reste noire. Cette bande a la couleur du fond,
+ * donc elle ne se voit pas, et la teinte du glissement passe par-dessus comme sur le reste.
+ */
+.sort-edge {
+  display: none;
+}
+
+:root[data-display="app"] .sort-edge {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  height: 48px;
+  background-color: var(--ambient, #5b4b9a);
+  transition: background-color 600ms ease;
+  pointer-events: none;
+}
+
 /* Effet verre : boutons et pastilles translucides posés sur le fond. */
 .glass,
 .glass-round {
@@ -3606,7 +3629,6 @@ img.emoji-3d {
 
 /* ── La règle photo (tickets n°61 et n°62, retours du 07/12), façon app Photos d'iOS ── */
 
-/* Le paquet garde sous la photo la place de la règle ; la photo remonte d'autant. */
 /*
  * Le paquet garde au-dessus de la photo la place des compteurs et en dessous celle de la
  * règle ; la photo se cale entre les deux. --card-h et --card-top servent à les placer.
@@ -3615,17 +3637,32 @@ img.emoji-3d {
   --stats-room: 64px;
   --dial-room: 0px;
   --card-h: min(100cqh - var(--stats-room) - var(--dial-room), 100cqw / var(--ratio));
-  --card-top: calc((100cqh - var(--card-h) - var(--stats-room) - var(--dial-room)) / 2 + var(--stats-room));
+  /* La hauteur laissée libre par une photo en largeur, d'ordinaire partagée en haut et en bas. */
+  --free: calc(100cqh - var(--card-h) - var(--stats-room) - var(--dial-room));
+  /* De combien le bloc compteurs, photo et règle descend vers la main (0 : centré). */
+  --shift: 0px;
+  --card-top: calc(var(--free) / 2 + var(--stats-room) + var(--shift));
 }
 
 .sort-deck.with-dial {
   --dial-room: 114px;
 }
 
+/*
+ * App installée (retour du 07/12) : l'écran est plus haut que dans Safari, et centrer la
+ * photo laissait un grand vide entre la règle et les cartes. Le bloc descend pour ne garder
+ * qu'environ 18 px sous la règle, l'écart que Safari laisse ; le reste de la place passe en haut.
+ * (Sous la règle : la moitié de --free, plus --dial-room moins les 108 px de la règle et de
+ * son air.)
+ */
+:root[data-display="app"] .sort-deck.with-dial {
+  --shift: max(0px, var(--free) / 2 + var(--dial-room) - 108px - 18px);
+}
+
 .sort-deck .sort-card {
   width: min(100cqw, (100cqh - var(--stats-room) - var(--dial-room)) * var(--ratio));
-  margin-top: var(--stats-room);
-  margin-bottom: var(--dial-room);
+  margin-top: calc(var(--stats-room) + var(--shift));
+  margin-bottom: calc(var(--dial-room) - var(--shift));
 }
 
 /*
@@ -3660,7 +3697,7 @@ img.emoji-3d {
   margin: 0 -10px;
   padding: 0 10px;
   /* Juste sous la photo : son bas, plus 12 px d'air. */
-  translate: 0 calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + 12px + 48px);
+  translate: 0 calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + var(--shift) + 12px + 48px);
   pointer-events: auto;
 }
 
