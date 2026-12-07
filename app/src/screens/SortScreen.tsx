@@ -186,6 +186,7 @@ export function SortScreen({
     rememberQuick,
     addQuickTag,
     removeTag,
+    refresh,
     tokens,
     applyServer,
     counted,
@@ -1110,7 +1111,7 @@ export function SortScreen({
           onGrabEnd={() => setEdit({ grabbed: null })}
           onPath={(path) => setWheel({ ...wheel, path, page: 0 })}
           onDone={() => setEdit(null)}
-          store={{ subjects, quickTags, counts, addQuickTag, addSubject, removeTag }}
+          store={{ subjects, quickTags, counts, addQuickTag, addSubject, removeTag, refresh }}
           tags={wheelTags}
           recent={recentQuick}
         />

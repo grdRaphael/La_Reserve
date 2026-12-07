@@ -38,12 +38,11 @@ import {
   SparklesIcon,
   SpeakerIcon,
   TableIcon,
-  TagIcon,
   WheelIcon,
 } from './SettingsIcons'
 
 /** Les écrans que la page Réglages ouvre (ils remplacent l'écran en cours). */
-export type SettingsTarget = 'wheel' | 'tags' | 'trash'
+export type SettingsTarget = 'wheel' | 'trash'
 
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
 type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
@@ -268,13 +267,6 @@ function RootPage({
       </Group>
 
       <Group title="Photos">
-        <Row
-          icon={<TagIcon />}
-          tone="green"
-          label="Fusionner ou masquer des tags"
-          chevron
-          onClick={() => onOpen('tags')}
-        />
         <Row icon={<BinIcon />} tone="red" label="Corbeille" chevron onClick={() => onOpen('trash')} />
       </Group>
 

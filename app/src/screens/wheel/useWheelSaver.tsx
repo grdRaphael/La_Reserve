@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { TagDto } from '../../../shared/api'
+import { isAspectTag } from '../../../shared/aspects'
 import type { WheelConfig } from '../../../shared/wheelConfig'
+import { getTags, mergeTag as mergeTags, updateTag } from '../../lib/api'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { trashTag } from '../../lib/tagTrash'
 import { saveWheelConfig, useWheelConfig } from '../../lib/useWheelConfig'
-import { forgetTag } from '../../lib/wheelEdit'
+import { bringBack, forgetTag } from '../../lib/wheelEdit'
 import { plural } from './nodeLook'
 
 /** Les tags connus et de quoi les changer (ce que rend `useSubjects`). */
@@ -15,6 +17,8 @@ export type TagStore = {
   addQuickTag: (tag: TagDto) => void
   addSubject: (subject: SubjectOption) => void
   removeTag: (id: string) => void
+  /** Relit les tags et leurs nombres de photos. */
+  refresh: () => void
 }
 
 export type Save = (next: WheelConfig, text?: string, undoable?: boolean) => void
@@ -57,6 +61,20 @@ export function useWheelSaver(store: TagStore) {
     })
   }
 
+  /** Fait passer toutes les photos d'un tag à un autre ; le premier disparaît. */
+  const mergeTag = async (from: { id: string; label: string }, into: { id: string; label: string }) => {
+    try {
+      await mergeTags(from.id, into.id)
+    } catch {
+      notify('La fusion n’a pas marché. Vérifie la connexion.')
+      return
+    }
+    store.removeTag(from.id)
+    saveWheelConfig(forgetTag(config, from.id))
+    store.refresh()
+    notify(`« ${from.label} » est devenu « ${into.label} »`)
+  }
+
   const toast = notice && (
     <p className="wheel-notice wheel-toast wheel-edit-toast" role="status">
       {notice.text}
@@ -75,5 +93,49 @@ export function useWheelSaver(store: TagStore) {
     </p>
   )
 
-  return { config, custom, save, notify, deleteTag, toast }
+  return { config, custom, save, notify, deleteTag, mergeTag, toast }
+}
+
+/**
+ * Les tags masqués (revue du 07/12) : plus proposés nulle part pendant le tri, mais toujours sur
+ * leurs photos.
+ */
+export function useMaskedTags(
+  store: TagStore,
+  { config, notify }: Pick<ReturnType<typeof useWheelSaver>, 'config' | 'notify'>,
+) {
+  const [masked, setMasked] = useState<TagDto[]>([])
+
+  const reload = useCallback(() => {
+    getTags(true)
+      // Les aspects photo (la règle sous la photo) sont des tags masqués : ils ne se gèrent pas ici.
+      .then(({ tags }) => setMasked(tags.filter((tag) => tag.hidden && !isAspectTag(tag.id))))
+      .catch(() => {})
+  }, [])
+  useEffect(reload, [reload])
+
+  const apply = async (id: string, hidden: boolean, wheel: WheelConfig) => {
+    try {
+      await updateTag(id, { hidden })
+    } catch {
+      notify('Ça n’a pas marché. Vérifie la connexion.')
+      return false
+    }
+    saveWheelConfig(wheel)
+    if (hidden) store.removeTag(id)
+    store.refresh()
+    reload()
+    return true
+  }
+
+  const mask = async (tag: { id: string; label: string }) => {
+    if (await apply(tag.id, true, forgetTag(config, tag.id)))
+      notify(`« ${tag.label} » masqué`, () => void apply(tag.id, false, config))
+  }
+  const unmask = async (tag: TagDto) => {
+    const wheel = tag.kind === 'subject' ? bringBack(config, tag.id) : config
+    if (await apply(tag.id, false, wheel)) notify(`« ${tag.label} » est de retour`)
+  }
+
+  return { masked, mask, unmask }
 }

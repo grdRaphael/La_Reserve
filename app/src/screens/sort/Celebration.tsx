@@ -4,6 +4,7 @@ import { PHOTOS_PER_MILESTONE } from '../../../shared/constants'
 import { celebrate, fireworkColors } from '../../lib/fireworks'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { Emoji } from '../../ui/Emoji'
+import { CardFan } from './CardFan'
 
 /**
  * Grande célébration d'un palier (ticket n°28) : 10 photos d'un sujet, ou 50 photos
@@ -34,17 +35,21 @@ export function Celebration({
       : `${milestone.photos} photos triées !`
 
   return (
-    <div className="celebration" role="dialog" aria-label="Palier atteint">
-      <p className="celebration-emoji" aria-hidden="true">
-        <Emoji char={milestone.kind === 'subject' ? (subject?.emoji ?? '🎉') : '🎉'} />
-      </p>
+    <div className="celebration game-bg" role="dialog" aria-label="Palier atteint">
+      {milestone.kind === 'subject' && subject ? (
+        <CardFan cards={[{ ...subject, count: milestone.level * PHOTOS_PER_MILESTONE }]} />
+      ) : (
+        <p className="celebration-emoji" aria-hidden="true">
+          <Emoji char="🎉" />
+        </p>
+      )}
       <h2>{title}</h2>
       <p className="celebration-sub">
         {milestone.kind === 'subject' ? `Palier ${milestone.level} atteint` : 'Palier de la Réserve atteint'}{' '}
         · +{milestone.tokens} <Emoji char="🪙" />
       </p>
-      <button type="button" className="primary" onClick={onClose}>
-        Continuer
+      <button type="button" className="play-button" onClick={onClose}>
+        <span className="play-face">Continuer</span>
       </button>
     </div>
   )

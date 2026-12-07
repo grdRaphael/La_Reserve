@@ -3,6 +3,8 @@ import type { PhotoCard, RejectedPhotosResponse } from '../../shared/api'
 import { apiGet } from '../lib/api'
 import { record } from '../lib/sortSession'
 import { useHistory } from '../lib/useHistory'
+import { BinIcon, ChevronLeftIcon, ResetIcon } from './settings/SettingsIcons'
+import { plural } from './wheel/nodeLook'
 
 /**
  * Corbeille (ticket n°24) : les photos écartées, consultables et récupérables. Rien
@@ -44,48 +46,70 @@ export function TrashScreen({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <main className="tags-screen">
-      <header className="tags-top">
-        <button type="button" className="sort-back" onClick={onClose} aria-label="Retour à l'accueil">
-          ←
+    <main className="settings trash">
+      <header className="settings-bar">
+        <button type="button" className="settings-back" onClick={onClose} aria-label="Fermer">
+          <ChevronLeftIcon size={24} />
         </button>
-        <h1>Corbeille{total !== null ? ` (${total})` : ''}</h1>
+        <h1 className="settings-bar-title">Corbeille</h1>
+        <span aria-hidden="true" />
       </header>
-      <p className="history-hint">
-        Les photos écartées restent ici, et sur ton disque dur. Touche une photo pour la voir et la remettre
-        dans le tri.
-      </p>
 
-      {error && <p className="tags-error">{error}</p>}
-      {total === 0 && <p className="tags-empty">La corbeille est vide.</p>}
+      <div className="settings-scroll">
+        {error && <p className="settings-footer trash-error">{error}</p>}
+        {total === 0 && (
+          <div className="trash-empty">
+            <BinIcon size={54} />
+            <h2>Aucune photo écartée</h2>
+            <p>Celles que tu écartes en triant arrivent ici.</p>
+          </div>
+        )}
 
-      <ul className="history-grid">
-        {photos.map((photo) => (
-          <li key={photo.id}>
-            <button type="button" onClick={() => setViewing(photo)} aria-label="Voir la photo écartée">
-              <img src={photo.thumbUrl} alt="" loading="lazy" />
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {nextBefore !== null && (
-        <button type="button" className="create-tag" onClick={() => void load(nextBefore)}>
-          Voir les suivantes
-        </button>
-      )}
+        {total !== null && total > 0 && (
+          <>
+            <h2 className="settings-group-title">{plural(total, 'photo')}</h2>
+            <ul className="trash-grid">
+              {photos.map((photo) => (
+                <li key={photo.id}>
+                  <button type="button" onClick={() => setViewing(photo)} aria-label="Voir la photo écartée">
+                    <img src={photo.thumbUrl} alt="" loading="lazy" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {nextBefore !== null && (
+              <div className="settings-list trash-more">
+                <button
+                  type="button"
+                  className="settings-row is-button"
+                  onClick={() => void load(nextBefore)}
+                >
+                  <span className="settings-label">Voir les suivantes</span>
+                </button>
+              </div>
+            )}
+            <p className="settings-footer">
+              Touche une photo pour la voir en grand et la remettre dans le tri. Elles sont toutes encore sur
+              ton disque dur.
+            </p>
+          </>
+        )}
+      </div>
 
       {viewing && (
         <div className="trash-view" role="dialog" aria-label="Photo écartée">
+          <button
+            type="button"
+            className="settings-back"
+            onClick={() => setViewing(null)}
+            aria-label="Revenir à la corbeille"
+          >
+            <ChevronLeftIcon size={24} />
+          </button>
           <img src={viewing.displayUrl} alt="" />
-          <div className="create-actions">
-            <button type="button" className="sort-link" onClick={() => setViewing(null)}>
-              Fermer
-            </button>
-            <button type="button" className="step-next" onClick={() => restore(viewing)}>
-              ↩︎ Remettre dans le tri
-            </button>
-          </div>
+          <button type="button" className="trash-restore" onClick={() => restore(viewing)}>
+            <ResetIcon size={22} /> Remettre dans le tri
+          </button>
         </div>
       )}
     </main>

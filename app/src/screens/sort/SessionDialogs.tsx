@@ -1,6 +1,7 @@
 import { goalsFor, type SessionGoal, type SortSession, topSubjects } from '../../lib/session'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { Emoji } from '../../ui/Emoji'
+import { CardFan } from './CardFan'
 
 /** « Une petite partie ? » (ticket n°29) : 10, 20, 50 photos, ou sans limite. */
 export function SessionStart({
@@ -17,24 +18,30 @@ export function SessionStart({
   const goals = goalsFor(remaining)
   const many = remaining > 1
   return (
-    <div className="session-dialog" role="dialog" aria-label="Nouvelle partie">
+    <div className="session-dialog game-bg" role="dialog" aria-label="Nouvelle partie">
       <p className="celebration-emoji" aria-hidden="true">
         <Emoji char="🦁" />
       </p>
       <h2>Une petite partie ?</h2>
       <p className="session-sub">
         {remaining > 0 && `${remaining} photo${many ? 's' : ''} t'attend${many ? 'ent' : ''}. `}
-        {goals.length > 1 && 'Combien pour cette fois ?'}
+        {goals.length > 1 && 'Combien pour cette fois ?'}
       </p>
       <div className="session-goals">
         {goals.map((goal) => (
           <button
             key={String(goal)}
             type="button"
-            className={goal === lastGoal || goals.length === 1 ? 'session-goal preferred' : 'session-goal'}
+            className={
+              goal === lastGoal || goals.length === 1
+                ? 'session-goal play-button'
+                : 'session-goal play-button quiet'
+            }
             onClick={() => onStart(goal)}
           >
-            {goal !== null ? `${goal} photos` : goals.length > 1 ? 'Sans limite' : "C'est parti"}
+            <span className="play-face">
+              {goal !== null ? `${goal} photos` : goals.length > 1 ? 'Sans limite' : "C'est parti"}
+            </span>
           </button>
         ))}
       </div>
@@ -60,46 +67,51 @@ export function SessionEnd({
   onHome: () => void
 }) {
   const kept = session.done - session.rejected
-  const favourites = topSubjects(session)
-    .map(([id, n]) => {
-      const subject = subjects.find((s) => s.id === id)
-      return subject ? `${subject.emoji ?? ''} ${subject.label} ×${n}` : null
-    })
-    .filter(Boolean)
+  const cards = topSubjects(session).flatMap(([id, count]) => {
+    const subject = subjects.find((s) => s.id === id)
+    return subject ? { ...subject, count } : []
+  })
   const earned = Math.max(0, tokens - session.tokensAtStart)
 
   return (
-    <div className="session-dialog" role="dialog" aria-label="Partie terminée">
-      <p className="celebration-emoji" aria-hidden="true">
-        <Emoji char="🎉" />
-      </p>
+    <div className="session-dialog game-bg" role="dialog" aria-label="Partie terminée">
+      {cards.length > 0 ? (
+        <CardFan cards={cards} />
+      ) : (
+        <p className="celebration-emoji" aria-hidden="true">
+          <Emoji char="🎉" />
+        </p>
+      )}
       <h2>Partie terminée !</h2>
-      <ul className="session-summary">
-        <li>
-          {kept} photo{kept > 1 ? 's' : ''} triée{kept > 1 ? 's' : ''}
-          {session.rejected > 0 && `, ${session.rejected} écartée${session.rejected > 1 ? 's' : ''}`}
-        </li>
-        {session.waouh > 0 && (
-          <li>
-            {session.waouh} coup{session.waouh > 1 ? 's' : ''} de cœur « Waouh » <Emoji char="😍" />
-          </li>
+      <ul className="session-tiles">
+        <Tile value={kept} label={kept > 1 ? 'gardées' : 'gardée'} />
+        {session.rejected > 0 && (
+          <Tile value={session.rejected} label={session.rejected > 1 ? 'écartées' : 'écartée'} />
         )}
-        {favourites.length > 0 && <li>{favourites.join(' · ')}</li>}
-        {earned > 0 && (
-          <li>
-            +{earned} <Emoji char="🪙" />
-          </li>
-        )}
+        {session.waouh > 0 && <Tile value={session.waouh} label="Waouh" emoji="😍" />}
+        {earned > 0 && <Tile value={`+${earned}`} label={earned > 1 ? 'pièces' : 'pièce'} emoji="🪙" />}
       </ul>
       <p className="session-sub">Tout est enregistré. Reviens quand tu veux.</p>
-      <div className="session-goals">
-        <button type="button" className="session-goal" onClick={onHome}>
-          Retour à l'accueil
+      <div className="session-goals is-column">
+        <button type="button" className="session-goal play-button quiet" onClick={onHome}>
+          <span className="play-face">Retour à l'accueil</span>
         </button>
-        <button type="button" className="session-goal" onClick={onAgain}>
-          Encore une partie
+        <button type="button" className="session-goal play-button quiet" onClick={onAgain}>
+          <span className="play-face">Encore une partie</span>
         </button>
       </div>
     </div>
+  )
+}
+
+/** Un chiffre du bilan. */
+function Tile({ value, label, emoji }: { value: number | string; label: string; emoji?: string }) {
+  return (
+    <li>
+      <strong>
+        {value} {emoji && <Emoji char={emoji} />}
+      </strong>
+      {label}
+    </li>
   )
 }

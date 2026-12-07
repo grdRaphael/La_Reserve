@@ -41,7 +41,7 @@ export function BubbleEditor({
 }: {
   task: BubbleTask
   config: WheelConfig
-  store: Pick<TagStore, 'quickTags' | 'addQuickTag'>
+  store: Pick<TagStore, 'subjects' | 'quickTags' | 'addQuickTag' | 'refresh'>
   save: Save
   onPreview?: (fields: BubbleFields) => void
   onClose: () => void
@@ -70,7 +70,8 @@ export function BubbleEditor({
     )
   }
 
-  const tag = store.quickTags.find((item) => item.id === task.id)
+  const quick = store.quickTags.find((item) => item.id === task.id)
+  const tag = quick ?? store.subjects.find((item) => item.id === task.id)
   return (
     <BubbleSheet
       title={tag ? 'Modifier le tag' : 'Nouveau tag'}
@@ -93,7 +94,8 @@ export function BubbleEditor({
         try {
           if (tag) {
             const { tag: saved } = await updateTag(tag.id, { label, emoji, color })
-            store.addQuickTag({ ...tag, ...saved })
+            if (quick) store.addQuickTag({ ...quick, ...saved })
+            else store.refresh()
           } else {
             const { tag: created } = await createTag({ label, kind: 'free', emoji, color })
             store.addQuickTag(created)

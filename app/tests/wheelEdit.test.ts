@@ -6,6 +6,7 @@ import { type WheelItem, wheelItems, wheelLabel, wheelTrail } from '../src/lib/w
 import {
   addNode,
   allFolders,
+  bringBack,
   canAddFolder,
   canMoveTo,
   childrenAt,
@@ -229,6 +230,14 @@ describe('dossiers et tags : retirer, remettre, supprimer (retour du 07/12)', ()
     const removed = removeAt(start, ['animals', 'big-five'], 0)
     const found = removedSubjects(removed, subjects)
     expect(found.get('big-five')?.map((subject) => subject.id)).toEqual(['lion'])
+  })
+
+  it('remet un tag masqué dans son dossier d’origine', () => {
+    const start = defaultWheelConfig()
+    const masked = forgetTag(start, 'lion')
+    expect(items(masked, ['animals', 'big-five'])).not.toContain('Lion')
+    expect(items(bringBack(masked, 'lion'), ['animals', 'big-five'])).toContain('Lion')
+    expect(bringBack(masked, 'custom-x')).toBe(masked)
   })
 
   it('oublie un tag supprimé, même dans un dossier de côté', () => {

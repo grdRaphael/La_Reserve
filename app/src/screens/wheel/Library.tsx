@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CUSTOM_LABEL, TAGS_PATH, type WheelFolder, type WheelNode } from '../../../shared/wheelConfig'
+import { normalize } from '../../lib/subjectSuggestions'
 import { useSubjects } from '../../lib/useSubjects'
 import { resetWheelConfig } from '../../lib/useWheelConfig'
 import { collectedSubjects, folderAt, wheelTrail } from '../../lib/wheel'
@@ -21,23 +22,27 @@ import {
 import {
   BinIcon,
   ChevronLeftIcon,
+  EyeOffIcon,
   FolderPlusIcon,
   ListIcon,
+  MergeIcon,
   PencilIcon,
   ResetIcon,
+  SearchIcon,
   TagIcon,
 } from '../settings/SettingsIcons'
 import { AddSheet } from './AddSheet'
 import { addChips, rankedTags } from './addChips'
 import { BubbleEditor, type BubbleTask } from './BubbleEditor'
-import { folderDetail, nodeLook, removedText } from './nodeLook'
+import { folderDetail, nodeLook, plural, removedText } from './nodeLook'
 import { Ball, Chevron, Group, Mark, MenuRow } from './rows'
-import { type TagStore, useWheelSaver } from './useWheelSaver'
+import { type TagStore, useMaskedTags, useWheelSaver } from './useWheelSaver'
 
 /**
  * « Dossiers et tags » (retour du 07/12), à la place de la page « Ma roue » : la liste des
- * dossiers, et les tags de chacun. « − » rouge enlève de la roue, « + » vert remet. Ce qu'on a
- * créé se supprime en glissant sa ligne vers la gauche.
+ * dossiers, et les tags de chacun. « − » rouge enlève de la roue, « + » vert remet. Glisser une
+ * ligne vers la gauche montre le reste : fusionner et supprimer ce qu'on a créé, masquer un tag
+ * fourni (revue du 07/12, à la place de la page « Tous les tags »).
  */
 export function Library({
   store,
@@ -48,12 +53,16 @@ export function Library({
   recent: string[]
   onClose: () => void
 }) {
-  const { config, custom, save, deleteTag, toast } = useWheelSaver(store)
+  const saver = useWheelSaver(store)
+  const { config, custom, save, deleteTag, mergeTag, toast } = saver
+  const { masked, mask, unmask } = useMaskedTags(store, saver)
   const [page, setPage] = useState<string[]>([])
   const [direction, setDirection] = useState<'enter' | 'push' | 'pop'>('enter')
   const [task, setTask] = useState<BubbleTask | null>(null)
   /** Tous les tags, pour en mettre dans le dossier ouvert. */
   const [choosing, setChoosing] = useState(false)
+  /** Le tag à fusionner avec un autre. */
+  const [merging, setMerging] = useState<string | null>(null)
   const back = useRef<HTMLButtonElement>(null)
 
   const inTags = page[0] === TAGS_PATH
@@ -72,7 +81,10 @@ export function Library({
   }
   const leave = () => {
     if (choosing) setChoosing(false)
-    else if (path.length > 0) go(path.slice(0, -1))
+    else if (merging) {
+      setDirection('pop')
+      setMerging(null)
+    } else if (path.length > 0) go(path.slice(0, -1))
     else onClose()
   }
 
@@ -105,6 +117,40 @@ export function Library({
     store.quickTags.some((tag) => tag.id === id) ||
     store.subjects.some((tag) => tag.id === id && tag.isCustom === true)
 
+  const binned = (onClick: () => void): Action => ({
+    label: 'Supprimer',
+    tone: 'red',
+    icon: <BinIcon size={24} />,
+    onClick,
+  })
+  /** Ce que montre un tag glissé vers la gauche. */
+  const tagActions = (id: string): Action[] => {
+    if (isMine(id))
+      return [
+        {
+          label: 'Fusionner',
+          tone: 'blue',
+          icon: <MergeIcon size={24} />,
+          onClick: () => {
+            setDirection('push')
+            setMerging(id)
+          },
+        },
+        binned(() => deleteTag(id)),
+      ]
+    const subject = store.subjects.find((tag) => tag.id === id)
+    if (!subject) return []
+    return [
+      {
+        label: 'Masquer',
+        tone: 'gray',
+        icon: <EyeOffIcon size={24} />,
+        onClick: () => void mask(subject),
+      },
+    ]
+  }
+  const merged = [...store.quickTags, ...store.subjects].find((tag) => tag.id === merging)
+
   const folderRow = (node: WheelFolder) => (
     <Row
       key={nodeKey(node)}
@@ -112,7 +158,7 @@ export function Library({
       look={{ ...nodeLook(node, store), detail: folderDetail(node, loose.get(node.id)?.length) }}
       chevron
       onOpen={() => go([...path, node.id])}
-      onTrash={isBuiltInFolder(node) ? undefined : () => trashFolder(node)}
+      actions={isBuiltInFolder(node) ? [] : [binned(() => trashFolder(node))]}
     />
   )
   const tagRow = (node: WheelNode) => (
@@ -123,12 +169,12 @@ export function Library({
       onOpen={
         node.type === 'tags'
           ? () => go([TAGS_PATH])
-          : node.type === 'tag'
+          : 'id' in node && isMine(node.id)
             ? () => setTask({ kind: 'tag', path, id: node.id })
             : undefined
       }
       chevron={node.type === 'tags'}
-      onTrash={'id' in node && isMine(node.id) ? () => deleteTag(node.id) : undefined}
+      actions={'id' in node ? tagActions(node.id) : []}
     />
   )
   const missing = ([{ type: 'tags' }, { type: 'search' }] as const).filter(
@@ -136,7 +182,10 @@ export function Library({
   )
   const shelf = shelvedFolders(config)
   const folderNodes = nodes.filter((node) => node.type === 'folder' || node.type === 'tags')
-  const tagNodes = nodes.filter((node) => node.type !== 'folder' && node.type !== 'tags')
+  // Un tag masqué ou supprimé ailleurs n'a plus de nom : on ne le montre pas.
+  const tagNodes = nodes.filter(
+    (node) => node.type !== 'folder' && node.type !== 'tags' && !nodeLook(node, store).missing,
+  )
 
   const removedRows = removed.map((subject) => (
     <Row
@@ -158,23 +207,43 @@ export function Library({
             ref={back}
             type="button"
             className="settings-back"
-            aria-label={path.length > 0 ? 'Retour' : 'Fermer'}
+            aria-label={path.length > 0 || merged ? 'Retour' : 'Fermer'}
             onClick={leave}
           >
             <ChevronLeftIcon size={24} />
           </button>
           <h1 id="library-title" className="settings-bar-title">
-            {inTags ? CUSTOM_LABEL : (wheelTrail(config, path).at(-1) ?? 'Dossiers et tags')}
+            {merged
+              ? 'Fusionner'
+              : inTags
+                ? CUSTOM_LABEL
+                : (wheelTrail(config, path).at(-1) ?? 'Dossiers et tags')}
           </h1>
           <span aria-hidden="true" />
         </header>
 
-        <div key={path.join('/')} className={`settings-scroll is-${direction} library-scroll`}>
-          {inTags && (
+        <div
+          key={merged ? `merge-${merged.id}` : path.join('/')}
+          className={`settings-scroll is-${direction} library-scroll`}
+        >
+          {merged && (
+            <MergeList
+              tag={merged}
+              photos={'photoCount' in merged ? Number(merged.photoCount) : (store.counts[merged.id] ?? 0)}
+              store={store}
+              onMerge={(into) => {
+                setDirection('pop')
+                setMerging(null)
+                void mergeTag(merged, into)
+              }}
+            />
+          )}
+
+          {inTags && !merged && (
             <Group
               footer={
                 tags.length > 0
-                  ? 'Touche un tag pour changer son nom ou son icône. Glisse-le vers la gauche pour le supprimer.'
+                  ? 'Touche un tag pour changer son nom ou son icône. Glisse-le vers la gauche pour le fusionner avec un autre ou le supprimer.'
                   : undefined
               }
             >
@@ -183,14 +252,14 @@ export function Library({
                   key={tag.id}
                   look={nodeLook({ type: 'tag', id: tag.id }, store)}
                   onOpen={() => setTask({ kind: 'tag', path: null, id: tag.id })}
-                  onTrash={() => deleteTag(tag.id)}
+                  actions={tagActions(tag.id)}
                 />
               ))}
               <NewTag onClick={() => setTask({ kind: 'tag', path: null })} />
             </Group>
           )}
 
-          {!inTags && (
+          {!inTags && !merged && (
             <>
               {folder && (
                 <Group>
@@ -224,7 +293,14 @@ export function Library({
               )}
 
               {(folder || tagNodes.length > 0) && (
-                <Group title={folder ? 'Tags' : 'Aussi sur la première roue'}>
+                <Group
+                  title={folder ? 'Tags' : 'Aussi sur la première roue'}
+                  footer={
+                    folder
+                      ? 'Glisse un tag vers la gauche pour le masquer, ou pour fusionner ou supprimer un des tiens.'
+                      : undefined
+                  }
+                >
                   {tagNodes.map(tagRow)}
                   {auto.map((subject) => (
                     <Row
@@ -239,7 +315,10 @@ export function Library({
                           ),
                       }}
                       look={nodeLook({ type: 'subject', id: subject.id }, store)}
-                      onTrash={isMine(subject.id) ? () => deleteTag(subject.id) : undefined}
+                      onOpen={
+                        isMine(subject.id) ? () => setTask({ kind: 'tag', path, id: subject.id }) : undefined
+                      }
+                      actions={tagActions(subject.id)}
                     />
                   ))}
                   {folder && (
@@ -269,7 +348,7 @@ export function Library({
                           save(restoreFolder(config, [], item.id), `« ${item.label} » remis sur la roue`),
                       }}
                       look={nodeLook(item, store)}
-                      onTrash={isBuiltInFolder(item) ? undefined : () => trashFolder(item)}
+                      actions={isBuiltInFolder(item) ? [] : [binned(() => trashFolder(item))]}
                     />
                   ))}
                   {missing.map((node) => (
@@ -286,6 +365,21 @@ export function Library({
                     />
                   ))}
                   {removedRows}
+                </Group>
+              )}
+
+              {!folder && masked.length > 0 && (
+                <Group
+                  title="Tags masqués"
+                  footer="Ils ne sont plus proposés pendant le tri, mais restent sur leurs photos."
+                >
+                  {masked.map((tag) => (
+                    <Row
+                      key={tag.id}
+                      mark={{ on: false, onClick: () => void unmask(tag) }}
+                      look={nodeLook({ type: 'tag', id: tag.id }, { ...store, quickTags: [tag] })}
+                    />
+                  ))}
                 </Group>
               )}
 
@@ -345,9 +439,68 @@ function NewTag({ onClick }: { onClick: () => void }) {
   return <MenuRow icon={<TagIcon />} tone="green" label="Nouveau tag" onClick={onClick} />
 }
 
+/** Avec quel tag fusionner celui-ci : un tag du même genre (sujet, ou tag à soi). */
+function MergeList({
+  tag,
+  photos,
+  store,
+  onMerge,
+}: {
+  tag: { id: string; label: string }
+  photos: number
+  store: TagStore
+  onMerge: (into: { id: string; label: string }) => void
+}) {
+  const [query, setQuery] = useState('')
+  const type = store.subjects.some(({ id }) => id === tag.id) ? 'subject' : 'tag'
+  const wanted = normalize(query.trim())
+  const others = (type === 'subject' ? store.subjects : store.quickTags)
+    .filter(({ id, label }) => id !== tag.id && normalize(label).includes(wanted))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
+  return (
+    <>
+      <label className="add-search">
+        <SearchIcon size={18} />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Chercher un tag"
+          aria-label="Chercher le tag qui reste"
+        />
+      </label>
+      {others.length > 0 ? (
+        <Group
+          title={`« ${tag.label} » devient…`}
+          footer={`${photos > 0 ? `${plural(photos, 'photo')} à reclasser. ` : ''}« ${tag.label} » disparaît ensuite.`}
+        >
+          {others.map((other) => (
+            <Row
+              key={other.id}
+              look={nodeLook({ type, id: other.id }, store)}
+              chevron
+              onOpen={() => {
+                const message = `« ${tag.label} » va disparaître${photos > 0 ? `, et ${plural(photos, 'photo')} auront le tag « ${other.label} » à la place` : ''}. C’est définitif.`
+                if (window.confirm(message)) onMerge(other)
+              }}
+            />
+          ))}
+        </Group>
+      ) : (
+        <p className="settings-footer">
+          {wanted ? 'Rien à ce nom.' : 'Aucun autre tag avec qui le fusionner.'}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Un bouton caché derrière une ligne, qu'on découvre en la glissant vers la gauche. */
+type Action = { label: string; tone: 'red' | 'blue' | 'gray'; icon: ReactNode; onClick: () => void }
+
 /**
- * Une ligne : « − » ou « + », la bulle, son nom. Ce qu'on a créé se glisse vers la gauche : c'est
- * un vrai défilement qui s'aimante (CSS), donc le geste a l'élan de l'iPhone.
+ * Une ligne : « − » ou « + », la bulle, son nom. Elle se glisse vers la gauche : c'est un vrai
+ * défilement qui s'aimante (CSS), donc le geste a l'élan de l'iPhone.
  */
 function Row({
   mark,
@@ -355,14 +508,14 @@ function Row({
   chevron,
   end,
   onOpen,
-  onTrash,
+  actions = [],
 }: {
   mark?: { on: boolean; onClick: () => void }
   look: { emoji: string; label: string; color: string; detail: string; folder?: boolean }
   chevron?: boolean
   end?: ReactNode
   onOpen?: () => void
-  onTrash?: () => void
+  actions?: Action[]
 }) {
   const content = (
     <>
@@ -376,7 +529,7 @@ function Row({
     </>
   )
   return (
-    <div className={onTrash ? 'lib-row can-trash' : 'lib-row'}>
+    <div className={actions.length > 0 ? 'lib-row can-slide' : 'lib-row'}>
       <div className="settings-row add-row">
         {mark && <Mark on={mark.on} label={look.label} onClick={mark.onClick} />}
         {onOpen ? (
@@ -387,11 +540,18 @@ function Row({
           <div className="add-row-main">{content}</div>
         )}
       </div>
-      {onTrash && (
-        <button type="button" className="lib-trash" aria-label={`Supprimer ${look.label}`} onClick={onTrash}>
-          <BinIcon size={24} />
+      {actions.map((action) => (
+        <button
+          key={action.label}
+          type="button"
+          className={`lib-action is-${action.tone}`}
+          aria-label={`${action.label} ${look.label}`}
+          onClick={action.onClick}
+        >
+          {action.icon}
+          {action.label}
         </button>
-      )}
+      ))}
     </div>
   )
 }

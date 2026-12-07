@@ -3,18 +3,14 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { ProgressResponse } from '../../shared/api'
 import { ambientCss, ambientEdgeCss, DEFAULT_AMBIENT } from '../lib/ambient'
 import { apiGet } from '../lib/api'
-import { isLightColor } from '../lib/cardColor'
 import { homeCards, progressText } from '../lib/home'
 import { isActive } from '../lib/session'
 import { usePageColor } from '../lib/usePageColor'
 import { useSortSession } from '../lib/useSortSession'
 import { GearIcon, TagIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
-import { CardFace } from './sort/CardFace'
+import { CardFan } from './sort/CardFan'
 import { TrashIcon } from './sort/Icons'
-
-/** Où se pose chaque carte : la première au milieu, devant les deux autres. */
-const SIDES = ['middle', 'left', 'right'] as const
 
 /**
  * L'accueil (revue du 07/12 : « on joue en couleur, on range en noir »), habillé comme le tri :
@@ -45,7 +41,7 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
   const done = known ? known.total - known.toSort : 0
 
   return (
-    <main className="home" style={{ '--ambient': ambientCss(DEFAULT_AMBIENT) } as CSSProperties}>
+    <main className="home game-bg" style={{ '--ambient': ambientCss(DEFAULT_AMBIENT) } as CSSProperties}>
       <div className="sort-edge" aria-hidden="true" />
       <header className="home-top">
         <button
@@ -64,29 +60,16 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
         </button>
       </header>
 
-      <div className="home-cards" aria-hidden="true">
-        {progress !== null &&
-          homeCards(known).map((subject, index) => (
-            <div
-              key={subject.id}
-              className={[
-                'hand-card',
-                `home-card-${SIDES[index]}`,
-                SIDES[index],
-                isLightColor(subject.color) && 'light',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              style={{ '--card-color': subject.color } as CSSProperties}
-            >
-              <CardFace
-                label={subject.label}
-                emoji={subject.emoji}
-                count={known && (known.subjects.find(({ tagId }) => tagId === subject.id)?.count ?? 0)}
-              />
-            </div>
-          ))}
-      </div>
+      <CardFan
+        cards={
+          progress === null
+            ? []
+            : homeCards(known).map((subject) => ({
+                ...subject,
+                count: known && (known.subjects.find(({ tagId }) => tagId === subject.id)?.count ?? 0),
+              }))
+        }
+      />
 
       <div className="home-title">
         <h1>La Réserve</h1>

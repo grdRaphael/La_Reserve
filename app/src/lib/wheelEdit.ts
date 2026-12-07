@@ -301,6 +301,12 @@ function homeOf(config: WheelConfig, subjectId: string): string[] | null {
   return home ? (allFolders(config).find(({ folder }) => folder.id === home.folder.id)?.path ?? null) : null
 }
 
+/** Remet un tag fourni à sa place d'origine (il était masqué partout). Sans place : son thème le reçoit. */
+export function bringBack(config: WheelConfig, subjectId: string): WheelConfig {
+  const home = homeOf(config, subjectId)
+  return home ? addNode(config, home, { type: 'subject', id: subjectId }) : config
+}
+
 /**
  * Supprime pour de bon un dossier créé dans l'app (sur la roue ou de côté). Ses tags ne sont
  * pas perdus : les fournis retrouvent leur dossier d'origine, les perso restent dans « Mes tags ».

@@ -18,6 +18,11 @@ async function remove({ id, isCustom }: Doomed) {
   }
 }
 
+/** Ce tag est-il en train d'être supprimé ? (le serveur le connaît encore) */
+export function isTrashed(id: string): boolean {
+  return waiting.has(id)
+}
+
 /**
  * Supprime un tag sans demander de confirmation (retour du 07/12) : la suppression ne part
  * qu'au bout de quelques secondes. La fonction rendue l'annule.

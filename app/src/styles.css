@@ -1,8 +1,9 @@
 :root {
-  --bg: #14110f;
-  --surface: #221d19;
-  --text: #f6efe6;
-  --muted: #b9ab9b;
+  /* Hors du jeu, tout est noir, comme les Réglages (revue du 07/12). */
+  --bg: #000;
+  --surface: #1c1c1e;
+  --text: #fff;
+  --muted: #a1a1a8;
   --accent: #f2a93b;
   --ok: #7ee2a8;
   --ko: #ff8a7a;
@@ -35,6 +36,17 @@ h1 {
 
 /* ── Accueil (revue du 07/12) : en couleur, comme le tri ───────────── */
 
+/* Le fond des écrans du jeu (accueil, début et fin de partie, palier) : la couleur du tri,
+   celle de la photo s'il y en a une. */
+.game-bg {
+  background-color: var(--ambient, #5b4b9a);
+  background-image:
+    /* Le halo s'arrête sous la barre du haut, sinon la bande de .sort-edge se verrait. */
+    radial-gradient(90% 25% at 50% 34%, rgb(255 255 255 / 0.2), transparent),
+    linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
+  color: #fff;
+}
+
 .home {
   position: fixed;
   inset: 0;
@@ -43,12 +55,6 @@ h1 {
   align-items: center;
   padding: max(env(safe-area-inset-top), 10px) 22px max(env(safe-area-inset-bottom), 22px);
   overflow: hidden auto;
-  background-color: var(--ambient);
-  background-image:
-    /* Le halo s'arrête sous la barre du haut, sinon la bande de .sort-edge se verrait. */
-    radial-gradient(90% 25% at 50% 34%, rgb(255 255 255 / 0.2), transparent),
-    linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
-  color: #fff;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -78,49 +84,63 @@ h1 {
   background: rgb(255 255 255 / 0.16);
 }
 
-.home-cards {
+/* Une à trois cartes à collectionner en éventail. */
+.card-fan {
   --card-w: min(34vw, 18dvh, 150px);
   --card-h: calc(var(--card-w) * 1.5);
   position: relative;
   flex: none;
   width: 100%;
   height: calc(var(--card-h) + 12px);
+}
+
+.home .card-fan {
   margin: auto 0 22px;
 }
 
-.home-cards .hand-card {
+.card-fan .hand-card {
   bottom: 0;
   opacity: 1;
   cursor: default;
   touch-action: auto;
   transform: translateX(var(--x, 0)) rotate(var(--tilt, 0deg));
-  animation: home-deal 620ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  animation: fan-deal 620ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
 }
 
-.home-card-middle {
+.card-fan .middle {
   z-index: 2;
   animation-delay: 80ms;
 }
 
-.home-cards .home-card-left {
+.card-fan .left {
   --x: -58%;
   --tilt: -9deg;
 }
 
-.home-cards .home-card-right {
+.card-fan .right {
   --x: 58%;
   --tilt: 9deg;
 }
 
+.card-fan.pair .left {
+  --x: -44%;
+  --tilt: -6deg;
+}
+
+.card-fan.pair .right {
+  --x: 44%;
+  --tilt: 6deg;
+}
+
 /* Les cartes s'ouvrent en éventail depuis le milieu. */
-@keyframes home-deal {
+@keyframes fan-deal {
   from {
     opacity: 0;
     transform: translateY(60px) scale(0.7);
   }
 }
 
-.home-cards .hand-label {
+.card-fan .hand-label {
   font-size: 17px;
 }
 
@@ -169,6 +189,7 @@ h1 {
 
 /* Le gros bouton pour jouer : le relief de la bulle OK. */
 .play-button {
+  --lip: #0b4d28;
   position: relative;
   flex: none;
   width: min(100%, 320px);
@@ -179,7 +200,7 @@ h1 {
   border-radius: 999px;
   background: linear-gradient(#1a8549, #0b4d28);
   box-shadow:
-    0 8px 0 #0b4d28,
+    0 8px 0 var(--lip),
     0 14px 34px rgb(0 0 0 / 0.4),
     0 4px 34px rgb(76 240 150 / 0.4);
   color: #fff;
@@ -212,6 +233,30 @@ h1 {
   transition: transform 480ms cubic-bezier(0.3, 2.2, 0.5, 1);
 }
 
+/* Le même, dans la couleur du fond, pour les choix à côté du vert. */
+.play-button.quiet {
+  --lip: color-mix(in srgb, var(--ambient, #5b4b9a) 45%, #000);
+  background: var(--lip);
+  box-shadow:
+    0 8px 0 var(--lip),
+    0 14px 28px rgb(0 0 0 / 0.3);
+}
+
+.play-button.quiet .play-face {
+  background:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.05) 0 1px, transparent 1px 8px),
+    radial-gradient(60% 34% at 50% 12%, rgb(255 255 255 / 0.35), transparent 75%),
+    linear-gradient(
+      color-mix(in srgb, var(--ambient, #5b4b9a) 74%, #fff),
+      color-mix(in srgb, var(--ambient, #5b4b9a) 96%, #fff)
+    );
+  box-shadow:
+    inset 0 0 0 3px rgb(255 255 255 / 0.2),
+    inset 0 -8px 14px rgb(0 0 0 / 0.16);
+  text-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
+}
+
 /* … et s'enfonce d'un coup jusqu'à sa tranche. */
 .play-button:active .play-face {
   transform: translateY(8px);
@@ -230,22 +275,9 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-cards .hand-card {
+  .card-fan .hand-card {
     animation: none;
   }
-}
-
-.primary {
-  margin: 8px 0 16px;
-  padding: 14px 24px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--bg);
-  font: inherit;
-  font-size: 17px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* ── Écran de tri ──────────────────────────────────────────────────── */
@@ -817,103 +849,7 @@ h1 {
   cursor: pointer;
 }
 
-/* ── Mes tags ──────────────────────────────────────────────────────── */
-
-.tags-screen {
-  min-height: 100dvh;
-  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 24px);
-}
-
-.tags-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.tags-top h1 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.tags-error {
-  margin: 12px 0;
-  color: var(--ko);
-}
-
-.tags-empty {
-  color: var(--muted);
-}
-
-.tags-section h2 {
-  margin: 24px 0 8px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.tags-section ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-
-.tag-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 12px;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--surface);
-}
-
-.tag-row.hidden {
-  opacity: 0.55;
-}
-
-.tag-dot {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--tag-color) 70%, transparent);
-  font-size: 16px;
-}
-
-.tag-name {
-  display: grid;
-  font-weight: 600;
-}
-
-.tag-name small {
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.tag-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.tag-actions button,
-.tag-actions select {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-}
-
-.tag-actions .danger {
-  color: var(--ko);
-}
+/* ── Créer un tag ──────────────────────────────────────────────────── */
 
 .create-sheet {
   position: fixed;
@@ -1378,15 +1314,80 @@ h1 {
   }
 }
 
+/* ── Corbeille : en noir, comme les Réglages (revue du 07/12) ───────── */
+
+.trash-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-grid button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--set-cell);
+  cursor: pointer;
+}
+
+.trash-grid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.trash-grid button:active img {
+  opacity: 0.7;
+}
+
+.trash-more {
+  margin-top: 16px;
+}
+
+.trash-more .settings-row {
+  justify-content: center;
+}
+
+.trash-error {
+  color: var(--ko);
+}
+
+.trash-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 26dvh;
+  color: var(--set-secondary);
+  text-align: center;
+}
+
+.trash-empty h2 {
+  margin: 8px 0 0;
+  color: var(--set-label);
+  font-size: 22px;
+}
+
+.trash-empty p {
+  margin: 0;
+}
+
 .trash-view {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 2;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
-  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 16px);
-  background: #000;
+  padding: max(env(safe-area-inset-top), 10px) 16px max(env(safe-area-inset-bottom), 22px);
+  background: var(--set-bg);
+  animation: celebration-in 200ms ease-out;
 }
 
 .trash-view img {
@@ -1394,6 +1395,26 @@ h1 {
   height: 100%;
   min-height: 0;
   object-fit: contain;
+}
+
+.trash-restore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--set-cell);
+  color: var(--set-label);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trash-restore:active {
+  background: var(--set-cell-active);
 }
 
 /* ── Paliers et tokens (ticket n°28) ───────────────────────────────── */
@@ -1413,14 +1434,26 @@ h1 {
   justify-items: center;
   gap: 8px;
   padding: 24px;
-  background: rgb(0 0 0 / 0.75);
   text-align: center;
   animation: celebration-in 300ms ease-out;
 }
 
 .celebration h2 {
-  margin: 0;
-  font-size: 28px;
+  margin: 18px 0 0;
+  font-size: 32px;
+  font-weight: 900;
+}
+
+.celebration .card-fan {
+  --card-w: min(52vw, 26dvh, 220px);
+}
+
+.celebration .hand-label {
+  font-size: 24px;
+}
+
+.celebration .play-button {
+  width: min(78vw, 320px);
 }
 
 .celebration-emoji {
@@ -1431,9 +1464,10 @@ h1 {
 }
 
 .celebration-sub {
-  margin: 0 0 16px;
-  color: var(--accent);
-  font-weight: 600;
+  margin: 0 0 26px;
+  color: #ffd27a;
+  font-size: 18px;
+  font-weight: 700;
 }
 
 @keyframes celebration-in {
@@ -1477,42 +1511,48 @@ h1 {
   display: grid;
   place-content: center;
   justify-items: center;
+  grid-template-columns: min(100%, 340px);
   gap: 10px;
-  padding: 24px;
-  background: rgb(10 8 6 / 0.96);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  padding: max(env(safe-area-inset-top), 24px) 24px max(env(safe-area-inset-bottom), 24px);
+  overflow-y: auto;
   text-align: center;
 }
 
 .session-dialog h2 {
-  margin: 0;
-  font-size: 26px;
+  margin: 12px 0 0;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
 }
 
 .session-sub {
   margin: 0;
-  color: var(--muted);
+  color: rgb(255 255 255 / 0.85);
+  font-size: 17px;
+  text-wrap: balance;
 }
 
 .session-goals {
   display: grid;
-  grid-template-columns: repeat(2, minmax(130px, 1fr));
-  gap: 10px;
-  margin: 12px 0 4px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px 12px;
+  width: 100%;
+  margin: 20px 0 14px;
 }
 
-.session-goal {
-  min-height: 56px;
-  padding: 0 16px;
-  border: 2px solid transparent;
-  border-radius: 16px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
+.session-goals.is-column {
+  grid-template-columns: 1fr;
+}
+
+.session-goal.play-button {
+  width: 100%;
+  height: 64px;
+  margin: 0;
+}
+
+.session-goal .play-face {
+  font-size: 20px;
+  font-weight: 800;
 }
 
 /* En nombre impair, le dernier choix prend toute la largeur. */
@@ -1520,17 +1560,38 @@ h1 {
   grid-column: 1 / -1;
 }
 
-.session-goal.preferred {
-  border-color: var(--accent);
+.session-dialog > .sort-link {
+  min-height: 44px;
+  color: rgb(255 255 255 / 0.85);
+  font-size: 17px;
 }
 
-.session-summary {
-  margin: 4px 0;
+/* Le bilan : un chiffre par pastille. */
+.session-tiles {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin: 10px 0;
   padding: 0;
   list-style: none;
+}
+
+.session-tiles li {
   display: grid;
-  gap: 6px;
-  font-size: 16px;
+  flex: 0 1 104px;
+  gap: 2px;
+  padding: 12px 4px;
+  border-radius: 20px;
+  background: rgb(0 0 0 / 0.22);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.session-tiles strong {
+  font-size: 26px;
+  font-weight: 900;
+  white-space: nowrap;
 }
 
 /* ── Refonte, deuxième temps : main de cartes, tampons, décisions (ticket n°30) ── */
@@ -4435,6 +4496,30 @@ body:has(.wheel-edit) .sort-controls {
   transition: transform 480ms var(--ok-spring);
 }
 
+/* Le même, dans la couleur du fond, pour les choix à côté du vert. */
+.play-button.quiet {
+  --lip: color-mix(in srgb, var(--ambient, #5b4b9a) 45%, #000);
+  background: var(--lip);
+  box-shadow:
+    0 8px 0 var(--lip),
+    0 14px 28px rgb(0 0 0 / 0.3);
+}
+
+.play-button.quiet .play-face {
+  background:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.05) 0 1px, transparent 1px 8px),
+    radial-gradient(60% 34% at 50% 12%, rgb(255 255 255 / 0.35), transparent 75%),
+    linear-gradient(
+      color-mix(in srgb, var(--ambient, #5b4b9a) 74%, #fff),
+      color-mix(in srgb, var(--ambient, #5b4b9a) 96%, #fff)
+    );
+  box-shadow:
+    inset 0 0 0 3px rgb(255 255 255 / 0.2),
+    inset 0 -8px 14px rgb(0 0 0 / 0.16);
+  text-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
+}
+
 /* … et s'enfonce d'un coup jusqu'à sa tranche. */
 .ok-bubble.is-down .ok-face {
   transform: translate(var(--lip-x), var(--lip-y));
@@ -5051,8 +5136,8 @@ body:has(.tag-drawer.is-removing) .wheel-edit-notice {
   border-top: 0.5px solid var(--set-separator);
 }
 
-/* Glisser vers la gauche montre la poubelle : un défilement qui s'aimante. */
-.lib-row.can-trash {
+/* Glisser vers la gauche montre les boutons cachés : un défilement qui s'aimante. */
+.lib-row.can-slide {
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -5060,28 +5145,45 @@ body:has(.tag-drawer.is-removing) .wheel-edit-notice {
   scrollbar-width: none;
 }
 
-.lib-row.can-trash::-webkit-scrollbar {
+.lib-row.can-slide::-webkit-scrollbar {
   display: none;
 }
 
-.lib-row.can-trash > * {
+.lib-row.can-slide > .settings-row {
   scroll-snap-align: start;
 }
 
-.lib-row.can-trash > .lib-trash {
+/* Ouverte, la ligne montre tous ses boutons. */
+.lib-row.can-slide > .lib-action:last-child {
   scroll-snap-align: end;
 }
 
-.lib-trash {
+.lib-action {
   flex: none;
   display: grid;
-  place-items: center;
-  width: 84px;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  width: 80px;
   padding: 0;
   border: 0;
-  background: #ff453a;
   color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.lib-action.is-red {
+  background: #ff453a;
+}
+
+.lib-action.is-blue {
+  background: #0a84ff;
+}
+
+.lib-action.is-gray {
+  background: #636366;
 }
 
 /* Le message et son « Annuler » passent par-dessus la page. */

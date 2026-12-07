@@ -2,26 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { autoBackup } from './lib/backupClient'
 import { Home } from './screens/Home'
 import { SortScreen } from './screens/SortScreen'
-import { TagsScreen } from './screens/TagsScreen'
 import { TrashScreen } from './screens/TrashScreen'
 import { LibraryScreen } from './screens/wheel/Library'
 
-type Screen = 'home' | 'sort' | 'tags' | 'trash' | 'wheel'
+type Screen = 'home' | 'sort' | 'trash' | 'wheel'
 
 const PATHS: Record<Screen, string> = {
   home: '/',
   sort: '/tri',
-  tags: '/tags',
   trash: '/corbeille',
   wheel: '/roue',
 }
 
 function screenFromPath(path: string): Screen {
   // « /defile » : ancienne adresse de l'écran (ticket n°15), redirigée vers le tri.
-  if (path === PATHS.tags) return 'tags'
   if (path === PATHS.trash) return 'trash'
-  // « /roue/liste » : ancienne version en liste de la page « Ma roue ».
-  if (path === PATHS.wheel || path === '/roue/liste') return 'wheel'
+  // Anciennes pages regroupées dans « Dossiers et tags » : la liste de « Ma roue », et « Tous les tags ».
+  if (path === PATHS.wheel || path === '/roue/liste' || path === '/tags') return 'wheel'
   return path === PATHS.sort || path === '/defile' ? 'sort' : 'home'
 }
 
@@ -66,7 +63,6 @@ export function App() {
   }, [go])
 
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
-  if (screen === 'tags') return <TagsScreen onClose={back} />
   if (screen === 'trash') return <TrashScreen onClose={back} />
   if (screen === 'wheel') return <LibraryScreen onClose={back} />
   return <Home onStart={() => go('sort')} onOpen={go} />

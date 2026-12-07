@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EventsResponse, ProgressResponse, TagDto } from '../../shared/api'
 import { apiGet, getTags } from './api'
 import type { SubjectOption } from './subjectSuggestions'
+import { isTrashed } from './tagTrash'
 
 const RECENT_KEY = 'reserve:recent-subjects'
 const RECENT_QUICK_KEY = 'reserve:recent-quick-tags'
@@ -45,13 +46,15 @@ export function useSubjects() {
   const [recent, setRecent] = useState<string[]>(() => readList(RECENT_KEY))
   const bursts = useRef(new Map<string, string[]>())
 
-  useEffect(() => {
+  /** Les tags et les compteurs du serveur (hors ligne : on garde ce qu'on a). */
+  const refresh = useCallback(() => {
     getTags()
       .then(({ tags }) => {
-        setSubjects(tags.filter((tag) => tag.kind === 'subject'))
-        setQuickTags(tags.filter((tag) => tag.kind !== 'subject'))
+        const alive = tags.filter((tag) => !isTrashed(tag.id))
+        setSubjects(alive.filter((tag) => tag.kind === 'subject'))
+        setQuickTags(alive.filter((tag) => tag.kind !== 'subject'))
       })
-      .catch(() => setSubjects([]))
+      .catch(() => {})
     apiGet<ProgressResponse>('/api/progress')
       .then((progress) => {
         setCounts(Object.fromEntries(progress.subjects.map((s) => [s.tagId, s.count])))
@@ -59,8 +62,10 @@ export function useSubjects() {
         setTokens(progress.tokens)
         setSortedCount(progress.sorted)
       })
-      .catch(() => setCounts({}))
+      .catch(() => {})
   }, [])
+
+  useEffect(refresh, [refresh])
 
   /** Après chaque photo : on retient ses sujets (récents, compteurs, rafale). */
   const remember = useCallback((subjectIds: string[], burstId: string | null) => {
@@ -132,5 +137,6 @@ export function useSubjects() {
     rememberQuick,
     addQuickTag,
     removeTag,
+    refresh,
   }
 }

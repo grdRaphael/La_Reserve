@@ -111,6 +111,26 @@ export function FolderIcon(props: IconProps) {
   )
 }
 
+/** Masquer : un œil barré. */
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M4 20L20 4" />
+    </Svg>
+  )
+}
+
+/** Fusionner : deux chemins qui n'en font qu'un. */
+export function MergeIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5 4c0 5 7 4.5 7 10v6M19 4c0 5-7 4.5-7 10M8.5 16.5L12 20l3.5-3.5" />
+    </Svg>
+  )
+}
+
 /** Revenir à la roue de départ. */
 export function ResetIcon(props: IconProps) {
   return (
