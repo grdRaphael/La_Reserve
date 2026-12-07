@@ -1,4 +1,6 @@
 import { type CSSProperties, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { useBallStyle } from '../../lib/useBallStyle'
 import {
   bubbleDiameter,
   FAN_ITEM,
@@ -10,6 +12,7 @@ import {
   wheelLabel,
 } from '../../lib/wheel'
 import { Emoji } from '../../ui/Emoji'
+import { WheelTitle } from './WheelTitle'
 
 /** Écart entre la bulle et le nom qui s'enroule autour. */
 const LABEL_GAP = 6
@@ -50,7 +53,7 @@ function labelArc(position: Offset, item: number): { path: string; box: number }
  * L'éventail des sujets (ticket n°30) : une roue qui ne s'ouvre que d'un côté du pouce,
  * pour que rien ne se cache dessous. Les cases jaillissent du pouce l'une après l'autre ;
  * chaque nom s'enroule autour de sa case, du côté extérieur. À chaque niveau (catégorie →
- * famille → sujet), l'éventail rejoue son apparition. « ‹ Retour » est dans le titre, en haut.
+ * famille → sujet), l'éventail rejoue son apparition. Le titre du niveau s'écrit le long du cercle.
  *
  * - Appui long : on glisse le doigt sur une case sans le lever ; s'arrêter un instant sur
  *   une catégorie l'ouvre ; on relâche sur le sujet.
@@ -69,7 +72,13 @@ export function Fan({
   onClose,
   variant = 'fan',
   itemSize = FAN_ITEM,
+  overlay = false,
+  trail = [],
 }: {
+  /** Par-dessus toute la page, cartes comprises, sur un fond adouci ; `anchor` est alors dans l'écran. */
+  overlay?: boolean
+  /** Le chemin jusqu'à ce niveau : le dernier nom devient le titre de la roue. */
+  trail?: string[]
   /** Place d'une case : la bulle suit (réglage « Taille des bulles »). */
   itemSize?: number
   /** Habillage (retour du 06/12) : éventail, éventail en verre, ou anneau autour du doigt. */
@@ -98,12 +107,35 @@ export function Fan({
     pressTimer.current = null
   }
 
+  // Le milieu de l'éventail : le titre s'y écrit, et le fond s'y assombrit le plus.
+  const count = Math.max(positions.length, 1)
+  const middle = {
+    x: positions.reduce((sum, point) => sum + point.x, 0) / count,
+    y: positions.reduce((sum, point) => sum + point.y, 0) / count,
+  }
+  const radius = Math.hypot(positions[0]?.x ?? 0, positions[0]?.y ?? 0)
+
   const fan = (
     <div
       className={variant === 'fan' ? 'fan' : `fan ${variant}`}
       style={{ left: anchor.x, top: anchor.y, '--bubble': `${bubbleDiameter(itemSize)}px` } as CSSProperties}
     >
       <div key={level} className="fan-level">
+        {variant === 'ring' ? (
+          trail.length > 0 && (
+            <p className="ring-title" aria-hidden="true">
+              {trail.at(-1)}
+            </p>
+          )
+        ) : (
+          <WheelTitle
+            names={trail}
+            center={{ x: 0, y: 0 }}
+            radius={radius - bubbleDiameter(itemSize) / 2 - 24}
+            angle={Math.atan2(middle.y, middle.x)}
+            fontSize={18}
+          />
+        )}
         {items.map((item, index) => {
           const position = positions[index] ?? { x: 0, y: 0 }
           const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : index}`
@@ -166,11 +198,11 @@ export function Fan({
       </div>
     </div>
   )
-  return (
+  const layer = (
     <div
-      className={interactive ? 'fan-layer interactive' : 'fan-layer'}
+      className={['fan-layer', interactive && 'interactive', overlay && 'overlay'].filter(Boolean).join(' ')}
       role="dialog"
-      aria-label="Choisir un sujet"
+      aria-label={trail.length > 0 ? `Choisir un sujet : ${trail.join(' › ')}` : 'Choisir un sujet'}
     >
       <button
         type="button"
@@ -181,6 +213,23 @@ export function Fan({
       />
       {fan}
     </div>
+  )
+  if (!overlay) return layer
+  return createPortal(
+    <>
+      <div
+        className="wheel-veil"
+        style={
+          {
+            '--veil-x': `${anchor.x + middle.x / 2}px`,
+            '--veil-y': `${anchor.y + middle.y / 2}px`,
+          } as CSSProperties
+        }
+        aria-hidden="true"
+      />
+      {layer}
+    </>,
+    document.body,
   )
 }
 
@@ -202,6 +251,7 @@ export function BubbleFace({
   itemSize?: number
 }) {
   const arc = labelArc(position, itemSize)
+  const ball = useBallStyle()
   return (
     <>
       <svg
@@ -220,7 +270,7 @@ export function BubbleFace({
           </textPath>
         </text>
       </svg>
-      <span className="fan-bubble">
+      <span className={`fan-bubble ball ball-${ball}`}>
         <Emoji char={emoji} className="fan-emoji" />
         {applied && (
           <span className="fan-check" aria-hidden="true">

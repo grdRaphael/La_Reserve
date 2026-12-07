@@ -58,6 +58,22 @@ export const BUBBLE_SIZES = [
 
 export const DEFAULT_BUBBLE_SIZE: BubbleSizeId = 'large'
 
+/**
+ * Les matières de bulles à choisir (retour du 07/12 : « elles sont toutes bien, je les veux
+ * toutes »). Chacune est une classe CSS `.ball-<id>`.
+ */
+export type BallStyleId = 'card' | 'globe' | 'candy' | 'pool' | 'soap'
+
+export const BALL_STYLES: readonly { id: BallStyleId; label: string; hint: string }[] = [
+  { id: 'card', label: 'Carte', hint: 'La même matière gaufrée que les cartes' },
+  { id: 'globe', label: 'Globe de verre', hint: 'L’icône dans la boule, les reflets devant' },
+  { id: 'candy', label: 'Bonbon', hint: 'Couleurs vives et gros reflet' },
+  { id: 'pool', label: 'Billard', hint: 'Couleur profonde, petit reflet net' },
+  { id: 'soap', label: 'Bulle de savon', hint: 'Transparente, au bord arc-en-ciel' },
+]
+
+export const DEFAULT_BALL_STYLE: BallStyleId = 'card'
+
 export function isWheelStyle(value: unknown): value is WheelStyleId {
   return WHEEL_STYLES.some((style) => style.id === value)
 }

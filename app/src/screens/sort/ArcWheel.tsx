@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { arcLayout, magnify, nearestArcItem } from '../../lib/arcLayout'
+import { useBallStyle } from '../../lib/useBallStyle'
 import { useBubbleSize } from '../../lib/useBubbleSize'
 import {
   type FanSide,
@@ -19,6 +20,7 @@ import {
   wheelLabel,
 } from '../../lib/wheel'
 import { Emoji } from '../../ui/Emoji'
+import { WheelTitle } from './WheelTitle'
 
 /** Les Glass Icons de React Bits (WebGL) : chargées seulement si ce style est choisi. */
 const GlassIcons = lazy(() => import('../../vendor/react-bits/GlassIcons'))
@@ -64,7 +66,7 @@ export function ArcWheel({
   items,
   side,
   level,
-  caption,
+  trail,
   appliedIds,
   onPick,
   onLongPress,
@@ -77,7 +79,8 @@ export function ArcWheel({
   side: FanSide
   /** Change à chaque niveau : l'arc rejoue son apparition. */
   level: string
-  caption: string
+  /** Le chemin jusqu'à ce niveau : le dernier nom devient le titre de la roue. */
+  trail: string[]
   appliedIds?: Set<string>
   /** Index dans `items`. */
   onPick: (index: number) => void
@@ -85,6 +88,7 @@ export function ArcWheel({
   onClose: () => void
 }) {
   const screen = useScreen()
+  const ball = useBallStyle()
   // « Fermer » est inutile : toucher à côté ferme.
   const shown = items.map((item, index) => ({ item, index })).filter(({ item }) => item.kind !== 'close')
   const layout = arcLayout(shown.length, side, screen, useBubbleSize().arc)
@@ -162,88 +166,99 @@ export function ArcWheel({
   }
 
   return createPortal(
-    <div
-      className={`arc-layer ${onRight ? 'right' : 'left'}${skin === 'glass' ? ' glass' : ''}`}
-      role="dialog"
-      aria-label="Choisir un sujet"
-      {...handlers}
-    >
-      {caption && <p className="arc-caption">{caption}</p>}
-      <div key={level} className="arc-level">
-        {skin === 'glass' && (
-          <Suspense fallback={null}>
-            <GlassIcons
-              className="arc-glass-icons"
-              size={layout.size}
-              labels="none"
-              plate="tilt"
-              tilt={24}
-              hover="lift"
-              active={aimed}
-              items={shown.map(({ item }, slot) => ({
-                id: slot,
-                icon: <Emoji char={wheelEmoji(item)} />,
-                color: plateGradient(wheelColor(item)),
-                style: {
-                  left: layout.centers[slot].x - layout.size / 2,
-                  top: layout.centers[slot].y - layout.size / 2,
-                },
-              }))}
-            />
-          </Suspense>
-        )}
-        {shown.map(({ item }, slot) => {
-          const center = layout.centers[slot]
-          const scale = finger ? magnify(Math.abs(center.y - finger.y), layout.size) : 1
-          const applied = item.kind === 'quick' && (appliedIds?.has(item.tag.id) ?? false)
-          const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : slot}`
-          const style = {
-            left: center.x,
-            top: center.y,
-            '--size': `${layout.size}px`,
-            '--s': scale,
-            '--i': slot,
-            '--item-color': wheelColor(item),
-            zIndex: Math.round(scale * 10),
-          } as CSSProperties
-          return (
-            <div key={key} className={slot === aimed ? 'arc-item active' : 'arc-item'} style={style}>
-              <span className="arc-bubble">
-                {skin !== 'glass' && <Emoji char={wheelEmoji(item)} className="arc-emoji" />}
-                {applied && (
-                  <span className="fan-check" aria-hidden="true">
-                    ✓
-                  </span>
-                )}
-              </span>
-              <span
-                className="arc-label"
-                ref={(element) => {
-                  labels.current[slot] = element
-                }}
-              >
+    <>
+      <div className={`wheel-veil ${onRight ? 'right' : 'left'}`} aria-hidden="true" />
+      <div
+        className={`arc-layer ${onRight ? 'right' : 'left'}${skin === 'glass' ? ' glass-tiles' : ''}`}
+        role="dialog"
+        aria-label={trail.length > 0 ? `Choisir un sujet : ${trail.join(' › ')}` : 'Choisir un sujet'}
+        {...handlers}
+      >
+        <div key={level} className="arc-level">
+          {/* Dans le croissant libre entre les bulles et le bord de l'écran. */}
+          <WheelTitle
+            names={trail}
+            center={layout.circle.center}
+            radius={layout.circle.radius - layout.size / 2 - (skin === 'glass' ? 58 : 46)}
+            angle={onRight ? Math.PI : 0}
+            fontSize={30}
+            rim
+          />
+          {skin === 'glass' && (
+            <Suspense fallback={null}>
+              <GlassIcons
+                className="arc-glass-icons"
+                size={layout.size}
+                labels="none"
+                plate="tilt"
+                tilt={24}
+                hover="lift"
+                active={aimed}
+                items={shown.map(({ item }, slot) => ({
+                  id: slot,
+                  icon: <Emoji char={wheelEmoji(item)} />,
+                  color: plateGradient(wheelColor(item)),
+                  style: {
+                    left: layout.centers[slot].x - layout.size / 2,
+                    top: layout.centers[slot].y - layout.size / 2,
+                  },
+                }))}
+              />
+            </Suspense>
+          )}
+          {shown.map(({ item }, slot) => {
+            const center = layout.centers[slot]
+            const scale = finger ? magnify(Math.abs(center.y - finger.y), layout.size) : 1
+            const applied = item.kind === 'quick' && (appliedIds?.has(item.tag.id) ?? false)
+            const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : slot}`
+            const style = {
+              left: center.x,
+              top: center.y,
+              '--size': `${layout.size}px`,
+              '--s': scale,
+              '--i': slot,
+              '--item-color': wheelColor(item),
+              zIndex: Math.round(scale * 10),
+            } as CSSProperties
+            return (
+              <div key={key} className={slot === aimed ? 'arc-item active' : 'arc-item'} style={style}>
+                <span className={`arc-bubble ball ball-${ball}`}>
+                  {skin !== 'glass' && <Emoji char={wheelEmoji(item)} className="arc-emoji" />}
+                  {applied && (
+                    <span className="fan-check" aria-hidden="true">
+                      ✓
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="arc-label"
+                  ref={(element) => {
+                    labels.current[slot] = element
+                  }}
+                >
+                  {wheelLabel(item)}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        {/* Pour les lecteurs d'écran et le clavier : les mêmes cases, en boutons. */}
+        <ul className="sr-only">
+          {shown.map(({ item, index }) => (
+            <li key={`a11y-${index}`}>
+              <button type="button" onClick={() => onPick(index)}>
                 {wheelLabel(item)}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-      {/* Pour les lecteurs d'écran et le clavier : les mêmes cases, en boutons. */}
-      <ul className="sr-only">
-        {shown.map(({ item, index }) => (
-          <li key={`a11y-${index}`}>
-            <button type="button" onClick={() => onPick(index)}>
-              {wheelLabel(item)}
+              </button>
+            </li>
+          ))}
+          <li>
+            <button type="button" onClick={onClose}>
+              Fermer la roue
             </button>
           </li>
-        ))}
-        <li>
-          <button type="button" onClick={onClose}>
-            Fermer la roue
-          </button>
-        </li>
-      </ul>
-    </div>,
+        </ul>
+      </div>
+    </>,
     document.body,
   )
 }

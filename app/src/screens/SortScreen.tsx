@@ -107,7 +107,7 @@ type WheelState = {
   thumb: Offset
   side: FanSide
   /** Taille de la zone, pour garder l'éventail visible. */
-  box: { width: number; height: number }
+  box: { left: number; top: number; width: number; height: number }
   at: Offset | null
   /** Heure d'ouverture : le « clic » qui suit le toucher ne doit pas la refermer aussitôt. */
   openedAt: number
@@ -120,7 +120,9 @@ function fanGeometry(wheel: WheelState, source: WheelSource, style: WheelStyleId
     style === 'ring' ? ringLayout(items.length, item) : fanLayout(items.length, wheel.side, item)
   const itemSize = fitItem(wantedItem, place, wheel.box)
   const positions = place(itemSize)
-  const anchor = fitAnchor(wheel.thumb, positions, wheel.box, itemSize)
+  const inBox = fitAnchor(wheel.thumb, positions, wheel.box, itemSize)
+  // La roue s'ouvre par-dessus toute la page : sa place se compte depuis le coin de l'écran.
+  const anchor = { x: wheel.box.left + inBox.x, y: wheel.box.top + inBox.y }
   return { items, positions, anchor, itemSize }
 }
 
@@ -681,7 +683,7 @@ export function SortScreen({
           page: 0,
           thumb: local,
           side: fanSide(local.x, box.width),
-          box: { width: box.width, height: box.height },
+          box: { left: box.left, top: box.top, width: box.width, height: box.height },
           at: onPhoto(started.x, started.y),
           openedAt: performance.now(),
         })
@@ -812,13 +814,8 @@ export function SortScreen({
     })
   }
   const fan = wheel ? fanGeometry(wheel, wheelSource, wheelStyle, bubble.item) : null
-  /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
-  const fanCaption = (() => {
-    if (!wheel) return ''
-    const names = wheelTrail(wheelConfig, wheel.path).filter(Boolean)
-    // À la racine, rien (retour du 06/12 : « Qu'est-ce qu'on voit ? » ne servait à rien).
-    return names.join(' › ')
-  })()
+  /** Le chemin dans la roue (« Animaux », « Big Five ») ; rien à la racine. */
+  const trail = wheel ? wheelTrail(wheelConfig, wheel.path).filter(Boolean) : []
 
   return (
     <main
@@ -986,7 +983,7 @@ export function SortScreen({
             items={fan.items}
             side={wheel.side}
             level={`${wheel.path.join('/')}#${wheel.page}`}
-            caption={fanCaption}
+            trail={trail}
             appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
             onPick={tapWheel}
             onLongPress={(index) => {
@@ -1002,31 +999,30 @@ export function SortScreen({
           />
         )}
         {wheel && fan && (wheelStyle === 'fan' || wheelStyle === 'glass' || wheelStyle === 'ring') && (
-          <>
-            {fanCaption && <p className="fan-caption">{fanCaption}</p>}
-            <Fan
-              variant={wheelStyle}
-              items={fan.items}
-              positions={fan.positions}
-              anchor={fan.anchor}
-              itemSize={fan.itemSize}
-              active={null}
-              appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
-              level={`${wheel.path.join('/')}#${wheel.page}`}
-              interactive
-              onPick={tapWheel}
-              onLongPress={(index) => {
-                const item = fan.items[index]
-                if (item && caseKey(item)) {
-                  vibrate()
-                  setCaseMenu(item)
-                }
-              }}
-              onClose={() => {
-                if (performance.now() - wheel.openedAt > 350) setWheel(null)
-              }}
-            />
-          </>
+          <Fan
+            variant={wheelStyle}
+            items={fan.items}
+            positions={fan.positions}
+            anchor={fan.anchor}
+            itemSize={fan.itemSize}
+            overlay
+            trail={trail}
+            active={null}
+            appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
+            level={`${wheel.path.join('/')}#${wheel.page}`}
+            interactive
+            onPick={tapWheel}
+            onLongPress={(index) => {
+              const item = fan.items[index]
+              if (item && caseKey(item)) {
+                vibrate()
+                setCaseMenu(item)
+              }
+            }}
+            onClose={() => {
+              if (performance.now() - wheel.openedAt > 350) setWheel(null)
+            }}
+          />
         )}
         {combo.count >= 2 && (
           <p key={combo.key} className="combo-badge">

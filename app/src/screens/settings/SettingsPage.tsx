@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ASPECT_TOOLS, FOCUS_TOOL } from '../../../shared/aspects'
 import type { BackupInfo } from '../../../shared/backup'
 import type { HealthResponse } from '../../../shared/health'
@@ -6,17 +6,20 @@ import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
+import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
 import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
-import { BUBBLE_SIZES, WHEEL_STYLES } from '../../lib/wheelStyles'
+import { BALL_STYLES, BUBBLE_SIZES, WHEEL_STYLES } from '../../lib/wheelStyles'
+import { Emoji } from '../../ui/Emoji'
 import { TOOL_ICONS } from '../sort/PhotoDial'
 import { resetTutorial } from '../sort/Tutorial'
 import { AI_MODE_CHOICES } from '../wheel/AiModePicker'
 import { Schematic } from '../wheel/WheelStylePicker'
 import {
   ArchiveIcon,
+  BallIcon,
   BinIcon,
   BubblesIcon,
   CardsIcon,
@@ -42,11 +45,12 @@ export type SettingsTarget = 'wheel' | 'tags' | 'trash'
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
 type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
 
-type Page = 'root' | 'wheel-style' | 'bubble-size'
+type Page = 'root' | 'wheel-style' | 'ball-style' | 'bubble-size'
 
 const PAGE_TITLES: Record<Page, string> = {
   root: 'Réglages',
   'wheel-style': 'Style de la roue',
+  'ball-style': 'Aspect des bulles',
   'bubble-size': 'Taille des bulles',
 }
 
@@ -112,6 +116,8 @@ export function SettingsPage({
           <RootPage onPage={go} onOpen={onOpen} onClose={onClose} onReplayTutorial={onReplayTutorial} />
         ) : page === 'wheel-style' ? (
           <WheelStylePage />
+        ) : page === 'ball-style' ? (
+          <BallStylePage />
         ) : (
           <BubbleSizePage />
         )}
@@ -133,6 +139,7 @@ function RootPage({
 }) {
   const style = useWheelStyle()
   const bubble = useBubbleSize()
+  const ball = useBallStyle()
   const aiMode = useAiMode()
   const { quota } = useAiStore()
   const { tools, sound } = usePhotoTools()
@@ -151,6 +158,14 @@ function RootPage({
           value={styleLabel}
           chevron
           onClick={() => onPage('wheel-style')}
+        />
+        <Row
+          icon={<BallIcon />}
+          tone="amber"
+          label="Aspect des bulles"
+          value={BALL_STYLES.find((entry) => entry.id === ball)?.label}
+          chevron
+          onClick={() => onPage('ball-style')}
         />
         <Row
           icon={<BubblesIcon />}
@@ -284,6 +299,35 @@ function WheelStylePage() {
           label={entry.label}
           checked={entry.id === style}
           onClick={() => setWheelStyle(entry.id)}
+        />
+      ))}
+    </Group>
+  )
+}
+
+function BallStylePage() {
+  const ball = useBallStyle()
+  return (
+    <Group
+      footer="Pour les roues Éventail, Anneau et Grand arc. Les deux roues en verre gardent leur verre."
+      radio="Aspect des bulles"
+    >
+      {BALL_STYLES.map((entry) => (
+        <Row
+          key={entry.id}
+          icon={
+            <span
+              className={`ball-swatch ball ball-${entry.id}`}
+              style={{ '--item-color': '#2f9e6e' } as CSSProperties}
+            >
+              <Emoji char="🦁" className="fan-emoji" />
+            </span>
+          }
+          tone="schematic"
+          label={entry.label}
+          detail={entry.hint}
+          checked={entry.id === ball}
+          onClick={() => setBallStyle(entry.id)}
         />
       ))}
     </Group>

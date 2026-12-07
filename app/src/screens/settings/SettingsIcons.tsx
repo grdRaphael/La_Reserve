@@ -67,6 +67,16 @@ export function WheelIcon(props: IconProps) {
   )
 }
 
+/** L'aspect des bulles : une boule et son reflet. */
+export function BallIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M7.2 11a5 5 0 0 1 3.8-3.8" />
+    </Svg>
+  )
+}
+
 /** La taille des bulles : une petite, une grande. */
 export function BubblesIcon(props: IconProps) {
   return (

@@ -1,6 +1,7 @@
 import { EmojiPicker, type EmojiPickerListEmojiProps } from 'frimousse'
 import { type CSSProperties, useState } from 'react'
 import type { TagKind } from '../../../shared/constants'
+import { useBallStyle } from '../../lib/useBallStyle'
 import { Emoji } from '../../ui/Emoji'
 import { COLORS } from './FolderForm'
 
@@ -92,6 +93,7 @@ export function CustomCaseForm({
     }
   }
 
+  const ball = useBallStyle()
   return (
     <form
       className="wheel-form custom-form"
@@ -101,7 +103,7 @@ export function CustomCaseForm({
       }}
     >
       <div className="custom-preview" style={{ '--item-color': color } as CSSProperties}>
-        <span className="fan-bubble">
+        <span className={`fan-bubble ball ball-${ball}`}>
           <Emoji char={emoji} className="fan-emoji" />
         </span>
         <input

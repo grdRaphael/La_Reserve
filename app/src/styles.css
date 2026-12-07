@@ -1545,14 +1545,63 @@ h1 {
   pointer-events: none;
 }
 
-/* Roue ouverte : les compteurs et la règle s'effacent, sinon les noms des bulles tombent dessus. */
-.sort-stats,
-.dial-head {
-  transition: opacity 180ms ease;
+/* Par-dessus toute la page, cartes comprises (retour du 07/12). */
+.fan-layer.overlay {
+  position: fixed;
+  z-index: 50;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.sort:has(.fan-layer) :is(.sort-stats, .dial-head) {
-  opacity: 0.12;
+/*
+ * Le fond de la roue ouverte (retour du 07/12 : mieux lire la roue, « sans s'en rendre
+ * compte ») : toute la page s'assombrit et se floute à peine, un peu plus près de la roue.
+ * Le flou fort est fondu par un masque : aucun bord ne se voit. L'apparition se joue sur les
+ * deux calques et non sur leur parent, dont l'opacité couperait le flou.
+ */
+.wheel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  --veil-mask: radial-gradient(
+    circle 380px at var(--veil-x, 50%) var(--veil-y, 50%),
+    #000 35%,
+    rgb(0 0 0 / 0.6) 60%,
+    transparent
+  );
+}
+
+.wheel-veil.right {
+  --veil-mask: linear-gradient(to left, #000 20%, rgb(0 0 0 / 0.6) 50%, transparent 90%);
+}
+
+.wheel-veil.left {
+  --veil-mask: linear-gradient(to right, #000 20%, rgb(0 0 0 / 0.6) 50%, transparent 90%);
+}
+
+.wheel-veil::before,
+.wheel-veil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  animation: arc-fade 320ms ease-out both;
+}
+
+.wheel-veil::before {
+  background: rgb(10 6 24 / 0.2);
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+}
+
+.wheel-veil::after {
+  background: rgb(10 6 24 / 0.4);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  -webkit-mask-image: var(--veil-mask);
+  mask-image: var(--veil-mask);
 }
 
 .fan-backdrop {
@@ -1599,24 +1648,37 @@ h1 {
 }
 
 /*
- * Les bulles de la roue (retour du 07/12) : des boules dans la même matière que les cartes
- * (la couleur du sujet éclairée d'en haut, le fin motif gaufré), sans cercle blanc. L'icône,
- * plus grande, est posée devant, avec les mêmes ombres que celle des cartes.
+ * Les bulles de la roue (retours du 07/12) : des boules, sans cercle blanc, avec une icône
+ * plus grande que celle d'avant. Leur matière se choisit dans Réglages (« Aspect des bulles »).
  */
 .fan-bubble,
 .arc-bubble {
-  --ball-light: color-mix(in srgb, var(--item-color) 52%, #fff);
-  --ball-dark: color-mix(in srgb, var(--item-color) 58%, #000);
   position: absolute;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
+}
+
+.ball {
+  --ball-light: color-mix(in srgb, var(--item-color) 52%, #fff);
+  --ball-dark: color-mix(in srgb, var(--item-color) 58%, #000);
+  border-radius: 50%;
+}
+
+.ball::before,
+.ball::after {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Carte : la couleur éclairée d'en haut, le fin motif gaufré et le projecteur des cartes. */
+.ball-card {
   background:
     /* Le reflet de la lampe, puis l'ombre qui tourne vers le bord. */
     radial-gradient(34% 20% at 38% 15%, rgb(255 255 255 / 0.7), transparent),
     radial-gradient(circle at 46% 40%, transparent 52%, rgb(0 0 0 / 0.2) 74%),
-    /* Le projecteur des cartes : l'icône se détache, même sur une boule de sa couleur. */
     radial-gradient(58% 50% at 50% 54%, rgb(255 255 255 / 0.36), transparent 78%),
     repeating-linear-gradient(45deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 7px),
     repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 7px),
@@ -1628,16 +1690,109 @@ h1 {
 }
 
 /* L'ombre de l'icône, sur la boule. */
-.fan-bubble::before,
-.arc-bubble::before {
+.ball-card::before {
   content: "";
-  position: absolute;
   bottom: 11%;
   left: 24%;
   width: 52%;
   height: 13%;
-  border-radius: 50%;
   background: radial-gradient(closest-side, rgb(0 0 0 / 0.42), transparent);
+}
+
+/* Billard : une couleur profonde, éclairée par en dessous, et un petit reflet net. */
+.ball-pool {
+  background:
+    radial-gradient(circle at 50% 118%, var(--ball-light), transparent 46%),
+    radial-gradient(circle at 42% 30%, var(--item-color) 30%, color-mix(in srgb, var(--item-color) 36%, #000));
+  box-shadow:
+    0 14px 20px rgb(0 0 0 / 0.45),
+    0 3px 6px rgb(0 0 0 / 0.28);
+}
+
+.ball-pool::after {
+  content: "";
+  top: 7%;
+  left: 16%;
+  width: 28%;
+  height: 17%;
+  background: radial-gradient(closest-side, #fff 35%, transparent);
+  rotate: -28deg;
+}
+
+/* Bonbon : des couleurs vives, cernées de leur propre teinte, et un gros reflet en haut. */
+.ball-candy {
+  background:
+    radial-gradient(90% 60% at 50% 104%, color-mix(in srgb, var(--item-color) 45%, #fff), transparent 72%),
+    linear-gradient(
+      color-mix(in srgb, var(--item-color) 85%, #fff),
+      color-mix(in srgb, var(--item-color) 82%, #000)
+    );
+  box-shadow:
+    0 10px 18px rgb(0 0 0 / 0.38),
+    inset 0 -4px 6px rgb(0 0 0 / 0.16),
+    inset 0 0 0 2px color-mix(in srgb, var(--item-color) 70%, #000);
+}
+
+.ball-candy::before {
+  content: "";
+  top: 5%;
+  left: 14%;
+  right: 14%;
+  height: 42%;
+  background: linear-gradient(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.06));
+}
+
+/* Globe de verre : l'icône est dans la boule, les reflets du verre passent devant elle. */
+.ball-globe {
+  background:
+    radial-gradient(circle at 50% 108%, var(--item-color), transparent 62%),
+    radial-gradient(circle, color-mix(in srgb, var(--item-color) 55%, #fff) 20%, var(--item-color) 82%);
+  box-shadow:
+    0 12px 20px rgb(0 0 0 / 0.4),
+    0 3px 6px rgb(0 0 0 / 0.28);
+}
+
+.ball-globe::after {
+  content: "";
+  inset: 0;
+  background:
+    radial-gradient(22% 13% at 31% 20%, #fff 30%, transparent),
+    radial-gradient(60% 34% at 50% 14%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(40% 10% at 60% 93%, rgb(255 255 255 / 0.6), transparent),
+    radial-gradient(circle, transparent 56%, color-mix(in srgb, var(--item-color) 45%, #000) 74%);
+}
+
+/* Bulle de savon : transparente, teintée vers le bord, cernée d'un arc-en-ciel. */
+.ball-soap {
+  background:
+    radial-gradient(circle at 50% 46%, rgb(255 255 255 / 0.5), transparent 66%),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--item-color) 45%, transparent) 30%,
+      color-mix(in srgb, var(--item-color) 75%, transparent) 72%
+    );
+  -webkit-backdrop-filter: blur(3px) saturate(1.3);
+  backdrop-filter: blur(3px) saturate(1.3);
+  box-shadow: 0 8px 18px rgb(0 0 0 / 0.24);
+}
+
+.ball-soap::before {
+  content: "";
+  inset: 0;
+  background: conic-gradient(from 40deg, #ff8ad8, #ffe27a, #7dffcf, #79c8ff, #c99bff, #ff8ad8);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 76%, #000 99%);
+  mask: radial-gradient(circle closest-side, transparent 76%, #000 99%);
+  opacity: 0.85;
+}
+
+.ball-soap::after {
+  content: "";
+  top: 12%;
+  left: 19%;
+  width: 24%;
+  height: 13%;
+  background: radial-gradient(closest-side, #fff 40%, transparent);
+  rotate: -30deg;
 }
 
 .fan-emoji,
@@ -1646,6 +1801,13 @@ h1 {
   line-height: 1;
   filter: drop-shadow(0 6px 4px rgb(0 0 0 / 0.3)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.28));
   translate: 0 -5%;
+}
+
+/* Dans le globe, l'icône est derrière le verre : un peu plus petite, bien au centre. */
+.ball-globe > .fan-emoji,
+.ball-globe > .arc-emoji {
+  translate: 0 2%;
+  scale: 0.92;
 }
 
 .fan-bubble {
@@ -1694,31 +1856,6 @@ h1 {
     0 14px 26px rgb(0 0 0 / 0.45);
 }
 
-/* Ce qu'on vise, ou le niveau : en haut, jamais sous le pouce. Avec « ‹ », c'est aussi Retour. */
-.fan-caption {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  font-family: inherit;
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 9;
-  margin: 0;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: rgb(10 6 24 / 0.7);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 800;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
 @keyframes fan-in {
   from {
     opacity: 0;
@@ -1732,28 +1869,39 @@ h1 {
   }
 }
 
-.fan-caption.can-go-back {
-  padding-left: 8px;
-  border: 1px solid rgb(255 255 255 / 0.25);
-  cursor: pointer;
-  pointer-events: auto;
+/* Le nom de la catégorie ouverte, le long du cercle (retour du 07/12, à la place de la pilule). */
+.wheel-title {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  animation: wheel-title-in 420ms ease-out 120ms both;
 }
 
-.fan-caption.can-go-back.active {
-  background: #fff;
-  color: #1b1530;
-  scale: 1.08;
+.wheel-title text {
+  fill: #fff;
+  font-size: var(--title-size);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  filter: drop-shadow(0 2px 5px rgb(10 6 24 / 0.6));
 }
 
-.fan-back {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.2);
-  font-size: 20px;
-  line-height: 1;
+/* L'anneau a son centre libre : le titre s'y pose à plat. */
+.ring-title {
+  position: absolute;
+  margin: 0;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 2px 5px rgb(10 6 24 / 0.6);
+  translate: -50% -50%;
+  animation: wheel-title-in 420ms ease-out 120ms both;
+}
+
+@keyframes wheel-title-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Retour et Fermer : mêmes billes que les catégories, mais sobres (gris foncé). */
@@ -1766,8 +1914,8 @@ h1 {
 }
 
 /* Un simple signe n'a pas d'ombre au sol. */
-.fan-item[aria-label="Retour"] .fan-bubble::before,
-.fan-item[aria-label="Fermer"] .fan-bubble::before {
+.fan-item[aria-label="Retour"] .ball-card::before,
+.fan-item[aria-label="Fermer"] .ball-card::before {
   display: none;
 }
 
@@ -2187,6 +2335,7 @@ h1 {
 
 .fan-check {
   position: absolute;
+  z-index: 1;
   top: -4px;
   right: -4px;
   display: grid;
@@ -2827,10 +2976,6 @@ button.wheel-row-main {
   box-shadow: none;
 }
 
-.edit-item.placeholder .fan-bubble::before {
-  display: none;
-}
-
 /* « − » sur le bord de la case, comme sur l'iPhone (du côté du pouce, loin du nom). */
 .edit-remove {
   position: absolute;
@@ -3286,24 +3431,15 @@ img.emoji-3d {
     inset 0 -6px 14px color-mix(in srgb, var(--item-color) 40%, transparent);
 }
 
+.fan.glass .fan-bubble::before,
+.fan.glass .fan-bubble::after {
+  content: none;
+}
+
 .fan.glass .fan-item.active .fan-bubble {
   background:
     linear-gradient(160deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.1) 55%),
     color-mix(in srgb, var(--item-color) 60%, transparent);
-}
-
-/* Anneau : un halo sombre autour du doigt pour lire les cases sur toutes les photos. */
-.fan.ring::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 290px;
-  height: 290px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(10 6 24 / 0.55) 0, rgb(10 6 24 / 0.35) 55%, transparent 70%);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
 }
 
 /* Le sélecteur de style dans « Ma roue ». */
@@ -3413,45 +3549,6 @@ img.emoji-3d {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  animation: arc-fade 180ms ease-out both;
-}
-
-/* Un voile sombre du côté de l'arc : les noms se lisent sur n'importe quelle photo. */
-.arc-layer.right {
-  background: linear-gradient(
-    to left,
-    rgb(12 8 26 / 0.92) 0,
-    rgb(12 8 26 / 0.72) 50%,
-    rgb(12 8 26 / 0.25) 100%
-  );
-}
-
-.arc-layer.left {
-  background: linear-gradient(
-    to right,
-    rgb(12 8 26 / 0.92) 0,
-    rgb(12 8 26 / 0.72) 50%,
-    rgb(12 8 26 / 0.25) 100%
-  );
-}
-
-.arc-caption {
-  position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 14px);
-  left: 50%;
-  margin: 0;
-  padding: 9px 18px;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-radius: 999px;
-  background: rgb(20 14 40 / 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 800;
-  white-space: nowrap;
-  translate: -50% 0;
-  pointer-events: none;
 }
 
 .arc-level {
@@ -3570,22 +3667,25 @@ img.emoji-3d {
   text-align: center;
 }
 
-.arc-layer.glass .arc-bubble {
+.arc-layer.glass-tiles .arc-bubble {
   visibility: hidden;
 }
 
-.arc-layer.glass .arc-bubble .fan-check {
+.arc-layer.glass-tiles .arc-bubble .fan-check {
   visibility: visible;
 }
 
-.arc-layer.glass .arc-item {
+.arc-layer.glass-tiles .arc-item {
   /* Les tuiles ne grossissent pas (elles se soulèvent) : le nom suit sans s'agrandir. */
   scale: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .arc-item,
-  .arc-layer {
+  .wheel-title,
+  .ring-title,
+  .wheel-veil::before,
+  .wheel-veil::after {
     animation: none;
   }
 }
@@ -4270,6 +4370,23 @@ label.settings-row:not(.is-locked):active {
   height: 34px;
   overflow: visible;
   border-radius: 0;
+  background: none;
+}
+
+/* Une vraie bulle en miniature, devant son réglage. */
+.ball-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+}
+
+.ball-swatch .fan-emoji {
+  font-size: 28px;
+}
+
+.settings-icon.is-schematic:has(.ball-swatch) {
   background: none;
 }
 
