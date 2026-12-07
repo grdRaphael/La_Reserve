@@ -971,11 +971,6 @@ export function SortScreen({
                   return setAspect(previous, aspectTool.id, aspectTool.stops[stop]?.tagId ?? null)
                 })
               }
-              onTurn={
-                aspectTool.id === FOCUS_TOOL.id
-                  ? (blur) => screen.current?.style.setProperty('--focus-blur', `${blur.toFixed(1)}px`)
-                  : undefined
-              }
             />
           )}
         </div>

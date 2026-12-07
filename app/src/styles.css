@@ -337,12 +337,6 @@ h1 {
   object-fit: cover;
 }
 
-/* La bague de mise au point floute la photo pendant qu'on la tourne (ticket n°61). */
-.sort-card.on-top .sort-photo {
-  filter: blur(var(--focus-blur, 0px));
-  transition: filter 220ms ease;
-}
-
 .sort-message {
   position: absolute;
   top: 50%;

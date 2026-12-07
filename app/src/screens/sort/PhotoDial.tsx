@@ -21,8 +21,6 @@ const MINOR = 8
 const OVERFLOW = 14
 /** Au-delà de ce déplacement (px), le doigt fait glisser la règle au lieu de la toucher. */
 const DRAG_START = 6
-/** Flou maximal de la photo quand la mise au point est tout au bout, en pixels. */
-const MAX_BLUR = 9
 /** La vitesse du geste se mesure sur ses dernières millisecondes. */
 const SPEED_WINDOW_MS = 90
 
@@ -56,7 +54,6 @@ export function PhotoDial({
   sound,
   onChange,
   onNextTool,
-  onTurn,
 }: {
   tool: AspectTool
   /** Les outils choisis dans les réglages, dans l'ordre du bouton. */
@@ -66,8 +63,6 @@ export function PhotoDial({
   sound: boolean
   onChange: (index: number) => void
   onNextTool: () => void
-  /** Mise au point seulement : le flou à donner à la photo pendant qu'on tourne (0 au repos). */
-  onTurn?: (blur: number) => void
 }) {
   const ruler = useRef<HTMLDivElement>(null)
   const band = useRef<HTMLDivElement>(null)
@@ -81,8 +76,8 @@ export function PhotoDial({
     samples: { t: number; p: number }[]
   } | null>(null)
   const [shown, setShown] = useState(index)
-  const latest = useRef({ index, onChange, onTurn, sound })
-  latest.current = { index, onChange, onTurn, sound }
+  const latest = useRef({ index, onChange, sound })
+  latest.current = { index, onChange, sound }
   const last = tool.stops.length - 1
 
   // Le bouton d'outil vibre sous le doigt sur iPhone (bibliothèque ios-haptics).
@@ -110,7 +105,6 @@ export function PhotoDial({
     const stop = Math.min(last, Math.max(0, target))
     place(stop, true)
     setShown(stop)
-    latest.current.onTurn?.(0)
     if (stop !== latest.current.index) latest.current.onChange(stop)
   }
 
@@ -153,7 +147,6 @@ export function PhotoDial({
     }
     const stop = Math.min(last, Math.max(0, Math.round(value)))
     setShown(stop)
-    if (last > 0) latest.current.onTurn?.(Math.min(1, Math.max(0, value / last)) * MAX_BLUR)
   }
 
   const up = (event: PointerEvent<HTMLDivElement>) => {
