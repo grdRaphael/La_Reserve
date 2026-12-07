@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { autoBackup } from './lib/backupClient'
 import { Home } from './screens/Home'
 import { SortScreen } from './screens/SortScreen'
 import { TagsScreen } from './screens/TagsScreen'
@@ -44,6 +45,13 @@ export function App() {
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // La sauvegarde automatique de la semaine (ticket n°27), quelques secondes après le lancement
+  // pour ne pas ralentir l'arrivée des photos.
+  useEffect(() => {
+    const timer = setTimeout(() => void autoBackup(), 4000)
+    return () => clearTimeout(timer)
   }, [])
 
   const go = useCallback((target: Screen) => {

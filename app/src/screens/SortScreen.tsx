@@ -50,6 +50,7 @@ import { DEFAULT_SPOTS, freeSpot, type Point, velocityOf } from '../lib/throw'
 import { useAiMode } from '../lib/useAiMode'
 import { useBubbleSize } from '../lib/useBubbleSize'
 import { useHistory } from '../lib/useHistory'
+import { usePageColor } from '../lib/usePageColor'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
 import { useSortSession } from '../lib/useSortSession'
@@ -292,19 +293,7 @@ export function SortScreen({
     }
   }, [current, upcoming])
 
-  // La page et la barre de l'iPhone prennent la couleur du bas de l'écran (retour du 04/12).
-  useEffect(() => {
-    const edge = ambientEdgeCss(ambient)
-    const root = document.documentElement
-    const meta = document.querySelector('meta[name="theme-color"]')
-    const previous = meta?.getAttribute('content') ?? null
-    root.style.setProperty('--page-bg', edge)
-    meta?.setAttribute('content', edge)
-    return () => {
-      root.style.removeProperty('--page-bg')
-      if (previous) meta?.setAttribute('content', previous)
-    }
-  }, [ambient])
+  usePageColor(ambientEdgeCss(ambient))
 
   // Nouvelle photo : fiche vierge, ou celle laissée en plein milieu (reprise exacte, ticket n°29).
   if (current && draft?.photoId !== current.id) {

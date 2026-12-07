@@ -42,6 +42,7 @@
     "src/lib/arcLayout.ts",
     "src/lib/editLayout.ts",
     "src/lib/fluentEmoji.ts",
-    "src/lib/handLayout.ts"
+    "src/lib/handLayout.ts",
+    "src/lib/home.ts"
   ]
 }
