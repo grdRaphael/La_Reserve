@@ -18,7 +18,6 @@ import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/t
 import { useFloatingIcons } from '../../lib/useFloatingIcons'
 import { shortLabel } from '../../lib/wheel'
 import { Emoji, fluentizeElement } from '../../ui/Emoji'
-import { plural } from '../wheel/nodeLook'
 
 gsap.registerPlugin(useGSAP, MotionPathPlugin)
 
@@ -403,8 +402,9 @@ export function Hand({
             <span className="hand-emoji" aria-hidden="true">
               <Emoji char={subject.emoji ?? '🏷️'} />
             </span>
-            <span className="hand-kind" aria-hidden="true">
-              {counts ? countText(counts[subject.id] ?? 0, side === 'middle') : '\u00a0'}
+            <span className="hand-count" aria-hidden="true">
+              <ApertureIcon />
+              {counts?.[subject.id] ?? (counts ? 0 : '')}
             </span>
             {shiny && (
               <>
@@ -426,11 +426,11 @@ export function Hand({
   )
 }
 
-/**
- * Gravé en bas de la carte (demande du 07/12) : les photos déjà triées de ce sujet. En court sur
- * les côtés, où la carte voisine cacherait le nombre.
- */
-function countText(count: number, full: boolean): string {
-  if (count === 0) return 'Nouveau'
-  return full ? plural(count, 'photo') : `×${count}`
+/** Le diaphragme d'un objectif photo, devant le nombre de photos : plein et simple, il se gaufre bien. */
+function ApertureIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M16.27 10.8 22.35 14.31A10.6 10.6 0 0 1 16.27 21.7ZM15.17 15.1V22.11A10.6 10.6 0 0 1 5.74 20.55ZM10.9 16.3 4.83 19.81A10.6 10.6 0 0 1 1.46 10.85ZM7.73 13.2 1.65 9.69A10.6 10.6 0 0 1 7.73 2.3ZM8.83 8.9V1.89A10.6 10.6 0 0 1 18.26 3.45ZM13.1 7.7 19.17 4.19A10.6 10.6 0 0 1 22.54 13.15Z" />
+    </svg>
+  )
 }

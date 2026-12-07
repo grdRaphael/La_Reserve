@@ -2207,35 +2207,48 @@ h1 {
   }
 }
 
-/* Le nombre de photos en bas, gravé ; sur les côtés, du côté qui reste visible. */
-.hand-kind {
-  align-self: stretch;
+/*
+ * Le nombre de photos en bas, gaufré : de la couleur de la carte en plus clair, une arête de
+ * lumière en haut et son ombre en bas. Sur les côtés, du côté qui reste visible.
+ */
+.hand-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   justify-self: stretch;
-  padding: 3px 12px 10px;
-  overflow: hidden;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-align: center;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0.78;
-  text-shadow:
-    0 1px 0 rgb(255 255 255 / 0.2),
-    0 -1px 0 rgb(0 0 0 / 0.3);
+  gap: 5px;
+  padding: 2px 12px 10px;
+  color: color-mix(in srgb, var(--card-color) 42%, #fff);
+  font-size: 17px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  filter: drop-shadow(0 -0.7px 0.2px rgb(255 255 255 / 0.9)) drop-shadow(0 1.5px 0.8px rgb(0 0 0 / 0.6));
 }
 
-.hand-card.left .hand-kind {
-  text-align: left;
+.hand-count svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
 }
 
-.hand-card.right .hand-kind {
-  text-align: right;
+/* Un peu plus petit sur les côtés : trois chiffres y tiennent en entier. */
+.hand-card:is(.left, .right) .hand-count {
+  gap: 4px;
+  font-size: 15px;
 }
 
-.hand-card.light .hand-kind {
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.5);
+.hand-card:is(.left, .right) .hand-count svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hand-card.left .hand-count {
+  justify-content: flex-start;
+}
+
+.hand-card.right .hand-count {
+  justify-content: flex-end;
 }
 
 .hand-label {
@@ -2276,7 +2289,7 @@ h1 {
 /* La coche et l'étoile, au-dessus du nombre de photos. */
 .hand-check {
   position: absolute;
-  bottom: 28px;
+  bottom: 34px;
   right: 7px;
   display: grid;
   place-items: center;
@@ -2354,7 +2367,7 @@ h1 {
 
 .hand-sparkle {
   position: absolute;
-  bottom: 27px;
+  bottom: 33px;
   left: 7px;
   font-size: 17px;
   line-height: 1;
