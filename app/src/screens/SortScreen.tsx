@@ -72,6 +72,7 @@ import {
 import { caseKey } from '../lib/wheelEdit'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
+import { VersionTag } from '../ui/VersionTag'
 import { GearIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
@@ -867,6 +868,7 @@ export function SortScreen({
         <button type="button" className="glass-round" onClick={onClose} aria-label="Retour à l'accueil">
           <CloseIcon />
         </button>
+        <VersionTag />
         <div className="sort-tools">
           <button
             type="button"

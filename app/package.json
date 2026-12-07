@@ -20,7 +20,7 @@
     "db:migrate:local": "wrangler d1 migrations apply reserve-db --local",
     "db:migrate:preview": "wrangler d1 migrations apply reserve-db-test --remote --env preview",
     "db:migrate:prod": "wrangler d1 migrations apply reserve-db --remote",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "HIDE_VERSION=1 npm run build && wrangler deploy",
     "deploy:preview": "npm run build && wrangler deploy --env preview"
   },
   "dependencies": {

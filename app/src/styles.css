@@ -223,6 +223,28 @@ h1 {
   padding: max(env(safe-area-inset-top), 10px) 14px 6px;
 }
 
+/* Le numéro de version, au milieu entre la croix et le retour en arrière. */
+.version-tag {
+  flex: 1;
+  min-width: 0;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.version-tag button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: #2b1a5c;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .sort-pill {
   flex: 1;
   min-width: 0;
