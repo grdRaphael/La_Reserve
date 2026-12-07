@@ -343,7 +343,24 @@ h1 {
 .sort-controls {
   display: grid;
   gap: 10px;
-  padding: 6px 12px max(env(safe-area-inset-bottom), 10px);
+  padding: 6px 12px max(env(safe-area-inset-bottom), 4px);
+}
+
+/*
+ * La main descend vers le bas de l'écran (retour du 07/12) : un peu dans Safari ou Chrome,
+ * où la barre d'adresse reste la limite ; jusqu'au bord une fois l'app installée sur l'écran
+ * d'accueil, les cartes glissant sous la barre de l'iPhone comme une main qu'on tient.
+ */
+:root {
+  --hand-floor: 18px;
+}
+
+:root[data-display="app"] {
+  --hand-floor: 4px;
+}
+
+:root[data-display="app"] .sort-controls {
+  padding-bottom: 0;
 }
 
 .sort-question {
@@ -1692,7 +1709,7 @@ h1 {
 
 .hand {
   position: relative;
-  height: calc(var(--card-h, 124px) + 40px);
+  height: calc(var(--card-h, 124px) + var(--hand-floor) + 10px);
   touch-action: none;
 }
 
@@ -1700,7 +1717,7 @@ h1 {
 .hand-card {
   position: absolute;
   left: 50%;
-  bottom: 30px;
+  bottom: var(--hand-floor);
   display: grid;
   /* Le nom en haut, comme le coin d'une carte à jouer : visible même quand elles se chevauchent.
      En bas, sa famille (Animaux, Paysages…), comme la ligne de type d'une carte à collectionner. */
@@ -3602,7 +3619,7 @@ img.emoji-3d {
 }
 
 .sort-deck.with-dial {
-  --dial-room: 104px;
+  --dial-room: 114px;
 }
 
 .sort-deck .sort-card {
@@ -3635,15 +3652,15 @@ img.emoji-3d {
      sur toute la largeur de l'écran, pour régler au pouce (retour du 07/12). */
   display: grid;
   grid-template-columns: 44px 1fr 44px;
-  grid-template-rows: 40px 46px;
+  grid-template-rows: 40px 56px;
   align-items: center;
   /* Jusqu'aux bords de l'écran (les 10 px de marge de la zone), sans élargir la colonne. */
   justify-self: stretch;
-  height: 86px;
+  height: 96px;
   margin: 0 -10px;
   padding: 0 10px;
   /* Juste sous la photo : son bas, plus 12 px d'air. */
-  translate: 0 calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + 12px + 43px);
+  translate: 0 calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + 12px + 48px);
   pointer-events: auto;
 }
 
@@ -3698,7 +3715,7 @@ img.emoji-3d {
   position: relative;
   grid-column: 1 / -1;
   grid-row: 2;
-  height: 46px;
+  height: 56px;
   /* D'un bord à l'autre de l'écran. */
   margin: 0 -10px;
   overflow: hidden;
@@ -3707,8 +3724,8 @@ img.emoji-3d {
   outline-offset: 3px;
   border-radius: 8px;
   /* Les graduations s'effacent vers les bords, comme une bague qui tourne. */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
 }
 
 .dial-ruler:active {
@@ -3726,9 +3743,9 @@ img.emoji-3d {
 
 .dial-tooth {
   position: absolute;
-  top: 15px;
+  top: 19px;
   width: 1.5px;
-  height: 14px;
+  height: 18px;
   margin-left: -0.75px;
   border-radius: 1px;
   background: rgb(255 255 255 / 0.5);
@@ -3739,9 +3756,9 @@ img.emoji-3d {
 }
 
 .dial-tooth.major {
-  top: 8px;
-  width: 2px;
-  height: 30px;
+  top: 9px;
+  width: 2.5px;
+  height: 38px;
   margin-left: -1px;
   background: #fff;
 }

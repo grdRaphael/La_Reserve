@@ -615,6 +615,8 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const stageHandlers = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (!queue.getState().current || flying.current || wheel) return
+      // Seulement sur la photo (retour du 07/12) : un doigt qui rate la règle ne lance rien.
+      if (!onTopPhoto(event.clientX, event.clientY)) return
       capturePointer(event)
       const started: Gesture = {
         x: event.clientX,
@@ -1214,6 +1216,21 @@ function SortCard({
       />
       {children}
     </div>
+  )
+}
+
+/** Marge autour de la photo où un geste compte encore, en pixels (un pouce déborde un peu). */
+const PHOTO_SLOP = 10
+
+/** Le doigt est-il posé sur la photo du dessus (et pas à côté, sur la règle ou les compteurs) ? */
+function onTopPhoto(x: number, y: number): boolean {
+  const box = document.querySelector('.sort-card.on-top')?.getBoundingClientRect()
+  if (!box) return false
+  return (
+    x >= box.left - PHOTO_SLOP &&
+    x <= box.right + PHOTO_SLOP &&
+    y >= box.top - PHOTO_SLOP &&
+    y <= box.bottom + PHOTO_SLOP
   )
 }
 

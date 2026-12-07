@@ -14,7 +14,7 @@ import { tick, wakeSound } from '../../lib/haptics'
 import { CropIcon, EyeIcon, FocusIcon, MotionIcon, MountainIcon, SunIcon } from './Icons'
 
 /** Écart entre deux crans de la règle, en pixels : large, pour régler au pouce sans viser. */
-const STOP_PX = 112
+const STOP_PX = 128
 /** Graduations entre deux crans : un petit clic à chacune. */
 const MINOR = 8
 /** Graduations dessinées au-delà des bouts, qui s'effacent. */

@@ -22,6 +22,7 @@
     "src/lib/sortFlow.ts",
     "src/lib/usePhotoTools.ts",
     "src/lib/dial.ts",
+    "src/lib/displayMode.ts",
     "src/lib/subjectSuggestions.ts",
     "src/lib/quickTags.ts",
     "src/lib/history.ts",
