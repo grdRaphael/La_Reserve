@@ -42,6 +42,7 @@ import { DEFAULT_SPOTS, freeSpot } from '../lib/throw'
 import { useAiMode } from '../lib/useAiMode'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
+import { usePhotoTools } from '../lib/usePhotoTools'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
 import { useWheelConfig } from '../lib/useWheelConfig'
@@ -61,7 +62,6 @@ import {
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
 import { ArcWheel } from './sort/ArcWheel'
-import { AspectChips, AspectRing } from './sort/AspectRing'
 import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
@@ -70,6 +70,7 @@ import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
+import { AspectChips, PhotoDial } from './sort/PhotoDial'
 import { PhotoTags } from './sort/PhotoTags'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
@@ -179,9 +180,11 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const screen = useRef<HTMLElement>(null)
-  /** L'outil de la bague (mise au point, cadrage…), changé par le bouton appareil photo. */
+  /** Les outils de la règle photo (choisis dans « Ma roue › Photo ») et celui affiché. */
+  const photoTools = usePhotoTools()
+  const dialTools = ASPECT_TOOLS.filter((tool) => photoTools.tools.includes(tool.id))
   const [toolIndex, setToolIndex] = useState(0)
-  const aspectTool = ASPECT_TOOLS[toolIndex] ?? FOCUS_TOOL
+  const aspectTool = dialTools[toolIndex % Math.max(1, dialTools.length)] ?? FOCUS_TOOL
   /** Tutoriel de la première ouverture, à la place de la ligne d'aide (retour du 07/12). */
   const [showTutorial, setShowTutorial] = useState(() => !tutorialDone())
   const [zooming, setZooming] = useState(false)
@@ -861,9 +864,9 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         </div>
       </header>
 
-      {/* Le score de la partie en haut, comme une barre de progression (retour du 07/12). */}
+      {/* Le score de la partie en haut : les deux tas, écartées à gauche, gardées à droite. */}
       {session && isActive(session) && (
-        <SessionBar kept={session.done - session.rejected} rejected={session.rejected} />
+        <SessionPiles kept={session.done - session.rejected} rejected={session.rejected} />
       )}
 
       <div className="sort-stage" ref={stage} {...stageHandlers}>
@@ -873,7 +876,11 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
             <span>{look.label}</span>
           </p>
         )}
-        <div className="sort-deck">
+        {/* La règle photo juste sous la photo : le paquet lui garde sa place (retour du 07/12). */}
+        <div
+          className={current && draft ? 'sort-deck with-dial' : 'sort-deck'}
+          style={{ '--ratio': photoRatio(current) } as CSSProperties}
+        >
           {cards.map((photo) => {
             const onTop = photo.id === state.current?.id
             return (
@@ -905,6 +912,31 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
               </SortCard>
             )
           })}
+          {current && draft && (
+            <PhotoDial
+              tool={aspectTool}
+              tools={dialTools}
+              sound={photoTools.sound}
+              index={stopIndex(aspectTool, {
+                sharpness: draft.sharpness,
+                tagId: draft.aspects?.[aspectTool.id] ?? null,
+              })}
+              onNextTool={() => setToolIndex((index) => (index + 1) % dialTools.length)}
+              onChange={(stop) =>
+                setDraft((previous) => {
+                  if (!previous) return previous
+                  if (aspectTool.id === FOCUS_TOOL.id)
+                    return { ...previous, sharpness: FOCUS_SHARPNESS[stop] ?? 3 }
+                  return setAspect(previous, aspectTool.id, aspectTool.stops[stop]?.tagId ?? null)
+                })
+              }
+              onTurn={
+                aspectTool.id === FOCUS_TOOL.id
+                  ? (blur) => screen.current?.style.setProperty('--focus-blur', `${blur.toFixed(1)}px`)
+                  : undefined
+              }
+            />
+          )}
         </div>
         {wheel && fan && (wheelStyle === 'arc' || wheelStyle === 'arc-glass') && (
           <ArcWheel
@@ -998,29 +1030,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       )}
 
       <footer className="sort-controls">
-        {current && draft && (
-          <AspectRing
-            tool={aspectTool}
-            index={stopIndex(aspectTool, {
-              sharpness: draft.sharpness,
-              tagId: draft.aspects?.[aspectTool.id] ?? null,
-            })}
-            onNextTool={() => setToolIndex((index) => (index + 1) % ASPECT_TOOLS.length)}
-            onChange={(stop) =>
-              setDraft((previous) => {
-                if (!previous) return previous
-                if (aspectTool.id === FOCUS_TOOL.id)
-                  return { ...previous, sharpness: FOCUS_SHARPNESS[stop] ?? 3 }
-                return setAspect(previous, aspectTool.id, aspectTool.stops[stop]?.tagId ?? null)
-              })
-            }
-            onTurn={
-              aspectTool.id === FOCUS_TOOL.id
-                ? (blur) => screen.current?.style.setProperty('--focus-blur', `${blur.toFixed(1)}px`)
-                : undefined
-            }
-          />
-        )}
         <Hand
           cards={hand}
           chosenIds={chosenIds}
@@ -1153,8 +1162,7 @@ function SortCard({
       .catch(() => onShown(photo))
   }, [onTop, onShown, photo])
 
-  const ratio = photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 3 / 2
-  const style = { '--ratio': ratio } as CSSProperties
+  const style = { '--ratio': photoRatio(photo) } as CSSProperties
   if (onTop && offset && (offset.x !== 0 || offset.y !== 0)) {
     const angle = Math.max(-16, Math.min(16, offset.x / 18))
     style.transform = `translate(${offset.x}px, ${offset.y}px) rotate(${angle}deg)`
@@ -1177,18 +1185,64 @@ function SortCard({
   )
 }
 
-/** Barre de la partie (ticket n°30) : photos écartées à gauche, gardées à droite. */
-function SessionBar({ kept, rejected }: { kept: number; rejected: number }) {
-  const total = Math.max(1, kept + rejected)
+/** Largeur sur hauteur de la photo (3/2 tant qu'on ne la connaît pas). */
+function photoRatio(photo: { width: number; height: number } | null | undefined): number {
+  return photo && photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 3 / 2
+}
+
+/**
+ * Les deux tas de la partie (retour du 07/12, à la place de la barre) : les photos écartées
+ * s'empilent à gauche, les gardées à droite, du côté où on les lance. Le tas grandit et le
+ * compteur tourne comme celui d'un appareil argentique à chaque photo.
+ */
+function SessionPiles({ kept, rejected }: { kept: number; rejected: number }) {
   return (
-    <div className="session-bar" role="img" aria-label={`${kept} gardée(s), ${rejected} écartée(s)`}>
-      <span className="session-bar-count rejected">✕ {rejected}</span>
-      <span className="session-bar-track">
-        <span className="session-bar-rejected" style={{ flexGrow: rejected / total }} />
-        <span className="session-bar-kept" style={{ flexGrow: kept / total }} />
-      </span>
-      <span className="session-bar-count kept">{kept} ✓</span>
+    <div className="session-piles" role="img" aria-label={`${kept} gardée(s), ${rejected} écartée(s)`}>
+      <Pile side="rejected" count={rejected} label="Écartées" />
+      <Pile side="kept" count={kept} label="Gardées" />
     </div>
+  )
+}
+
+function Pile({ side, count, label }: { side: 'kept' | 'rejected'; count: number; label: string }) {
+  const sheets = Math.min(3, count)
+  return (
+    <span className={`pile ${side}`} aria-hidden="true">
+      <span className="pile-stack">
+        {Array.from({ length: Math.max(1, sheets) }, (_, index) => (
+          <span
+            // La feuille du dessus change de clé à chaque photo : elle retombe sur le tas.
+            key={index === sheets - 1 ? `top-${count}` : index}
+            className={count === 0 ? 'pile-sheet empty' : 'pile-sheet'}
+            style={{ '--i': index } as CSSProperties}
+          />
+        ))}
+        <span className="pile-badge">{side === 'kept' ? '✓' : '✕'}</span>
+      </span>
+      <span className="pile-text">
+        <RollingNumber value={count} />
+        <small>{label}</small>
+      </span>
+    </span>
+  )
+}
+
+/** Un compteur à rouleaux : chaque chiffre défile jusqu'à sa valeur. */
+function RollingNumber({ value }: { value: number }) {
+  const digits = String(Math.max(0, value)).split('')
+  return (
+    <span className="rolling">
+      {digits.map((digit, index) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: la clé est le rang du chiffre (unités, dizaines…) : il roule au lieu de réapparaître.
+          key={digits.length - index}
+          className="rolling-digit"
+          style={{ '--digit': Number(digit) } as CSSProperties}
+        >
+          <span className="rolling-strip">0123456789</span>
+        </span>
+      ))}
+    </span>
   )
 }
 

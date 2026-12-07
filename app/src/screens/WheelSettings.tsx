@@ -39,6 +39,7 @@ import { BottomSheet } from './wheel/BottomSheet'
 import { CustomCaseForm, type CustomKind, DEFAULT_CUSTOM_EMOJI } from './wheel/CustomCaseForm'
 import { FolderForm } from './wheel/FolderForm'
 import { type NodeLook, nodeLook } from './wheel/nodeLook'
+import { PhotoToolsPicker } from './wheel/PhotoToolsPicker'
 import { WheelStylePicker } from './wheel/WheelStylePicker'
 
 /** Marge pour une case et son nom courbé (comme fitAnchor). */
@@ -98,6 +99,7 @@ type Sheet =
   | { kind: 'edit-tag'; id: string }
   | { kind: 'style' }
   | { kind: 'ai' }
+  | { kind: 'photo' }
 
 type TrayTab = 'tags' | 'subjects' | 'more'
 
@@ -565,11 +567,29 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
         <span className="wheel-saved" aria-live="polite">
           {pending ? 'Envoi…' : 'Enregistré'}
         </span>
-        <button type="button" className="wheel-style-open" onClick={() => setSheet({ kind: 'style' })}>
-          <Emoji char="🎨" /> Style
+        <button
+          type="button"
+          className="wheel-style-open"
+          aria-label="Style"
+          onClick={() => setSheet({ kind: 'style' })}
+        >
+          <Emoji char="🎨" /> <span className="wheel-style-label">Style</span>
         </button>
-        <button type="button" className="wheel-style-open" onClick={() => setSheet({ kind: 'ai' })}>
-          <Emoji char="✨" /> IA
+        <button
+          type="button"
+          className="wheel-style-open"
+          aria-label="IA"
+          onClick={() => setSheet({ kind: 'ai' })}
+        >
+          <Emoji char="✨" /> <span className="wheel-style-label">IA</span>
+        </button>
+        <button
+          type="button"
+          className="wheel-style-open"
+          aria-label="Photo"
+          onClick={() => setSheet({ kind: 'photo' })}
+        >
+          <Emoji char="📸" /> <span className="wheel-style-label">Photo</span>
         </button>
       </header>
 
@@ -1024,6 +1044,12 @@ export function WheelSettings({ onClose, onOpenList }: { onClose: () => void; on
               setNotice({ text: `IA : « ${label} ». Essaie-la au tri.`, undo: null })
             }}
           />
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'photo' && (
+        <BottomSheet title="Réglages de la photo" onClose={() => setSheet(null)}>
+          <PhotoToolsPicker />
         </BottomSheet>
       )}
 

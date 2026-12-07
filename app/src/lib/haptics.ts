@@ -1,58 +1,61 @@
 /**
- * Petits « clics » sous le doigt quand les dents de la bague passent (retour du 07/12).
- *
- * Android : l'API Vibration. iPhone : Apple ne donne pas de vibration aux pages web ; l'astuce
- * connue est de basculer un interrupteur caché (`<input type="checkbox" switch>`, qui vibre
- * depuis Safari 17.4). Elle marche jusqu'à iOS 26.4 ; depuis iOS 26.5, seul un vrai toucher
- * du doigt sur l'interrupteur vibre, plus un clic lancé par le code : sur ces versions, la
- * bague tourne sans vibrer (aucune erreur). Pour les boutons, voir `hapticTrigger`
- * (bibliothèque ios-haptics), qui place l'interrupteur sous le doigt.
+ * La sensation des dents de la règle (retours du 07/12), de trois façons :
+ * - la vibration : Android (API Vibration) à chaque graduation. Sur iPhone, Apple ne la donne
+ *   qu'à un vrai toucher du doigt sur un interrupteur (iOS 26.5 et plus) : la bibliothèque
+ *   ios-haptics en place un sous les boutons, et toucher le bord de la règle avance d'un cran ;
+ * - un cliquetis très léger, comme une bague d'objectif (coupable dans « Ma roue › Photo ») ;
+ * - un petit rebond du repère et du nom du cran (dans la règle elle-même).
  * https://github.com/flarum/framework/issues/4694
  */
 
-/** Pas plus d'un clic toutes les 35 ms : au-delà, le téléphone les confond. */
-const MIN_GAP_MS = 35
+/** Pas plus d'un clic toutes les 30 ms : au-delà, on les confond. */
+const MIN_GAP_MS = 30
 
 let last = 0
-let label: HTMLLabelElement | null = null
+let audio: AudioContext | null = null
 
-function isIos(): boolean {
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  )
-}
+type AudioSessionNavigator = Navigator & { audioSession?: { type: string } }
 
-function iosSwitch(): HTMLLabelElement {
-  if (label) return label
-  label = document.createElement('label')
-  label.setAttribute('aria-hidden', 'true')
-  Object.assign(label.style, {
-    position: 'fixed',
-    width: '1px',
-    height: '1px',
-    overflow: 'hidden',
-    opacity: '0',
-    pointerEvents: 'none',
-  })
-  const input = document.createElement('input')
-  input.type = 'checkbox'
-  input.setAttribute('switch', '')
-  input.tabIndex = -1
-  label.append(input)
-  document.body.append(label)
-  return label
-}
-
-/** Un clic léger, comme une dent de la bague qui passe. */
-export function tick() {
-  const now = performance.now()
-  if (now - last < MIN_GAP_MS) return
-  last = now
-  if (typeof navigator === 'undefined') return
-  if ('vibrate' in navigator) {
-    navigator.vibrate(4)
-    return
+/**
+ * À appeler au début d'un geste : le navigateur n'autorise le son qu'après un toucher.
+ * « ambient » : le son respecte le mode silencieux de l'iPhone et ne coupe pas la musique.
+ */
+export function wakeSound() {
+  if (typeof window === 'undefined' || !('AudioContext' in window)) return
+  try {
+    const session = (navigator as AudioSessionNavigator).audioSession
+    if (session) session.type = 'ambient'
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') void audio.resume()
+  } catch {
+    audio = null
   }
-  if (isIos()) iosSwitch().click()
+}
+
+/** Un clic mécanique : un souffle de bruit de quelques millisecondes, filtré dans l'aigu. */
+function click(strong: boolean) {
+  if (audio?.state !== 'running') return
+  const length = Math.floor(audio.sampleRate * 0.006)
+  const buffer = audio.createBuffer(1, length, audio.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3
+  const source = audio.createBufferSource()
+  source.buffer = buffer
+  const filter = audio.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.value = strong ? 2400 : 4200
+  filter.Q.value = 1.2
+  const gain = audio.createGain()
+  gain.gain.value = strong ? 0.22 : 0.08
+  source.connect(filter).connect(gain).connect(audio.destination)
+  source.start()
+}
+
+/** Une graduation qui passe (strong : un cran de la règle). */
+export function tick({ strong = false, sound = true }: { strong?: boolean; sound?: boolean } = {}) {
+  const now = performance.now()
+  if (!strong && now - last < MIN_GAP_MS) return
+  last = now
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate(strong ? 12 : 4)
+  if (sound) click(strong)
 }

@@ -66,11 +66,57 @@ export function ExpandIcon(props: IconProps) {
 }
 
 /** Appareil photo : le bouton qui change l'outil de la bague. */
-export function CameraIcon(props: IconProps) {
+/** Outils de la règle photo (retour du 07/12), dessinés comme les réglages de l'app Photos. */
+export function FocusIcon(props: IconProps) {
   return (
     <Svg {...props}>
-      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" />
-      <circle cx="12" cy="13" r="3.5" />
+      <path d="M4 9V5a1 1 0 011-1h4M15 4h4a1 1 0 011 1v4M20 15v4a1 1 0 01-1 1h-4M9 20H5a1 1 0 01-1-1v-4" />
+      <circle cx="12" cy="12" r="2.2" />
+    </Svg>
+  )
+}
+
+export function CropIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 2v14a2 2 0 002 2h14" />
+      <path d="M18 22V8a2 2 0 00-2-2H2" />
+    </Svg>
+  )
+}
+
+export function EyeIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </Svg>
+  )
+}
+
+export function MotionIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="16" cy="12" r="4" />
+      <path d="M3 8h6M2 12h6M3 16h6" />
+    </Svg>
+  )
+}
+
+export function SunIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </Svg>
+  )
+}
+
+export function MountainIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 20l7-11 4 6 3-4 6 9z" />
+      <circle cx="17" cy="5.5" r="1.8" />
     </Svg>
   )
 }
