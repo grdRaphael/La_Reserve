@@ -1969,6 +1969,9 @@ h1 {
   inset: 0;
   overflow: hidden;
   border-radius: inherit;
+  /* Safari ne découpe pas aux coins arrondis un reflet animé (calque à part) : on le découpe
+     nous-mêmes, sinon ses coins carrés dépassent de la carte (retour du 07/12). */
+  clip-path: inset(0 round 18px);
   pointer-events: none;
   /* Le film arc-en-ciel d'une carte rare, qui ondule doucement. */
   background: repeating-linear-gradient(
