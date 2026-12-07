@@ -67,7 +67,7 @@ export function nodeLook(
     }
   }
   if (node.type === 'search') {
-    return { emoji: '⌨️', label: 'Chercher', color: '#8D99AE', detail: 'Trouver un tag au clavier' }
+    return { emoji: '🔍', label: 'Chercher', color: '#8D99AE', detail: 'Trouver un tag par son nom' }
   }
   const tag =
     node.type === 'subject'

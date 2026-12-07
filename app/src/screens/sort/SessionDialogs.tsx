@@ -1,4 +1,4 @@
-import { SESSION_GOALS, type SessionGoal, type SortSession, topSubjects } from '../../lib/session'
+import { goalsFor, type SessionGoal, type SortSession, topSubjects } from '../../lib/session'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { Emoji } from '../../ui/Emoji'
 
@@ -14,22 +14,27 @@ export function SessionStart({
   onStart: (goal: SessionGoal) => void
   onClose: () => void
 }) {
+  const goals = goalsFor(remaining)
+  const many = remaining > 1
   return (
     <div className="session-dialog" role="dialog" aria-label="Nouvelle partie">
       <p className="celebration-emoji" aria-hidden="true">
         <Emoji char="🦁" />
       </p>
       <h2>Une petite partie ?</h2>
-      <p className="session-sub">{remaining} photos t'attendent. Combien pour cette fois ?</p>
+      <p className="session-sub">
+        {remaining > 0 && `${remaining} photo${many ? 's' : ''} t'attend${many ? 'ent' : ''}. `}
+        {goals.length > 1 && 'Combien pour cette fois ?'}
+      </p>
       <div className="session-goals">
-        {SESSION_GOALS.map((goal) => (
+        {goals.map((goal) => (
           <button
             key={String(goal)}
             type="button"
-            className={goal === lastGoal ? 'session-goal preferred' : 'session-goal'}
+            className={goal === lastGoal || goals.length === 1 ? 'session-goal preferred' : 'session-goal'}
             onClick={() => onStart(goal)}
           >
-            {goal === null ? 'Sans limite' : `${goal} photos`}
+            {goal !== null ? `${goal} photos` : goals.length > 1 ? 'Sans limite' : "C'est parti"}
           </button>
         ))}
       </div>

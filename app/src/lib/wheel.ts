@@ -212,7 +212,7 @@ export function wheelLabel(item: WheelItem): string {
 export function wheelEmoji(item: WheelItem): string {
   if (item.kind === 'subject') return item.subject.emoji ?? '🏷️'
   if (item.kind === 'more') return '➕'
-  if (item.kind === 'search') return '⌨️'
+  if (item.kind === 'search') return '🔍'
   if (item.kind === 'back') return '↩︎'
   if (item.kind === 'close') return '✕'
   if (item.kind === 'quick') return item.tag.emoji ?? '🏷️'

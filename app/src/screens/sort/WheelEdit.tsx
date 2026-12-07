@@ -474,7 +474,7 @@ export function WheelEdit({
                 >
                   {face(
                     {
-                      label: plus ? 'Ajouter' : 'Réglages',
+                      label: plus ? 'Ajouter' : 'Dossiers et tags',
                       color: TOOL_COLOR,
                       icon: <Icon size={Math.round(size * 0.5)} />,
                     },
@@ -656,7 +656,10 @@ export function WheelEdit({
         save={save}
         onEdit={setTask}
       />
-      {toast}
+      {/* Juste au-dessus des tags du tiroir : il ne cache ni le titre ni les bulles. */}
+      <div className="wheel-edit-notice" style={{ '--drawer': `${frame.drawer}px` } as CSSProperties}>
+        {toast}
+      </div>
     </>,
     document.body,
   )

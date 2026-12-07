@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   countPhoto,
+  goalsFor,
   isActive,
   isFinished,
   SESSION_IDLE_MS,
@@ -47,5 +48,18 @@ describe('sessions courtes (ticket n°29)', () => {
     let done = startSession(1, 0, 0)
     done = countPhoto(done, kept([]), 1)
     expect(isActive(done, 2)).toBe(false)
+  })
+})
+
+describe('choix du début de partie (revue du 07/12)', () => {
+  it('ne propose que des nombres possibles avec ce qu’il reste', () => {
+    expect(goalsFor(4700)).toEqual([10, 20, 50, null])
+    expect(goalsFor(33)).toEqual([10, 20, null])
+    expect(goalsFor(10)).toEqual([null])
+    expect(goalsFor(1)).toEqual([null])
+  })
+
+  it('propose tout tant qu’on ne sait pas combien il reste', () => {
+    expect(goalsFor(0)).toEqual([10, 20, 50, null])
   })
 })

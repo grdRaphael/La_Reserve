@@ -117,7 +117,7 @@ export function addChips({
     )
   const others = [
     chip({ type: 'tags' }, { emoji: '🏷️', label: CUSTOM_LABEL, color: '#9D7BD8', folder: true }),
-    chip({ type: 'search' }, { emoji: '⌨️', label: 'Chercher', color: '#8D99AE' }),
+    chip({ type: 'search' }, { emoji: '🔍', label: 'Chercher', color: '#8D99AE' }),
   ]
   return { tags, groups, folders, others }
 }

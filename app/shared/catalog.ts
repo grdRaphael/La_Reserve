@@ -30,7 +30,7 @@ export const CATEGORIES: readonly Category[] = [
   { id: 'landscapes', label: 'Paysages', emoji: '🏞️', color: '#4C956C' },
   { id: 'humans', label: 'Humains', emoji: '🧑🏾', color: '#E76F51' },
   { id: 'life', label: 'Scènes de vie', emoji: '🛖', color: '#9C6644' },
-  { id: 'details', label: 'Détails et objets', emoji: '🔍', color: '#6D597A' },
+  { id: 'details', label: 'Détails et objets', emoji: '🍃', color: '#6D597A' },
   { id: 'other', label: 'Autre', emoji: '✨', color: '#8D99AE' },
 ]
 

@@ -7,6 +7,11 @@
 export type SessionGoal = number | null
 export const SESSION_GOALS: readonly SessionGoal[] = [10, 20, 50, null]
 
+/** Les parties possibles avec ce qu'il reste à trier (tant qu'on ne le sait pas : toutes). */
+export function goalsFor(remaining: number): SessionGoal[] {
+  return SESSION_GOALS.filter((goal) => goal === null || remaining <= 0 || goal < remaining)
+}
+
 /** Après 6 h sans trier, la partie est considérée comme finie : on en propose une nouvelle. */
 export const SESSION_IDLE_MS = 6 * 60 * 60 * 1000
 

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { Offset } from '../../lib/wheel'
-import { FolderPlusIcon, PlusIcon, TagIcon } from '../settings/SettingsIcons'
+import { FolderPlusIcon, ListIcon, TagIcon } from '../settings/SettingsIcons'
 
 /** Le petit menu du « + », comme celui de l'écran d'accueil de l'iPhone (retour du 07/12). */
 /** Largeur du menu et hauteur d'une ligne (voir .plus-menu). */
@@ -52,7 +52,7 @@ export function PlusMenu({
     <>
       <button type="button" className="plus-out" aria-label="Fermer le menu" onClick={onClose} />
       <div className="plus-menu" style={place} role="menu">
-        {onAdd && item('Ajouter', <PlusIcon size={22} />, onAdd)}
+        {onAdd && item('Choisir dans la liste', <ListIcon size={22} />, onAdd)}
         {onFolder && item('Créer un dossier', <FolderPlusIcon size={22} />, onFolder)}
         {item('Créer un tag', <TagIcon size={22} />, onTag)}
       </div>
