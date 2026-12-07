@@ -54,6 +54,7 @@ export function BubbleEditor({
         initial={folder ?? NEW_FOLDER}
         placeholder={folder?.label ?? 'Nouveau dossier'}
         maxLength={30}
+        folder
         onPreview={onPreview}
         onCancel={onClose}
         onDone={({ label, emoji, color }) => {

@@ -29,7 +29,7 @@ import { BubbleEditor, type BubbleTask } from '../wheel/BubbleEditor'
 import type { BubbleFields } from '../wheel/BubbleSheet'
 import { CaseSheets, type Sheet } from '../wheel/CaseSheets'
 import { Library } from '../wheel/Library'
-import { nodeLook } from '../wheel/nodeLook'
+import { nodeLook, removedText } from '../wheel/nodeLook'
 import { PlusMenu } from '../wheel/PlusMenu'
 import { type TagStore, useWheelSaver } from '../wheel/useWheelSaver'
 import { plateGradient } from './ArcWheel'
@@ -261,9 +261,22 @@ export function WheelEdit({
     },
   })
 
-  const face = (label: string, emoji: string, color: string, position: Offset, key: string) =>
+  const face = (
+    label: string,
+    emoji: string,
+    color: string,
+    position: Offset,
+    key: string,
+    folder = false,
+  ) =>
     arc ? (
       <span className="wheel-edit-arc">
+        {folder && (
+          <span
+            className={wheelStyle === 'arc-glass' ? 'folder-plate is-frame' : 'folder-plate'}
+            aria-hidden="true"
+          />
+        )}
         {wheelStyle === 'arc-glass' ? (
           <span
             className="arc-bubble wheel-edit-tile"
@@ -285,6 +298,7 @@ export function WheelEdit({
         position={position}
         label={shortLabel(label)}
         emoji={emoji}
+        folder={folder}
       />
     )
 
@@ -357,7 +371,7 @@ export function WheelEdit({
                   className="edit-item draft"
                   style={{ ...at, '--item-color': look.color } as CSSProperties}
                 >
-                  {face(look.label, look.emoji, look.color, position, 'draft')}
+                  {face(look.label, look.emoji, look.color, position, 'draft', task?.kind === 'folder')}
                 </div>
               )
             }
@@ -407,7 +421,7 @@ export function WheelEdit({
                     aria-label={entry.node.type === 'folder' ? `Ouvrir ${look.label}` : look.label}
                     {...handlers(entry.index)}
                   >
-                    {face(look.label, look.emoji, look.color, position, nodeKey(entry.node))}
+                    {face(look.label, look.emoji, look.color, position, nodeKey(entry.node), look.folder)}
                   </button>
                   {!lifted && (
                     <button
@@ -420,7 +434,7 @@ export function WheelEdit({
                         else
                           save(
                             removeAt(config, path, entry.index),
-                            `« ${look.label} » retiré de la roue`,
+                            removedText(look.label, trail.at(-1)),
                             true,
                           )
                       }}
@@ -471,13 +485,9 @@ export function WheelEdit({
           title={trail.length > 0 ? `Ajouter dans « ${trail.at(-1)} »` : 'Ajouter à la roue'}
           {...chips}
           onAdd={(chip) =>
-            save(
-              chip.add(),
-              `« ${chip.look.label} » ${chip.elsewhere ? 'déplacé ici' : 'ajouté'}`,
-              chip.elsewhere,
-            )
+            save(chip.add(), `« ${chip.look.label} » ${chip.moves ? 'déplacé ici' : 'ajouté'}`, chip.moves)
           }
-          onRemove={(chip) => save(chip.remove(), `« ${chip.look.label} » retiré de la roue`, true)}
+          onRemove={(chip) => save(chip.remove(), removedText(chip.look.label, trail.at(-1)), true)}
           onClose={() => setPanel(null)}
         />
       )}

@@ -15,9 +15,23 @@ export function Group({ title, footer, children }: { title?: string; footer?: st
   )
 }
 
-/** La bulle de la roue en miniature, devant sa ligne. */
-export function Ball({ emoji, color }: { emoji: string; color: string }) {
+/** La bulle de la roue en miniature, devant sa ligne (dans un carré arrondi pour un dossier). */
+export function Ball({ emoji, color, folder }: { emoji: string; color: string; folder?: boolean }) {
   const ball = useBallStyle()
+  if (folder) {
+    return (
+      <span
+        className="settings-icon add-ball is-folder"
+        style={{ '--item-color': color } as CSSProperties}
+        aria-hidden="true"
+      >
+        <span className="folder-plate" />
+        <span className={`folder-ball ball ball-${ball}`}>
+          <Emoji char={emoji} className="fan-emoji" />
+        </span>
+      </span>
+    )
+  }
   return (
     <span
       className={`settings-icon add-ball ball ball-${ball}`}
@@ -55,6 +69,7 @@ export function MenuRow({
 }: {
   icon?: ReactNode
   tone?: 'green' | 'blue' | 'gray' | 'red'
+  /** Un dossier à ouvrir. */
   ball?: { emoji: string; color: string }
   label: string
   detail?: string
@@ -65,7 +80,7 @@ export function MenuRow({
   return (
     <button type="button" className="settings-row is-button" disabled={disabled} onClick={onClick}>
       {ball ? (
-        <Ball emoji={ball.emoji} color={ball.color} />
+        <Ball emoji={ball.emoji} color={ball.color} folder />
       ) : (
         <span className={`settings-icon is-${tone}`} aria-hidden="true">
           {icon}

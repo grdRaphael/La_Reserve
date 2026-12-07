@@ -1,9 +1,10 @@
 import type { WheelConfig } from '../../../shared/wheelConfig'
+import { wheelTrail } from '../../lib/wheel'
 import { allFolders, canMoveTo, childrenAt, moveTo, removeAt } from '../../lib/wheelEdit'
 import { Emoji } from '../../ui/Emoji'
 import { BottomSheet } from './BottomSheet'
 import type { BubbleTask } from './BubbleEditor'
-import { nodeLook } from './nodeLook'
+import { nodeLook, removedText } from './nodeLook'
 import type { Save, TagStore } from './useWheelSaver'
 
 /** La feuille ouverte : les options d'une bulle (`index` dans le dossier), ou où la ranger. */
@@ -123,11 +124,15 @@ export function CaseSheets({
           type="button"
           className="sort-link danger"
           onClick={() => {
-            save(removeAt(config, path, sheet.index), `« ${look.label} » retiré de la roue`, true)
+            save(
+              removeAt(config, path, sheet.index),
+              removedText(look.label, wheelTrail(config, path).at(-1)),
+              true,
+            )
             setSheet(null)
           }}
         >
-          <Emoji char="🗑" /> Retirer de la roue
+          <Emoji char="🗑" /> {path.length > 0 ? 'Retirer de ce dossier' : 'Retirer de la roue'}
         </button>
       </div>
     </BottomSheet>

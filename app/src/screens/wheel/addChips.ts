@@ -3,11 +3,13 @@ import { CATEGORIES } from '../../../shared/catalog'
 import { CUSTOM_LABEL, type WheelConfig, type WheelNode } from '../../../shared/wheelConfig'
 import { rankQuickTags } from '../../lib/quickTags'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
-import { wheelTrail } from '../../lib/wheel'
+import { collectedSubjects, wheelTrail } from '../../lib/wheel'
 import {
   addNode,
+  allFolders,
   canRestoreTo,
   childrenAt,
+  hideSubject,
   nodeKey,
   placementOf,
   removeAt,
@@ -36,17 +38,28 @@ export function addChips({
   counts: Record<string, number>
   tags: TagDto[]
 }) {
+  const autoHome = new Map<string, string[]>()
+  const folderPaths = new Map(allFolders(config).map(({ path: to, folder }) => [folder.id, to]))
+  for (const [id, list] of collectedSubjects({ config, subjects, quickTags: ranked })) {
+    const to = folderPaths.get(id)
+    if (to) for (const subject of list) autoHome.set(subject.id, to)
+  }
+
   /** Où en est cette bulle : ici (« − »), ailleurs ou nulle part (« + »). */
   const chip = (node: WheelNode, look: Chip['look'], photos = 0): Chip => {
     const key = nodeKey(node)
-    const placed = placementOf(config, key)
-    const here = placed?.join('/') === path.join('/')
+    const inFolder = (childrenAt(config, path) ?? []).some((item) => nodeKey(item) === key)
+    // Un tag peut aussi être arrivé tout seul dans le dossier de son thème.
+    const auto = node.type === 'subject' ? (autoHome.get(node.id) ?? null) : null
+    const placed = placementOf(config, key) ?? auto
+    const here = inFolder || auto?.join('/') === path.join('/')
     const folder = placed && wheelTrail(config, placed).at(-1)
+    const single = node.type === 'tags' || node.type === 'search'
     return {
       key,
       look,
       here,
-      elsewhere: placed !== null && !here,
+      moves: single && placed !== null && !here,
       status: here
         ? 'Déjà ici'
         : placed
@@ -56,8 +69,10 @@ export function addChips({
           : photos > 0
             ? plural(photos, 'photo')
             : '',
-      add: () => addNode(config, path, node),
+      // Arrivé tout seul ailleurs : il y garde sa place, en plus de celle-ci.
+      add: () => addNode(auto ? addNode(config, auto, node) : config, path, node),
       remove: () => {
+        if (!inFolder && node.type === 'subject') return hideSubject(config, node.id)
         const index = (childrenAt(config, path) ?? []).findIndex((item) => nodeKey(item) === key)
         return index < 0 ? config : removeAt(config, path, index)
       },
@@ -88,16 +103,16 @@ export function addChips({
     .map(
       (folder): Chip => ({
         key: nodeKey(folder),
-        look: folder,
+        look: { emoji: folder.emoji, label: folder.label, color: folder.color, folder: true },
         here: false,
-        elsewhere: false,
+        moves: false,
         status: folderDetail(folder),
         add: () => restoreFolder(config, path, folder.id),
         remove: () => config,
       }),
     )
   const others = [
-    chip({ type: 'tags' }, { emoji: '🏷️', label: CUSTOM_LABEL, color: '#9D7BD8' }),
+    chip({ type: 'tags' }, { emoji: '🏷️', label: CUSTOM_LABEL, color: '#9D7BD8', folder: true }),
     chip({ type: 'search' }, { emoji: '⌨️', label: 'Chercher', color: '#8D99AE' }),
   ]
   return { tags, groups, folders, others }

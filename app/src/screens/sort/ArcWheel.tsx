@@ -13,6 +13,7 @@ import { useBallStyle } from '../../lib/useBallStyle'
 import { useBubbleSize } from '../../lib/useBubbleSize'
 import {
   type FanSide,
+  isFolderItem,
   type Offset,
   type WheelItem,
   wheelColor,
@@ -225,6 +226,12 @@ export function ArcWheel({
             } as CSSProperties
             return (
               <div key={key} className={slot === aimed ? 'arc-item active' : 'arc-item'} style={style}>
+                {isFolderItem(item) && (
+                  <span
+                    className={skin === 'glass' ? 'folder-plate is-frame' : 'folder-plate'}
+                    aria-hidden="true"
+                  />
+                )}
                 <span className={`arc-bubble ball ball-${ball}`}>
                   {skin !== 'glass' && <Emoji char={wheelEmoji(item)} className="arc-emoji" />}
                   {applied && (

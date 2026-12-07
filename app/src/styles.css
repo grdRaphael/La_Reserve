@@ -1822,6 +1822,46 @@ h1 {
   font-size: calc(var(--bubble, 60px) * 0.62);
 }
 
+/*
+ * Un dossier (retour du 07/12) : sa bulle est posée dans un carré arrondi, comme les dossiers de
+ * l'iPhone. Un tag est une bulle seule.
+ */
+.folder-plate {
+  position: absolute;
+  inset: 0;
+  border-radius: 31%;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.36), rgb(255 255 255 / 0.1) 70%),
+    color-mix(in srgb, var(--item-color) 58%, rgb(46 40 66 / 0.72));
+  box-shadow:
+    0 10px 20px rgb(0 0 0 / 0.32),
+    inset 0 0 0 1.5px rgb(255 255 255 / 0.3);
+  pointer-events: none;
+}
+
+.folder-plate.fan-plate {
+  inset: 0 auto auto 0;
+  width: var(--bubble, 60px);
+  height: var(--bubble, 60px);
+  transform: translate(-50%, -50%);
+}
+
+/* En verre, la tuile est déjà carrée : le dossier a un cadre autour. */
+.folder-plate.is-frame {
+  inset: -3%;
+  background: none;
+  box-shadow: inset 0 0 0 2.5px rgb(255 255 255 / 0.75);
+}
+
+.folder-plate + .fan-bubble {
+  width: calc(var(--bubble, 60px) * 0.78);
+  height: calc(var(--bubble, 60px) * 0.78);
+}
+
+.folder-plate + .fan-bubble > .fan-emoji {
+  font-size: calc(var(--bubble, 60px) * 0.5);
+}
+
 /* Le nom, courbé autour de la case, du côté opposé au pouce. */
 .fan-ring {
   position: absolute;
@@ -2751,6 +2791,14 @@ img.emoji-3d {
 
 .arc-emoji {
   font-size: calc(var(--size) * 0.62);
+}
+
+.folder-plate:not(.is-frame) + .arc-bubble {
+  inset: 11%;
+}
+
+.folder-plate:not(.is-frame) + .arc-bubble > .arc-emoji {
+  font-size: calc(var(--size) * 0.5);
 }
 
 .arc-label {
@@ -3715,6 +3763,30 @@ label.settings-row:not(.is-locked):active {
   font-size: 25px;
 }
 
+.add-ball.is-folder {
+  background: none;
+}
+
+.add-ball .folder-plate,
+.add-ball .folder-ball {
+  box-shadow: none;
+}
+
+.add-ball .folder-plate {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+
+.folder-ball {
+  position: absolute;
+  inset: 10%;
+  display: grid;
+  place-items: center;
+}
+
+.folder-ball .fan-emoji {
+  font-size: 21px;
+}
+
 .add-scroll .settings-row.add-row,
 .library .settings-row.add-row {
   gap: 12px;
@@ -4014,6 +4086,16 @@ body:has(.wheel-edit) .sort-controls {
   justify-content: center;
 }
 
+/* Par-dessus la page « Dossiers et tags », sous son message. */
+.add-sheet-layer.is-over {
+  z-index: 202;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.add-sheet-layer.is-over .add-sheet {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
 .add-sheet-out {
   position: absolute;
   inset: 0;
@@ -4240,6 +4322,14 @@ body:has(.wheel-edit) .sort-controls {
 
 .bubble-ball .fan-emoji {
   font-size: 58px;
+}
+
+.folder-plate + .bubble-ball {
+  inset: 11%;
+}
+
+.folder-plate + .bubble-ball .fan-emoji {
+  font-size: 46px;
 }
 
 .bubble-pencil {

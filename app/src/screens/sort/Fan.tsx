@@ -4,6 +4,7 @@ import { useBallStyle } from '../../lib/useBallStyle'
 import {
   bubbleDiameter,
   FAN_ITEM,
+  isFolderItem,
   type Offset,
   shortLabel,
   type WheelItem,
@@ -160,6 +161,7 @@ export function Fan({
               label={shortLabel(wheelLabel(item))}
               emoji={wheelEmoji(item)}
               applied={applied}
+              folder={isFolderItem(item)}
               itemSize={itemSize}
             />
           )
@@ -238,13 +240,14 @@ export function Fan({
   )
 }
 
-/** Une case de la roue : la bille et son nom courbé autour (partagée avec « Ma roue »). */
+/** Une case de la roue : la bille et son nom courbé autour (partagée avec WheelEdit). */
 export function BubbleFace({
   pathId,
   position,
   label,
   emoji,
   applied = false,
+  folder = false,
   itemSize = FAN_ITEM,
 }: {
   pathId: string
@@ -253,6 +256,8 @@ export function BubbleFace({
   label: string
   emoji: string
   applied?: boolean
+  /** Un dossier : sa bulle est posée dans un carré arrondi. */
+  folder?: boolean
   itemSize?: number
 }) {
   const arc = labelArc(position, itemSize)
@@ -275,6 +280,7 @@ export function BubbleFace({
           </textPath>
         </text>
       </svg>
+      {folder && <span className="folder-plate fan-plate" aria-hidden="true" />}
       <span className={`fan-bubble ball ball-${ball}`}>
         <Emoji char={emoji} className="fan-emoji" />
         {applied && (

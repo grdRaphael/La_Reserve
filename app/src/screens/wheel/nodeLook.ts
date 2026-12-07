@@ -8,11 +8,17 @@ export type NodeLook = {
   label: string
   detail: string
   color: string
+  /** Un dossier (ou « Mes tags ») : sa bulle est posée dans un carré arrondi. */
+  folder?: boolean
   /** Tag qui n'existe plus (supprimé, masqué) : la bulle ne s'affiche pas au tri. */
   missing?: boolean
 }
 
 export const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`
+
+/** Le petit message d'une bulle retirée : de son dossier, ou de la première roue. */
+export const removedText = (label: string, folder?: string) =>
+  `« ${label} » retiré de ${folder ? `« ${folder} »` : 'la roue'}`
 
 /** « 5 dossiers · 23 tags » ; `extra` : les tags arrivés tout seuls. */
 export function folderDetail(folder: WheelFolder, extra = 0): string {
@@ -33,7 +39,13 @@ export function nodeLook(
   data: { subjects: SubjectOption[]; quickTags: TagDto[]; counts: Record<string, number> },
 ): NodeLook {
   if (node.type === 'folder') {
-    return { emoji: node.emoji, label: node.label, color: node.color, detail: folderDetail(node) }
+    return {
+      emoji: node.emoji,
+      label: node.label,
+      color: node.color,
+      detail: folderDetail(node),
+      folder: true,
+    }
   }
   if (node.type === 'tags') {
     return {
@@ -41,6 +53,7 @@ export function nodeLook(
       label: CUSTOM_LABEL,
       color: '#9D7BD8',
       detail: plural(data.quickTags.length, 'tag'),
+      folder: true,
     }
   }
   if (node.type === 'search') {

@@ -93,13 +93,26 @@ export const wheelConfigSchema = z
   })
   .superRefine((config, ctx) => {
     const seen = new Set<string>()
+    /** Un tag peut être dans plusieurs dossiers (retour du 07/12), mais une seule fois dans chacun. */
+    const checkTags = (nodes: WheelNode[]) => {
+      const here = new Set<string>()
+      for (const node of nodes) {
+        if (node.type === 'folder') checkTags(node.children)
+        if (node.type !== 'subject' && node.type !== 'tag') continue
+        const key = `${node.type}:${node.id}`
+        if (here.has(key)) ctx.addIssue({ code: 'custom', message: `Case en double : ${key}` })
+        here.add(key)
+      }
+    }
+    checkTags(config.root)
     let count = 0
     let deepest = 0
     walkWheel(config.root, (node, depth) => {
       count += 1
       deepest = Math.max(deepest, depth)
-      // Chaque case n'existe qu'une fois : un sujet garde toujours la même place.
-      const key = node.type === 'tags' || node.type === 'search' ? node.type : `${node.type}:${node.id}`
+      if (node.type === 'subject' || node.type === 'tag') return
+      // Les dossiers, « Mes tags » et « Chercher » n'existent qu'une fois.
+      const key = node.type === 'folder' ? `folder:${node.id}` : node.type
       if (seen.has(key)) ctx.addIssue({ code: 'custom', message: `Case en double : ${key}` })
       seen.add(key)
     })

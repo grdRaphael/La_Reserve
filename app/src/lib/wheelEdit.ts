@@ -15,7 +15,7 @@ import type { WheelItem } from './wheel'
  * ouverts depuis la roue de départ ([] = la roue de départ elle-même).
  */
 
-/** La clé qui rend une case unique : un sujet ou une étiquette n'est qu'à un seul endroit. */
+/** La clé d'une case : unique dans son dossier (un tag peut être dans plusieurs dossiers). */
 export function nodeKey(node: WheelNode): string {
   return node.type === 'tags' || node.type === 'search' ? node.type : `${node.type}:${node.id}`
 }
@@ -63,6 +63,11 @@ export function updateChildren(
   return { ...config, root: mapChildren(config.root, path, change) }
 }
 
+/** Un tag (fourni ou perso) : lui seul peut être dans plusieurs dossiers (retour du 07/12). */
+function isTag(node: WheelNode): boolean {
+  return node.type === 'subject' || node.type === 'tag'
+}
+
 /** Retire une case de partout où elle est (sans la marquer « retirée »). */
 function without(nodes: WheelNode[], key: string): WheelNode[] {
   return nodes
@@ -91,29 +96,32 @@ function subjectsIn(node: WheelNode): string[] {
 }
 
 /**
- * Ajoute une case à la fin d'un dossier. Un sujet ou une étiquette déjà ailleurs dans la
- * roue y est déplacé (chacun garde une seule place) ; un sujet retiré revient.
+ * Ajoute une case à la fin d'un dossier. Un tag déjà ailleurs y reste aussi ; « Mes tags » et
+ * « Chercher » n'ont qu'une place, ils sont déplacés. Un tag retiré de la roue revient.
  */
 export function addNode(config: WheelConfig, path: string[], node: WheelNode): WheelConfig {
-  const cleaned = node.type === 'folder' ? config : { ...config, root: without(config.root, nodeKey(node)) }
+  const key = nodeKey(node)
+  const single = node.type === 'tags' || node.type === 'search'
+  const cleaned = single ? { ...config, root: without(config.root, key) } : config
   const back = new Set(subjectsIn(node))
   return {
-    ...updateChildren(cleaned, path, (nodes) => [...nodes, node]),
+    ...updateChildren(cleaned, path, (nodes) => [...nodes.filter((item) => nodeKey(item) !== key), node]),
     hidden: config.hidden.filter((id) => !back.has(id)),
   }
 }
 
 /**
- * Retire une case de la roue. Ses sujets sont notés « retirés » : sans ça, ils
- * reviendraient seuls dans le dossier de leur catégorie. Un dossier est gardé de côté, avec
+ * Retire une case de son dossier. Ses tags qui ne sont plus nulle part sont notés « retirés » :
+ * sans ça, ils reviendraient seuls dans le dossier de leur catégorie. Un dossier est gardé de côté, avec
  * son contenu : on peut le remettre (« Hors de la roue »).
  */
 export function removeAt(config: WheelConfig, path: string[], index: number): WheelConfig {
   const node = childrenAt(config, path)?.[index]
   if (!node) return config
-  const gone = subjectsIn(node)
+  const left = updateChildren(config, path, (nodes) => nodes.filter((_, i) => i !== index))
+  const gone = subjectsIn(node).filter((id) => placementOf(left, `subject:${id}`) === null)
   return {
-    ...updateChildren(config, path, (nodes) => nodes.filter((_, i) => i !== index)),
+    ...left,
     hidden: [...config.hidden, ...gone.filter((id) => !config.hidden.includes(id))],
     ...(node.type === 'folder' && { shelf: [...(config.shelf ?? []), node] }),
   }
@@ -151,7 +159,8 @@ export function moveTo(
   const node = childrenAt(config, fromPath)?.[index]
   if (!node) return config
   const removed = updateChildren(config, fromPath, (nodes) => nodes.filter((_, i) => i !== index))
-  return updateChildren(removed, toPath, (nodes) => [...nodes, node])
+  const key = nodeKey(node)
+  return updateChildren(removed, toPath, (nodes) => [...nodes.filter((item) => nodeKey(item) !== key), node])
 }
 
 /** Renomme un dossier, change son emoji, sa couleur ou ce qu'il reçoit. */
@@ -226,12 +235,12 @@ export function isBuiltInFolder(folder: WheelFolder): boolean {
   return folder.category !== undefined || DEFAULTS.some((entry) => entry.folder.id === folder.id)
 }
 
-/** Sans les cases déjà placées ailleurs sur la roue : chaque tag n'y est qu'une fois. */
+/** Sans les dossiers (et « Mes tags », « Chercher ») déjà placés ailleurs : ils n'ont qu'une place. */
 function pruned(folder: WheelFolder, taken: ReadonlySet<string>): WheelFolder {
   return {
     ...folder,
     children: folder.children
-      .filter((node) => !taken.has(nodeKey(node)))
+      .filter((node) => isTag(node) || !taken.has(nodeKey(node)))
       .map((node) => (node.type === 'folder' ? pruned(node, taken) : node)),
   }
 }

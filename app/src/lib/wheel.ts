@@ -213,6 +213,11 @@ export function wheelColor(item: WheelItem): string {
   return '#8D99AE'
 }
 
+/** Un dossier : sa bulle est posée dans un carré arrondi, un tag est une bulle seule (retour du 07/12). */
+export function isFolderItem(item: WheelItem): boolean {
+  return item.kind === 'category' || item.kind === 'group' || item.kind === 'tags'
+}
+
 /** Une case qui ouvre une roue plus précise, au lieu de poser quelque chose. */
 export function opensSubWheel(item: WheelItem): boolean {
   if (item.kind === 'back' || item.kind === 'close') return false

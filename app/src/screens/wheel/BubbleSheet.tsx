@@ -18,6 +18,7 @@ export function BubbleSheet({
   initial,
   placeholder,
   maxLength,
+  folder = false,
   onPreview,
   onDone,
   onCancel,
@@ -27,6 +28,7 @@ export function BubbleSheet({
   /** Le nom donné si on n'en écrit pas. */
   placeholder: string
   maxLength: number
+  folder?: boolean
   /** À chaque changement : la bulle sur la roue suit. */
   onPreview?: (fields: BubbleFields) => void
   onDone: (fields: BubbleFields) => Promise<void> | void
@@ -97,6 +99,7 @@ export function BubbleSheet({
             aria-expanded={picking}
             onClick={() => setPicking(!picking)}
           >
+            {folder && <span className="folder-plate" aria-hidden="true" />}
             <span className={`bubble-ball ball ball-${ball}`}>
               <Emoji char={fields.emoji} className="fan-emoji" />
             </span>

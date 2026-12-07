@@ -11,11 +11,11 @@ import { Ball, Group, Mark, MenuRow } from './rows'
 /** Une bulle qu'on peut ajouter au dossier ouvert, ou en enlever. */
 export type Chip = {
   key: string
-  look: { emoji: string; label: string; color: string }
+  look: { emoji: string; label: string; color: string; folder?: boolean }
   /** Déjà dans le dossier ouvert : « − » l'enlève. */
   here: boolean
-  /** Déjà ailleurs sur la roue : l'ajouter ici la déplace. */
-  elsewhere: boolean
+  /** N'a qu'une place (« Mes tags », « Chercher ») et elle est ailleurs : l'ajouter ici la déplace. */
+  moves: boolean
   /** La ligne grise sous le nom : où elle est déjà, combien de photos… */
   status: string
   add: () => WheelConfig
@@ -42,6 +42,7 @@ export function AddSheet({
   groups,
   folders,
   others,
+  flat = false,
   onAdd,
   onRemove,
   onClose,
@@ -51,13 +52,15 @@ export function AddSheet({
   groups: { category: Category; chips: Chip[] }[]
   folders: Chip[]
   others: Chip[]
+  /** Tous les tags à la suite, en grand, par-dessus « Dossiers et tags ». */
+  flat?: boolean
   onAdd: (chip: Chip) => void
   onRemove: (chip: Chip) => void
   onClose: () => void
 }) {
   const [page, setPage] = useState<Page>('root')
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(flat)
   const [pull, setPull] = useState<number | null>(null)
   const start = useRef<number | null>(null)
   const moved = useRef(false)
@@ -95,7 +98,7 @@ export function AddSheet({
         <div key={chip.key} className={chip.here ? 'settings-row add-row here' : 'settings-row add-row'}>
           <Mark on={chip.here} label={chip.look.label} onClick={toggle} />
           <button type="button" className="add-row-main" tabIndex={-1} onClick={toggle}>
-            <Ball emoji={chip.look.emoji} color={chip.look.color} />
+            <Ball {...chip.look} />
             <span className="settings-text">
               <span className="settings-label">{chip.look.label}</span>
               {chip.status && <span className="settings-detail">{chip.status}</span>}
@@ -106,7 +109,7 @@ export function AddSheet({
     })
 
   return createPortal(
-    <div className="add-sheet-layer">
+    <div className={flat ? 'add-sheet-layer is-over' : 'add-sheet-layer'}>
       <button type="button" className="add-sheet-out" aria-label="Fermer" onClick={onClose} />
       <section
         className={pull === null ? 'add-sheet' : 'add-sheet pulling'}
@@ -177,7 +180,18 @@ export function AddSheet({
               <p className="settings-footer">Rien à ce nom.</p>
             ))}
 
-          {current === 'root' && !matches && (
+          {flat && !matches && (
+            <>
+              {tags.length > 0 && <Group title={CUSTOM_LABEL}>{rows(tags)}</Group>}
+              {groups.map(({ category, chips }) => (
+                <Group key={category.id} title={category.label}>
+                  {rows(chips)}
+                </Group>
+              ))}
+            </>
+          )}
+
+          {current === 'root' && !flat && !matches && (
             <>
               <Group title="Tags">
                 <MenuRow

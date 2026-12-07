@@ -14,7 +14,6 @@ import {
   isBuiltInFolder,
   moveTo,
   newFolderId,
-  placementOf,
   removeAt,
   removedSubjects,
   reorder,
@@ -54,13 +53,33 @@ describe('roue réglable (« Ma roue », demande du 05/12)', () => {
     expect(items(inside, ['animals', 'big-five']).at(-1)).toBe('Lion')
   })
 
-  it('met une étiquette perso directement dans la roue, à une seule place', () => {
+  it('met le même tag dans plusieurs dossiers, une seule fois dans chacun', () => {
     let config = addNode(defaultWheelConfig(), [], { type: 'tag', id: 'custom-golden' })
-    expect(items(config).at(-1)).toBe('Golden hour')
     config = addNode(config, ['life'], { type: 'tag', id: 'custom-golden' })
-    expect(items(config)).not.toContain('Golden hour')
-    expect(items(config, ['life'])).toContain('Golden hour')
-    expect(placementOf(config, 'tag:custom-golden')).toEqual(['life'])
+    config = addNode(config, ['life'], { type: 'tag', id: 'custom-golden' })
+    expect(items(config).at(-1)).toBe('Golden hour')
+    expect(items(config, ['life']).filter((label) => label === 'Golden hour')).toHaveLength(1)
+    expect(wheelConfigSchema.safeParse(config).success).toBe(true)
+    // « Mes tags » et « Chercher », eux, n'ont qu'une place.
+    const moved = addNode(config, ['life'], { type: 'search' })
+    expect(items(moved)).not.toContain('Chercher')
+  })
+
+  it('retirer un tag d’un dossier le laisse dans les autres', () => {
+    const copied = addNode(defaultWheelConfig(), ['life'], { type: 'subject', id: 'lion' })
+    const left = removeAt(copied, ['animals', 'big-five'], 0)
+    expect(items(left, ['animals', 'big-five'])).not.toContain('Lion')
+    expect(items(left, ['life'])).toContain('Lion')
+    expect(left.hidden).toEqual([])
+    const index = childrenAt(left, ['life'])?.findIndex((n) => n.type === 'subject' && n.id === 'lion') ?? -1
+    expect(removeAt(left, ['life'], index).hidden).toEqual(['lion'])
+  })
+
+  it('déplacer un tag là où il est déjà ne le double pas', () => {
+    const copied = addNode(defaultWheelConfig(), ['life'], { type: 'subject', id: 'lion' })
+    const moved = moveTo(copied, ['animals', 'big-five'], 0, ['life'])
+    expect(wheelConfigSchema.safeParse(moved).success).toBe(true)
+    expect(items(moved, ['animals', 'big-five'])).not.toContain('Lion')
   })
 
   it('déplace un sujet d’un dossier à l’autre', () => {
@@ -134,8 +153,11 @@ describe('roue réglable (« Ma roue », demande du 05/12)', () => {
 
   it('le serveur refuse une roue avec une case en double', () => {
     const config = defaultWheelConfig()
-    const doubled = { ...config, root: [...config.root, { type: 'search' as const }] }
-    expect(wheelConfigSchema.safeParse(doubled).success).toBe(false)
+    const lion = { type: 'subject' as const, id: 'lion' }
+    for (const extra of [[{ type: 'search' as const }], [lion, lion]]) {
+      const doubled = { ...config, root: [...config.root, ...extra] }
+      expect(wheelConfigSchema.safeParse(doubled).success).toBe(false)
+    }
   })
 })
 
@@ -155,13 +177,14 @@ describe('dossiers et tags : retirer, remettre, supprimer (retour du 07/12)', ()
     expect(items(back, ['animals', 'big-five'])).toEqual(items(start, ['animals', 'big-five']))
   })
 
-  it('ne remet pas en double un tag replacé entre-temps', () => {
+  it('remet un dossier entier, même si un de ses tags a été mis ailleurs entre-temps', () => {
     const start = defaultWheelConfig()
     const removed = removeAt(start, [], rootIndex(start, 'animals'))
     const moved = addNode(removed, [], { type: 'subject', id: 'lion' })
     const back = restoreFolder(moved, [], 'animals')
     expect(wheelConfigSchema.safeParse(back).success).toBe(true)
-    expect(items(back, ['animals', 'big-five'])).not.toContain('Lion')
+    expect(items(back)).toContain('Lion')
+    expect(items(back, ['animals', 'big-five'])).toContain('Lion')
   })
 
   it('propose toujours les dossiers fournis qui ne sont nulle part', () => {

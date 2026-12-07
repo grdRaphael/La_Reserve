@@ -22,13 +22,15 @@ import {
   BinIcon,
   ChevronLeftIcon,
   FolderPlusIcon,
+  ListIcon,
   PencilIcon,
   ResetIcon,
   TagIcon,
 } from '../settings/SettingsIcons'
-import { rankedTags } from './addChips'
+import { AddSheet } from './AddSheet'
+import { addChips, rankedTags } from './addChips'
 import { BubbleEditor, type BubbleTask } from './BubbleEditor'
-import { folderDetail, nodeLook } from './nodeLook'
+import { folderDetail, nodeLook, removedText } from './nodeLook'
 import { Ball, Chevron, Group, Mark, MenuRow } from './rows'
 import { type TagStore, useWheelSaver } from './useWheelSaver'
 
@@ -50,6 +52,8 @@ export function Library({
   const [page, setPage] = useState<string[]>([])
   const [direction, setDirection] = useState<'enter' | 'push' | 'pop'>('enter')
   const [task, setTask] = useState<BubbleTask | null>(null)
+  /** Tous les tags, pour en mettre dans le dossier ouvert. */
+  const [choosing, setChoosing] = useState(false)
   const back = useRef<HTMLButtonElement>(null)
 
   const inTags = page[0] === TAGS_PATH
@@ -66,7 +70,11 @@ export function Library({
     setDirection(next.length > path.length ? 'push' : 'pop')
     setPage(next)
   }
-  const leave = () => (path.length > 0 ? go(path.slice(0, -1)) : onClose())
+  const leave = () => {
+    if (choosing) setChoosing(false)
+    else if (path.length > 0) go(path.slice(0, -1))
+    else onClose()
+  }
 
   const leaving = useRef(leave)
   leaving.current = leave
@@ -88,7 +96,7 @@ export function Library({
         path,
         nodes.findIndex((item) => nodeKey(item) === nodeKey(node)),
       ),
-      `« ${nodeLook(node, store).label} » retiré de la roue`,
+      removedText(nodeLook(node, store).label, folder?.label),
       true,
     )
   const trashFolder = (target: WheelFolder) =>
@@ -226,7 +234,7 @@ export function Library({
                         onClick: () =>
                           save(
                             hideSubject(config, subject.id),
-                            `« ${subject.label} » retiré de la roue`,
+                            removedText(subject.label, folder?.label),
                             true,
                           ),
                       }}
@@ -234,7 +242,17 @@ export function Library({
                       onTrash={isMine(subject.id) ? () => deleteTag(subject.id) : undefined}
                     />
                   ))}
-                  {folder && <NewTag onClick={() => setTask({ kind: 'tag', path })} />}
+                  {folder && (
+                    <>
+                      <MenuRow
+                        icon={<ListIcon />}
+                        tone="green"
+                        label="Ajouter un tag existant"
+                        onClick={() => setChoosing(true)}
+                      />
+                      <NewTag onClick={() => setTask({ kind: 'tag', path })} />
+                    </>
+                  )}
                 </Group>
               )}
 
@@ -289,6 +307,18 @@ export function Library({
           )}
         </div>
       </div>
+      {choosing && folder && (
+        <AddSheet
+          title={`Tags de « ${folder.label} »`}
+          {...addChips({ config, path, subjects: store.subjects, counts: store.counts, tags })}
+          folders={[]}
+          others={[]}
+          flat
+          onAdd={(chip) => save(chip.add(), `« ${chip.look.label} » ajouté`, true)}
+          onRemove={(chip) => save(chip.remove(), removedText(chip.look.label, folder.label), true)}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {task && (
         <BubbleEditor
           key={JSON.stringify(task)}
@@ -328,7 +358,7 @@ function Row({
   onTrash,
 }: {
   mark?: { on: boolean; onClick: () => void }
-  look: { emoji: string; label: string; color: string; detail: string }
+  look: { emoji: string; label: string; color: string; detail: string; folder?: boolean }
   chevron?: boolean
   end?: ReactNode
   onOpen?: () => void
@@ -336,7 +366,7 @@ function Row({
 }) {
   const content = (
     <>
-      <Ball emoji={look.emoji} color={look.color} />
+      <Ball emoji={look.emoji} color={look.color} folder={look.folder} />
       <span className="settings-text">
         <span className="settings-label">{look.label}</span>
         <span className="settings-detail">{look.detail}</span>
