@@ -249,8 +249,11 @@ export function isControl(item: WheelItem): boolean {
   return item.kind === 'back' || item.kind === 'close'
 }
 
-/** Diamètre d'une case (px) et écart minimal entre deux cases. */
+/** Place d'une case (px) et écart minimal entre deux cases. La bulle dessinée déborde un peu. */
 export const FAN_ITEM = 54
+export function bubbleDiameter(item: number): number {
+  return item + 6
+}
 /** Place pour le nom, courbé autour de chaque case. */
 const FAN_GAP = 10
 
@@ -266,9 +269,9 @@ export function fanSide(x: number, width: number): FanSide {
 /** Distance visée entre le pouce et les cases (retour du 03/12 : pas trop loin du doigt). */
 export const FAN_RADIUS = 115
 
-export function fanLayout(count: number, side: FanSide): Offset[] {
+export function fanLayout(count: number, side: FanSide, item: number = FAN_ITEM): Offset[] {
   if (count === 0) return []
-  const spacing = FAN_ITEM + FAN_GAP
+  const spacing = item + FAN_GAP
   // On ouvre l'arc autant qu'il faut pour garder les cases près du pouce (jusqu'à 200°),
   // et on n'éloigne les cases que si l'arc ne suffit plus.
   const wanted = count === 1 ? 0 : (spacing * (count - 1)) / FAN_RADIUS
@@ -301,6 +304,29 @@ export function nearestItem(finger: Offset, positions: Offset[], reach = FAN_ITE
 }
 
 /**
+ * La plus grande taille de case, jusqu'à celle choisie, qui fait tenir toute la roue dans la
+ * zone : avec beaucoup de cases, de grandes bulles sortiraient de l'écran.
+ */
+export function fitItem(
+  wanted: number,
+  layout: (item: number) => Offset[],
+  box: { width: number; height: number },
+): number {
+  for (let item = wanted; item > FAN_ITEM; item -= 2) {
+    const points = layout(item)
+    const xs = points.map((point) => point.x)
+    const ys = points.map((point) => point.y)
+    const around = item + 44
+    if (
+      Math.max(...xs) - Math.min(...xs) + around <= box.width &&
+      Math.max(...ys) - Math.min(...ys) + around <= box.height
+    )
+      return item
+  }
+  return FAN_ITEM
+}
+
+/**
  * Où poser l'éventail pour qu'il tienne entièrement dans la zone (on garde le doigt comme
  * point de départ ; si l'éventail déborde, il glisse juste assez pour rester visible).
  */
@@ -308,9 +334,10 @@ export function fitAnchor(
   anchor: Offset,
   positions: Offset[],
   box: { width: number; height: number },
+  item: number = FAN_ITEM,
 ): Offset {
   // La case et son nom courbé autour d'elle doivent tenir dans la zone.
-  const margin = FAN_ITEM / 2 + 22
+  const margin = item / 2 + 22
   const xs = positions.map((point) => anchor.x + point.x)
   const ys = positions.map((point) => anchor.y + point.y)
   let dx = 0

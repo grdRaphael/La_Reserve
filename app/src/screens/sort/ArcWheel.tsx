@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { arcLayout, magnify, nearestArcItem } from '../../lib/arcLayout'
+import { useBubbleSize } from '../../lib/useBubbleSize'
 import {
   type FanSide,
   type Offset,
@@ -86,7 +87,7 @@ export function ArcWheel({
   const screen = useScreen()
   // « Fermer » est inutile : toucher à côté ferme.
   const shown = items.map((item, index) => ({ item, index })).filter(({ item }) => item.kind !== 'close')
-  const layout = arcLayout(shown.length, side, screen)
+  const layout = arcLayout(shown.length, side, screen, useBubbleSize().arc)
   const onRight = side === 'left'
 
   const [finger, setFinger] = useState<Offset | null>(null)

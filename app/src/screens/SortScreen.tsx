@@ -39,6 +39,7 @@ import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
 import { capturePointer, readSwipe, SWIPE_LOOK, type SwipeAction, TAP_DISTANCE } from '../lib/swipe'
 import { DEFAULT_SPOTS, freeSpot } from '../lib/throw'
 import { useAiMode } from '../lib/useAiMode'
+import { useBubbleSize } from '../lib/useBubbleSize'
 import { useHistory } from '../lib/useHistory'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
@@ -52,6 +53,7 @@ import {
   fanLayout,
   fanSide,
   fitAnchor,
+  fitItem,
   type Offset,
   opensSubWheel,
   type WheelItem,
@@ -112,11 +114,14 @@ type WheelState = {
 }
 
 /** Les cases, leur place et le point de départ de l'éventail, au niveau actuel. */
-function fanGeometry(wheel: WheelState, source: WheelSource, style: WheelStyleId) {
+function fanGeometry(wheel: WheelState, source: WheelSource, style: WheelStyleId, wantedItem: number) {
   const items = fanItems(source, wheel.path, wheel.page)
-  const positions = style === 'ring' ? ringLayout(items.length) : fanLayout(items.length, wheel.side)
-  const anchor = fitAnchor(wheel.thumb, positions, wheel.box)
-  return { items, positions, anchor }
+  const place = (item: number) =>
+    style === 'ring' ? ringLayout(items.length, item) : fanLayout(items.length, wheel.side, item)
+  const itemSize = fitItem(wantedItem, place, wheel.box)
+  const positions = place(itemSize)
+  const anchor = fitAnchor(wheel.thumb, positions, wheel.box, itemSize)
+  return { items, positions, anchor, itemSize }
 }
 
 /** Le niveau suivant (ou précédent) après une case « catégorie », « famille », « Plus » ou « Retour ». */
@@ -570,6 +575,7 @@ export function SortScreen({
   const wheelTags = rankQuickTags(quickTags, [], recentQuick)
   const wheelSource: WheelSource = { config: wheelConfig, subjects, quickTags: wheelTags }
   const wheelStyle = useWheelStyle()
+  const bubble = useBubbleSize()
   const appliedTags = (draft?.quickTags ?? [])
     .map((applied) => quickTags.find((tag) => tag.id === applied.id))
     .filter((tag) => tag !== undefined)
@@ -606,7 +612,7 @@ export function SortScreen({
   /** Éventail au toucher : une case ouvre le niveau suivant, Retour remonte, Fermer ferme, un sujet se pose. */
   const tapWheel = (index: number) => {
     if (!wheel) return
-    const item = fanGeometry(wheel, wheelSource, wheelStyle).items[index]
+    const item = fanGeometry(wheel, wheelSource, wheelStyle, bubble.item).items[index]
     if (!item) return
     if (item.kind === 'close') {
       setWheel(null)
@@ -805,7 +811,7 @@ export function SortScreen({
       at: draft.categoryAt,
     })
   }
-  const fan = wheel ? fanGeometry(wheel, wheelSource, wheelStyle) : null
+  const fan = wheel ? fanGeometry(wheel, wheelSource, wheelStyle, bubble.item) : null
   /** Le fil d'Ariane de l'éventail (« Animaux › Big Five »), ou la case visée. */
   const fanCaption = (() => {
     if (!wheel) return ''
@@ -1003,6 +1009,7 @@ export function SortScreen({
               items={fan.items}
               positions={fan.positions}
               anchor={fan.anchor}
+              itemSize={fan.itemSize}
               active={null}
               appliedIds={new Set(draft?.quickTags.map((tag) => tag.id) ?? [])}
               level={`${wheel.path.join('/')}#${wheel.page}`}

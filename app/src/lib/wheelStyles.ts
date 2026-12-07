@@ -38,6 +38,26 @@ export const WHEEL_STYLES: readonly {
 
 export const DEFAULT_WHEEL_STYLE: WheelStyleId = 'fan'
 
+/**
+ * Les tailles de bulles à essayer (retour du 07/12 : « tester aussi des tailles de bulles un
+ * peu plus grandes »). `item` = la place d'une bulle dans l'éventail ; `arc` = le plus grand
+ * diamètre et l'écart dans le grand arc, où la hauteur de l'écran limite la taille.
+ */
+export type BubbleSizeId = 'normal' | 'large' | 'huge'
+
+export const BUBBLE_SIZES = [
+  { id: 'normal', label: 'Normales', item: FAN_ITEM, arc: { max: 84, gap: 14 } },
+  { id: 'large', label: 'Grandes', item: 66, arc: { max: 96, gap: 8 } },
+  { id: 'huge', label: 'Très grandes', item: 78, arc: { max: 108, gap: 4 } },
+] as const satisfies readonly {
+  id: BubbleSizeId
+  label: string
+  item: number
+  arc: { max: number; gap: number }
+}[]
+
+export const DEFAULT_BUBBLE_SIZE: BubbleSizeId = 'large'
+
 export function isWheelStyle(value: unknown): value is WheelStyleId {
   return WHEEL_STYLES.some((style) => style.id === value)
 }
@@ -47,9 +67,9 @@ export function isWheelStyle(value: unknown): value is WheelStyleId {
  * aiguilles d'une montre. Le cercle grandit avec le nombre de cases pour qu'elles ne se
  * touchent pas.
  */
-export function ringLayout(count: number): Offset[] {
+export function ringLayout(count: number, item: number = FAN_ITEM): Offset[] {
   if (count === 0) return []
-  const spacing = FAN_ITEM + 14
+  const spacing = item + 14
   const radius = Math.max(FAN_RADIUS - 10, Math.ceil((spacing * count) / (2 * Math.PI)))
   return Array.from({ length: count }, (_, index) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count

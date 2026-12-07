@@ -9,6 +9,7 @@ import {
   fanLayout,
   fanSide,
   fitAnchor,
+  fitItem,
   nearestItem,
   type QuickTagOption,
   shortLabel,
@@ -129,6 +130,14 @@ describe('l’éventail à côté du pouce (retour du 03/12)', () => {
     expect(nearestItem({ x: -90, y: 10 }, points)).toBe(0)
     expect(nearestItem({ x: 5, y: -95 }, points)).toBe(1)
     expect(nearestItem({ x: 0, y: 0 }, points)).toBeNull()
+  })
+
+  it('réduit les grandes bulles juste assez pour que la roue tienne à l’écran', () => {
+    const box = { width: 393, height: 562 }
+    const fit = (count: number) => fitItem(78, (item) => fanLayout(count, 'left', item), box)
+    expect(fit(7)).toBe(78)
+    expect(fit(11)).toBeLessThan(78)
+    expect(fit(40)).toBe(FAN_ITEM)
   })
 
   it('décale l’éventail pour qu’il reste dans la zone', () => {

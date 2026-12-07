@@ -67,6 +67,16 @@ export function WheelIcon(props: IconProps) {
   )
 }
 
+/** La taille des bulles : une petite, une grande. */
+export function BubblesIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="6" cy="17" r="3.5" />
+      <circle cx="15" cy="9.5" r="6.5" />
+    </Svg>
+  )
+}
+
 /** Le style de la roue : une palette. */
 export function PaletteIcon(props: IconProps) {
   return (

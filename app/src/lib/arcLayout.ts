@@ -27,6 +27,7 @@ export function arcLayout(
   count: number,
   side: FanSide,
   screen: { width: number; height: number },
+  { max, gap }: { max: number; gap: number } = { max: ARC_MAX_SIZE, gap: GAP },
 ): ArcLayout {
   // `side` = vers où s'ouvre l'éventail : « left » quand le pouce est à droite. L'arc va
   // donc du côté du pouce : à droite pour « left ».
@@ -36,15 +37,13 @@ export function arcLayout(
   const radius = (half * half + BULGE * BULGE) / (2 * BULGE)
   const sweep = Math.asin(Math.min(1, half / radius))
   const arcLength = radius * sweep * 2
-  const size = Math.round(
-    Math.max(ARC_MIN_SIZE, Math.min(ARC_MAX_SIZE, arcLength / Math.max(count, 1) - GAP)),
-  )
+  const size = Math.round(Math.max(ARC_MIN_SIZE, Math.min(max, arcLength / Math.max(count, 1) - gap)))
   // Les extrémités de l'arc restent à une demi-case (et un peu) du bord.
   const edge = size / 2 + 14
   const apexX = onRight ? screen.width - edge - BULGE : edge + BULGE
   const center = { x: onRight ? apexX + radius : apexX - radius, y: middle }
   // Les cases ne s'étalent que sur la longueur utile : peu de cases restent groupées au milieu bas.
-  const used = Math.min(sweep, ((size + GAP) * Math.max(count - 1, 0)) / (2 * radius))
+  const used = Math.min(sweep, ((size + gap) * Math.max(count - 1, 0)) / (2 * radius))
   const centers = Array.from({ length: count }, (_, index) => {
     // Du bas (index 0) vers le haut.
     const t = count === 1 ? 0 : 1 - (2 * index) / (count - 1)

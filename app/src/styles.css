@@ -1545,6 +1545,16 @@ h1 {
   pointer-events: none;
 }
 
+/* Roue ouverte : les compteurs et la règle s'effacent, sinon les noms des bulles tombent dessus. */
+.sort-stats,
+.dial-head {
+  transition: opacity 180ms ease;
+}
+
+.sort:has(.fan-layer) :is(.sort-stats, .dial-head) {
+  opacity: 0.12;
+}
+
 .fan-backdrop {
   position: absolute;
   inset: 0;
@@ -1588,30 +1598,66 @@ h1 {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Une case : une bille brillante à la couleur du sujet, cerclée de blanc. */
-.fan-bubble {
+/*
+ * Les bulles de la roue (retour du 07/12) : des boules dans la même matière que les cartes
+ * (la couleur du sujet éclairée d'en haut, le fin motif gaufré), sans cercle blanc. L'icône,
+ * plus grande, est posée devant, avec les mêmes ombres que celle des cartes.
+ */
+.fan-bubble,
+.arc-bubble {
+  --ball-light: color-mix(in srgb, var(--item-color) 52%, #fff);
+  --ball-dark: color-mix(in srgb, var(--item-color) 58%, #000);
   position: absolute;
   display: grid;
   place-items: center;
-  width: 60px;
-  height: 60px;
-  border: 3px solid rgb(255 255 255 / 0.9);
+  border: 0;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 42%),
-    radial-gradient(circle at 50% 110%, rgb(0 0 0 / 0.28), rgb(0 0 0 / 0) 60%), var(--item-color);
+    /* Le reflet de la lampe, puis l'ombre qui tourne vers le bord. */
+    radial-gradient(34% 20% at 38% 15%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(circle at 46% 40%, transparent 52%, rgb(0 0 0 / 0.2) 74%),
+    /* Le projecteur des cartes : l'icône se détache, même sur une boule de sa couleur. */
+    radial-gradient(58% 50% at 50% 54%, rgb(255 255 255 / 0.36), transparent 78%),
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.06) 0 1px, transparent 1px 7px),
+    radial-gradient(circle at 36% 24%, var(--ball-light), var(--item-color) 40%, var(--ball-dark) 100%);
   box-shadow:
-    0 8px 18px rgb(0 0 0 / 0.35),
-    inset 0 -3px 6px rgb(0 0 0 / 0.18);
-  transform: translate(-50%, -50%);
+    0 12px 22px rgb(0 0 0 / 0.4),
+    0 3px 6px rgb(0 0 0 / 0.28),
+    inset 0 -5px 9px color-mix(in srgb, var(--ball-light) 38%, transparent);
+}
+
+/* L'ombre de l'icône, sur la boule. */
+.fan-bubble::before,
+.arc-bubble::before {
+  content: "";
+  position: absolute;
+  bottom: 11%;
+  left: 24%;
+  width: 52%;
+  height: 13%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.42), transparent);
+}
+
+.fan-emoji,
+.arc-emoji {
+  position: relative;
+  line-height: 1;
+  filter: drop-shadow(0 6px 4px rgb(0 0 0 / 0.3)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.28));
+  translate: 0 -5%;
+}
+
+.fan-bubble {
   left: 0;
   top: 0;
+  width: var(--bubble, 60px);
+  height: var(--bubble, 60px);
+  transform: translate(-50%, -50%);
 }
 
 .fan-emoji {
-  font-size: 31px;
-  line-height: 1;
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+  font-size: calc(var(--bubble, 60px) * 0.62);
 }
 
 /* Le nom, courbé autour de la case, du côté opposé au pouce. */
@@ -1626,13 +1672,15 @@ h1 {
 
 .fan-ring-text {
   fill: #fff;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-size: calc(var(--bubble, 60px) * 0.185);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  /* Un bord fin et une ombre douce, au lieu d'un gros contour noir : lisible et plus léger. */
   paint-order: stroke;
-  stroke: rgb(10 6 24 / 0.75);
-  stroke-width: 3px;
+  stroke: rgb(10 6 24 / 0.5);
+  stroke-width: 2px;
   stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px rgb(10 6 24 / 0.7));
 }
 
 .fan-item.active {
@@ -1641,15 +1689,9 @@ h1 {
 }
 
 .fan-item.active .fan-bubble {
-  border-color: #fff;
   box-shadow:
     0 0 0 6px color-mix(in srgb, var(--item-color) 45%, transparent),
-    0 10px 22px rgb(0 0 0 / 0.4),
-    inset 0 -3px 6px rgb(0 0 0 / 0.18);
-}
-
-.fan-item.active .fan-ring-text {
-  font-size: 12px;
+    0 14px 26px rgb(0 0 0 / 0.45);
 }
 
 /* Ce qu'on vise, ou le niveau : en haut, jamais sous le pouce. Avec « ‹ », c'est aussi Retour. */
@@ -1717,9 +1759,16 @@ h1 {
 /* Retour et Fermer : mêmes billes que les catégories, mais sobres (gris foncé). */
 .fan-item[aria-label="Retour"] .fan-emoji,
 .fan-item[aria-label="Fermer"] .fan-emoji {
-  font-size: 24px;
+  font-size: calc(var(--bubble, 60px) * 0.4);
   font-weight: 800;
   color: #fff;
+  translate: none;
+}
+
+/* Un simple signe n'a pas d'ombre au sol. */
+.fan-item[aria-label="Retour"] .fan-bubble::before,
+.fan-item[aria-label="Fermer"] .fan-bubble::before {
+  display: none;
 }
 
 /* ── La main : un éventail de cartes à jouer (ticket n°30, retours des 03 et 04/12) ── */
@@ -2768,7 +2817,7 @@ button.wheel-row-main {
 }
 
 .edit-item.auto .fan-bubble {
-  border-style: dashed;
+  border: 2px dashed rgb(255 255 255 / 0.7);
   opacity: 0.75;
 }
 
@@ -2776,6 +2825,10 @@ button.wheel-row-main {
   border: 3px dashed rgb(255 255 255 / 0.7);
   background: color-mix(in srgb, var(--item-color) 35%, transparent);
   box-shadow: none;
+}
+
+.edit-item.placeholder .fan-bubble::before {
+  display: none;
 }
 
 /* « − » sur le bord de la case, comme sur l'iPhone (du côté du pouce, loin du nom). */
@@ -3222,7 +3275,6 @@ img.emoji-3d {
 
 /* Éventail en verre : des bulles teintées qui laissent voir la photo. */
 .fan.glass .fan-bubble {
-  border: 1.5px solid rgb(255 255 255 / 0.55);
   background:
     linear-gradient(160deg, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0.06) 55%),
     color-mix(in srgb, var(--item-color) 38%, transparent);
@@ -3235,7 +3287,6 @@ img.emoji-3d {
 }
 
 .fan.glass .fan-item.active .fan-bubble {
-  border-color: rgb(255 255 255 / 0.95);
   background:
     linear-gradient(160deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.1) 55%),
     color-mix(in srgb, var(--item-color) 60%, transparent);
@@ -3442,23 +3493,11 @@ img.emoji-3d {
 }
 
 .arc-bubble {
-  position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  border: 3px solid rgb(255 255 255 / 0.92);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 44%),
-    radial-gradient(circle at 50% 115%, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0) 60%), var(--item-color);
-  box-shadow:
-    0 10px 24px rgb(0 0 0 / 0.4),
-    inset 0 -4px 8px rgb(0 0 0 / 0.18);
 }
 
 .arc-emoji {
-  font-size: calc(var(--size) * 0.56);
-  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.3));
+  font-size: calc(var(--size) * 0.62);
 }
 
 .arc-label {
@@ -3494,8 +3533,7 @@ img.emoji-3d {
 .arc-item.active .arc-bubble {
   box-shadow:
     0 0 0 7px color-mix(in srgb, var(--item-color) 50%, transparent),
-    0 12px 28px rgb(0 0 0 / 0.45),
-    inset 0 -4px 8px rgb(0 0 0 / 0.18);
+    0 14px 28px rgb(0 0 0 / 0.45);
 }
 
 .arc-item.active .arc-label {

@@ -1,5 +1,6 @@
 import { type CSSProperties, useRef } from 'react'
 import {
+  bubbleDiameter,
   FAN_ITEM,
   type Offset,
   shortLabel,
@@ -10,8 +11,8 @@ import {
 } from '../../lib/wheel'
 import { Emoji } from '../../ui/Emoji'
 
-/** Rayon du cercle sur lequel le nom s'enroule autour de la case. */
-const LABEL_RADIUS = FAN_ITEM / 2 + 9
+/** Écart entre la bulle et le nom qui s'enroule autour. */
+const LABEL_GAP = 6
 /** Le nom couvre au plus cet angle de chaque côté (en degrés) : il ne touche pas les voisins. */
 const LABEL_HALF_SPAN = 68
 /**
@@ -20,7 +21,6 @@ const LABEL_HALF_SPAN = 68
  * l'écarte d'autant pour garder le même espace qu'en haut (retour du 06/12).
  */
 const LABEL_CAP = 8
-const SVG_SIZE = (LABEL_RADIUS + LABEL_CAP + 14) * 2
 /** Durée d'un appui long sur une case (ms). */
 const LONG_PRESS_MS = 480
 
@@ -28,18 +28,22 @@ const LONG_PRESS_MS = 480
  * Chemin en arc pour le nom d'une case : du côté opposé au pouce (là où le doigt ne le
  * cache pas), et toujours lisible à l'endroit (en haut, de gauche à droite ; en bas aussi).
  */
-export function labelArc(position: Offset): string {
+function labelArc(position: Offset, item: number): { path: string; box: number } {
+  const diameter = bubbleDiameter(item)
+  const base = diameter / 2 + LABEL_GAP
+  const cap = LABEL_CAP * (diameter / bubbleDiameter(FAN_ITEM))
+  const box = (base + cap + 14) * 2
   const outward = Math.atan2(position.y, position.x)
   const half = (LABEL_HALF_SPAN * Math.PI) / 180
-  const center = SVG_SIZE / 2
+  const center = box / 2
   // Vers le bas : l'arc se lit dans l'autre sens, sinon le texte serait à l'envers.
   const below = Math.sin(outward) > 0.75
-  const radius = below ? LABEL_RADIUS + LABEL_CAP : LABEL_RADIUS
+  const radius = below ? base + cap : base
   const point = (angle: number) =>
     `${(center + Math.cos(angle) * radius).toFixed(1)} ${(center + Math.sin(angle) * radius).toFixed(1)}`
   const start = below ? outward + half : outward - half
   const end = below ? outward - half : outward + half
-  return `M ${point(start)} A ${radius} ${radius} 0 0 ${below ? 0 : 1} ${point(end)}`
+  return { path: `M ${point(start)} A ${radius} ${radius} 0 0 ${below ? 0 : 1} ${point(end)}`, box }
 }
 
 /**
@@ -64,7 +68,10 @@ export function Fan({
   onLongPress,
   onClose,
   variant = 'fan',
+  itemSize = FAN_ITEM,
 }: {
+  /** Place d'une case : la bulle suit (réglage « Taille des bulles »). */
+  itemSize?: number
   /** Habillage (retour du 06/12) : éventail, éventail en verre, ou anneau autour du doigt. */
   variant?: 'fan' | 'glass' | 'ring'
   items: WheelItem[]
@@ -92,7 +99,10 @@ export function Fan({
   }
 
   const fan = (
-    <div className={variant === 'fan' ? 'fan' : `fan ${variant}`} style={{ left: anchor.x, top: anchor.y }}>
+    <div
+      className={variant === 'fan' ? 'fan' : `fan ${variant}`}
+      style={{ left: anchor.x, top: anchor.y, '--bubble': `${bubbleDiameter(itemSize)}px` } as CSSProperties}
+    >
       <div key={level} className="fan-level">
         {items.map((item, index) => {
           const position = positions[index] ?? { x: 0, y: 0 }
@@ -115,6 +125,7 @@ export function Fan({
               label={shortLabel(wheelLabel(item))}
               emoji={wheelEmoji(item)}
               applied={applied}
+              itemSize={itemSize}
             />
           )
           // Toujours un bouton, doigt posé ou levé : rien n'est reconstruit quand on lève le
@@ -180,6 +191,7 @@ export function BubbleFace({
   label,
   emoji,
   applied = false,
+  itemSize = FAN_ITEM,
 }: {
   pathId: string
   /** Place de la case par rapport au pouce : le nom se met du côté extérieur. */
@@ -187,18 +199,20 @@ export function BubbleFace({
   label: string
   emoji: string
   applied?: boolean
+  itemSize?: number
 }) {
+  const arc = labelArc(position, itemSize)
   return (
     <>
       <svg
         className="fan-ring"
-        width={SVG_SIZE}
-        height={SVG_SIZE}
-        viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
+        width={arc.box}
+        height={arc.box}
+        viewBox={`0 0 ${arc.box} ${arc.box}`}
         aria-hidden="true"
       >
         <defs>
-          <path id={pathId} d={labelArc(position)} />
+          <path id={pathId} d={arc.path} />
         </defs>
         <text className="fan-ring-text">
           <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">

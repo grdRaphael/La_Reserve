@@ -6,10 +6,11 @@ import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
+import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
 import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
-import { WHEEL_STYLES } from '../../lib/wheelStyles'
+import { BUBBLE_SIZES, WHEEL_STYLES } from '../../lib/wheelStyles'
 import { TOOL_ICONS } from '../sort/PhotoDial'
 import { resetTutorial } from '../sort/Tutorial'
 import { AI_MODE_CHOICES } from '../wheel/AiModePicker'
@@ -17,6 +18,7 @@ import { Schematic } from '../wheel/WheelStylePicker'
 import {
   ArchiveIcon,
   BinIcon,
+  BubblesIcon,
   CardsIcon,
   CheckIcon,
   ChevronLeftIcon,
@@ -40,7 +42,13 @@ export type SettingsTarget = 'wheel' | 'tags' | 'trash'
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
 type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
 
-type Page = 'root' | 'wheel-style'
+type Page = 'root' | 'wheel-style' | 'bubble-size'
+
+const PAGE_TITLES: Record<Page, string> = {
+  root: 'Réglages',
+  'wheel-style': 'Style de la roue',
+  'bubble-size': 'Taille des bulles',
+}
 
 /**
  * La page Réglages (retours du 07/12) : tous les réglages au même endroit, en plein écran,
@@ -95,15 +103,17 @@ export function SettingsPage({
           <ChevronLeftIcon size={24} />
         </button>
         <h1 id="settings-title" className="settings-bar-title">
-          {page === 'root' ? 'Réglages' : 'Style de la roue'}
+          {PAGE_TITLES[page]}
         </h1>
         <span aria-hidden="true" />
       </header>
       <div key={page} className={`settings-scroll is-${direction}`}>
         {page === 'root' ? (
           <RootPage onPage={go} onOpen={onOpen} onClose={onClose} onReplayTutorial={onReplayTutorial} />
-        ) : (
+        ) : page === 'wheel-style' ? (
           <WheelStylePage />
+        ) : (
+          <BubbleSizePage />
         )}
       </div>
     </div>
@@ -122,6 +132,7 @@ function RootPage({
   onReplayTutorial?: () => void
 }) {
   const style = useWheelStyle()
+  const bubble = useBubbleSize()
   const aiMode = useAiMode()
   const { quota } = useAiStore()
   const { tools, sound } = usePhotoTools()
@@ -140,6 +151,14 @@ function RootPage({
           value={styleLabel}
           chevron
           onClick={() => onPage('wheel-style')}
+        />
+        <Row
+          icon={<BubblesIcon />}
+          tone="amber"
+          label="Taille des bulles"
+          value={bubble.label}
+          chevron
+          onClick={() => onPage('bubble-size')}
         />
         <Row
           icon={<WheelIcon />}
@@ -265,6 +284,27 @@ function WheelStylePage() {
           label={entry.label}
           checked={entry.id === style}
           onClick={() => setWheelStyle(entry.id)}
+        />
+      ))}
+    </Group>
+  )
+}
+
+function BubbleSizePage() {
+  const size = useBubbleSize()
+  return (
+    <Group
+      footer="Quand une roue a beaucoup de cases, ses bulles rapetissent pour tenir à l’écran."
+      radio="Taille des bulles"
+    >
+      {BUBBLE_SIZES.map((entry) => (
+        <Row
+          key={entry.id}
+          icon={<BubblesIcon />}
+          tone="amber"
+          label={entry.label}
+          checked={entry.id === size.id}
+          onClick={() => setBubbleSize(entry.id)}
         />
       ))}
     </Group>
