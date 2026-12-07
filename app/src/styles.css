@@ -3697,7 +3697,8 @@ img.emoji-3d {
   margin: 0 -10px;
   padding: 0 10px;
   /* Juste sous la photo : son bas, plus 12 px d'air. */
-  translate: 0 calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + var(--shift) + 12px + 48px);
+  translate: 0
+    calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + var(--shift) + 12px + 48px);
   pointer-events: auto;
 }
 
