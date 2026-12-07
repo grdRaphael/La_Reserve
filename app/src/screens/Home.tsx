@@ -35,11 +35,8 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
       <button type="button" className="primary" onClick={onStart}>
         Commencer le tri
       </button>
-      <button type="button" className="sort-link" onClick={() => onOpen('tags')}>
-        <Emoji char="🏷️" /> Mes tags
-      </button>
       <button type="button" className="sort-link" onClick={() => onOpen('wheel')}>
-        <Emoji char="🎡" /> Ma roue
+        <Emoji char="🏷️" /> Dossiers et tags
       </button>
       <button type="button" className="sort-link" onClick={() => onOpen('trash')}>
         <Emoji char="🗑️" /> Corbeille

@@ -10,7 +10,6 @@ import {
 import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { ASPECT_TOOLS, FOCUS_SHARPNESS, FOCUS_TOOL, stopIndex } from '../../shared/aspects'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
-import { TAGS_PATH } from '../../shared/wheelConfig'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, recyclePhotos } from '../lib/api'
@@ -61,12 +60,12 @@ import {
   type WheelSource,
   wheelTrail,
 } from '../lib/wheel'
+import { caseKey } from '../lib/wheelEdit'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
 import { GearIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
-import { CaseMenu, caseKey } from './sort/CaseMenu'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { Fan } from './sort/Fan'
@@ -83,9 +82,8 @@ import { SubjectSearch } from './sort/SubjectSearch'
 import { Tutorial, tutorialDone } from './sort/Tutorial'
 import { WheelEdit } from './sort/WheelEdit'
 import { ZoomView } from './sort/ZoomView'
-import { rankedTags } from './wheel/addChips'
-import { BottomSheet } from './wheel/BottomSheet'
-import { CustomCaseForm, type CustomFields } from './wheel/CustomCaseForm'
+import { freeName } from './wheel/BubbleEditor'
+import { type BubbleFields, BubbleSheet } from './wheel/BubbleSheet'
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
@@ -162,7 +160,6 @@ export function SortScreen({
   onClose: () => void
   onOpen: (target: SettingsTarget) => void
 }) {
-  const onOpenWheel = () => onOpen('wheel')
   const [showSettings, setShowSettings] = useState(false)
   const { queue, state } = usePhotoQueue()
   const sync = useSyncExternalStore(outbox.subscribe, outbox.getState)
@@ -177,6 +174,7 @@ export function SortScreen({
     recentQuick,
     rememberQuick,
     addQuickTag,
+    removeTag,
     tokens,
     applyServer,
   } = useSubjects()
@@ -221,8 +219,6 @@ export function SortScreen({
    * bulle que le doigt de l'appui long tient encore.
    */
   const [edit, setEdit] = useState<{ grabbed: string | null } | null>(null)
-  /** Dans « Mes catégories », qui se remplit tout seul, l'appui long donne les options. */
-  const [caseMenu, setCaseMenu] = useState<WheelItem | null>(null)
   /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
   const [awaitingCategory, setAwaitingCategory] = useState<Verdict | null>(null)
   /** Glissement en cours : décalage de la photo, en pixels. */
@@ -509,7 +505,7 @@ export function SortScreen({
         addSubject(tag)
         toggle(tag, 'search', null)
       } catch {
-        window.alert('Impossible de créer ce sujet pour le moment. Vérifie la connexion.')
+        window.alert('Impossible de créer ce tag pour le moment. Vérifie la connexion.')
       }
     },
     [draft, subjects, addSubject, toggle],
@@ -526,9 +522,9 @@ export function SortScreen({
 
   /** « + » des tags rapides : crée le tag (ticket n°21) et le pose aussitôt. */
   const createQuickTag = useCallback(
-    async ({ label, kind, emoji, color }: CustomFields) => {
+    async ({ label, emoji, color }: BubbleFields) => {
       try {
-        const { tag } = await createTag({ label, kind, emoji, color })
+        const { tag } = await createTag({ label, kind: 'free', emoji, color })
         addQuickTag(tag)
         if (draft && !draft.quickTags.some((applied) => applied.id === tag.id)) {
           setDraft(toggleQuickTag(draft, { id: tag.id, kind: tag.kind }))
@@ -639,8 +635,7 @@ export function SortScreen({
     const key = item ? caseKey(item) : null
     if (!wheel || !item || !key) return
     vibrate()
-    if (wheel.path[0] === TAGS_PATH) setCaseMenu(item)
-    else setEdit({ grabbed: key })
+    setEdit({ grabbed: key })
   }
 
   /**
@@ -1103,33 +1098,26 @@ export function SortScreen({
           onGrabEnd={() => setEdit({ grabbed: null })}
           onPath={(path) => setWheel({ ...wheel, path, page: 0 })}
           onDone={() => setEdit(null)}
-          onOpenWheel={onOpenWheel}
-          subjects={subjects}
-          counts={counts}
-          quickTags={quickTags}
-          tags={rankedTags(quickTags, recentQuick)}
-          addQuickTag={addQuickTag}
-        />
-      )}
-      {caseMenu && (
-        <CaseMenu
-          item={caseMenu}
-          config={wheelConfig}
-          onClose={() => setCaseMenu(null)}
-          onOpenWheel={onOpenWheel}
+          store={{ subjects, quickTags, counts, addQuickTag, addSubject, removeTag }}
+          tags={wheelTags}
+          recent={recentQuick}
         />
       )}
       {creatingTag && (
-        <BottomSheet title="Nouvelle catégorie perso" onClose={() => setCreatingTag(false)}>
-          <CustomCaseForm
-            submitLabel="Créer et poser"
-            onCancel={() => setCreatingTag(false)}
-            onSubmit={async (fields) => {
-              await createQuickTag(fields)
-              setCreatingTag(false)
-            }}
-          />
-        </BottomSheet>
+        <BubbleSheet
+          title="Nouveau tag"
+          initial={{ label: '', emoji: '🏷️', color: '#9D7BD8' }}
+          placeholder={freeName(
+            'Nouveau tag',
+            quickTags.map(({ label }) => label),
+          )}
+          maxLength={40}
+          onCancel={() => setCreatingTag(false)}
+          onDone={async (fields) => {
+            await createQuickTag(fields)
+            setCreatingTag(false)
+          }}
+        />
       )}
       {searching && (
         <SubjectSearch

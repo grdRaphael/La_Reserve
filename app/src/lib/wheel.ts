@@ -188,7 +188,7 @@ export function wheelLabel(item: WheelItem): string {
   if (item.kind === 'back') return 'Retour'
   if (item.kind === 'close') return 'Fermer'
   if (item.kind === 'quick') return item.tag.label
-  if (item.kind === 'create') return 'Nouvelle'
+  if (item.kind === 'create') return 'Nouveau'
   return item.label
 }
 
@@ -359,8 +359,6 @@ const SHORT_MAX = 14
  * Le titre en haut garde le nom complet.
  */
 export function shortLabel(label: string): string {
-  // « Mes catégories » frôlait le nom de sa voisine sur l'arc : « Perso » suffit sous l'icône.
-  if (label === CUSTOM_LABEL) return 'Perso'
   const first = label.split(/ \/ | \(/)[0]?.trim() ?? label
   if (first.length <= SHORT_MAX) return first
   const head = first.split(/ et | de | d’| d'/)[0]?.trim() ?? first

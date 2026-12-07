@@ -1,13 +1,12 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { TagDto } from '../../../shared/api'
-import type { WheelConfig, WheelNode } from '../../../shared/wheelConfig'
+import { TAGS_PATH, type WheelNode } from '../../../shared/wheelConfig'
 import { arcLayout } from '../../lib/arcLayout'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer } from '../../lib/swipe'
 import { useBallStyle } from '../../lib/useBallStyle'
 import { useBubbleSize } from '../../lib/useBubbleSize'
-import { saveWheelConfig, useWheelConfig } from '../../lib/useWheelConfig'
 import {
   bubbleDiameter,
   collectedSubjects,
@@ -26,8 +25,13 @@ import { Emoji } from '../../ui/Emoji'
 import { PlusIcon, SlidersIcon } from '../settings/SettingsIcons'
 import { AddSheet } from '../wheel/AddSheet'
 import { addChips } from '../wheel/addChips'
+import { BubbleEditor, type BubbleTask } from '../wheel/BubbleEditor'
+import type { BubbleFields } from '../wheel/BubbleSheet'
 import { CaseSheets, type Sheet } from '../wheel/CaseSheets'
+import { Library } from '../wheel/Library'
 import { nodeLook } from '../wheel/nodeLook'
+import { PlusMenu } from '../wheel/PlusMenu'
+import { type TagStore, useWheelSaver } from '../wheel/useWheelSaver'
 import { plateGradient } from './ArcWheel'
 import { BubbleFace } from './Fan'
 import { WheelTitle } from './WheelTitle'
@@ -76,12 +80,15 @@ type Entry =
   | { kind: 'done' }
   | { kind: 'node'; node: WheelNode; index: number }
   | { kind: 'auto'; subject: SubjectOption }
+  /** Le dossier ou le tag qu'on est en train de créer. */
+  | { kind: 'draft' }
 
 /**
  * Modifier la roue sans quitter la photo (retour du 07/12, à l'essai), comme les apps de
  * l'iPhone : un appui long sur une bulle les fait toutes frémir, chacune avec son « − ». On
- * les glisse (le doigt de l'appui long peut continuer sa course), « + » ouvre le panneau
- * d'ajout, les curseurs mènent à « Ma roue », OK ou un toucher à côté termine.
+ * les glisse (le doigt de l'appui long peut continuer sa course), « + » ouvre un petit menu
+ * (ajouter, créer un dossier, créer un tag), les curseurs mènent à « Dossiers et tags », OK ou
+ * un toucher à côté termine. Dans « Mes tags », qui se remplit tout seul, « − » supprime le tag.
  */
 export function WheelEdit({
   wheelStyle,
@@ -91,12 +98,9 @@ export function WheelEdit({
   onGrabEnd,
   onPath,
   onDone,
-  onOpenWheel,
-  subjects,
-  counts,
-  quickTags,
+  store,
   tags,
-  addQuickTag,
+  recent,
 }: {
   wheelStyle: WheelStyleId
   place: WheelPlace
@@ -106,21 +110,21 @@ export function WheelEdit({
   onGrabEnd: () => void
   onPath: (path: string[]) => void
   onDone: () => void
-  onOpenWheel: () => void
-  subjects: SubjectOption[]
-  counts: Record<string, number>
-  quickTags: TagDto[]
-  /** Les catégories perso, dans l'ordre du panneau d'ajout. */
+  store: TagStore
+  /** Les tags perso, dans l'ordre de « Mes tags ». */
   tags: TagDto[]
-  addQuickTag: (tag: TagDto) => void
+  recent: string[]
 }) {
-  const { config } = useWheelConfig()
+  const { subjects, quickTags, counts } = store
+  const { config, save, deleteTag, toast } = useWheelSaver(store)
   const bubble = useBubbleSize()
   const ball = useBallStyle()
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [panel, setPanel] = useState<'menu' | 'add' | 'library' | null>(null)
+  const [task, setTask] = useState<BubbleTask | null>(null)
+  /** Le nom et l'icône en train d'être choisis : la bulle de la roue les montre déjà. */
+  const [preview, setPreview] = useState<BubbleFields | null>(null)
   const [drag, setDrag] = useState<{ index: number; client: Offset; target: number } | null>(null)
-  const [notice, setNotice] = useState<{ text: string; undo: WheelConfig | null } | null>(null)
   const [, redraw] = useState(0)
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> | null } | null>(null)
   const swallowClick = useRef(false)
@@ -131,11 +135,6 @@ export function WheelEdit({
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
   }, [])
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), notice.undo ? 6000 : 2500)
-    return () => clearTimeout(timer)
-  }, [notice])
   useEffect(
     () => () => {
       if (press.current?.timer) clearTimeout(press.current.timer)
@@ -146,7 +145,10 @@ export function WheelEdit({
   const arc = wheelStyle === 'arc' || wheelStyle === 'arc-glass'
   const onRight = place.side === 'left'
   const data = { subjects, quickTags, counts }
-  const nodes = childrenAt(config, path) ?? []
+  const inTags = path[0] === TAGS_PATH
+  const nodes: WheelNode[] = inTags
+    ? tags.map(({ id }) => ({ type: 'tag', id }))
+    : (childrenAt(config, path) ?? [])
   const auto = collectedSubjects({ config, subjects, quickTags }).get(path.at(-1) ?? '') ?? []
   const trail = wheelTrail(config, path).filter(Boolean)
   const first = path.length > 0 ? 1 : 0
@@ -155,17 +157,13 @@ export function WheelEdit({
   const entries: Entry[] = [
     ...(first ? [{ kind: 'back' } as const] : []),
     ...(drag ? movedOrder(nodeEntries, drag.index, drag.target) : nodeEntries),
+    ...(task && !task.id ? [{ kind: 'draft' } as const] : []),
     ...auto.map((subject): Entry => ({ kind: 'auto', subject })),
     // Dans l'éventail et l'anneau, « OK » prend la place de « Fermer » : rien ne bouge.
     ...(arc ? [] : [{ kind: 'done' } as const]),
   ]
   const slots = slotsFor(wheelStyle, entries.length, place, bubble)
 
-  const save = (next: WheelConfig, text?: string, undoable = false) => {
-    if (text) setNotice({ text, undo: undoable ? config : null })
-    else setNotice(null)
-    saveWheelConfig(next)
-  }
   const aim = (client: Offset) =>
     nodes.length === 0 ? 0 : nearestSlot(client, slots.centers, first, first + nodes.length) - first
   const clearPress = () => {
@@ -185,7 +183,7 @@ export function WheelEdit({
     move: (client) => {
       origin.current ??= client
       const { x, y } = origin.current
-      if (grabbedIndex < 0 || (!drag && Math.hypot(client.x - x, client.y - y) < DRAG_START)) return
+      if (inTags || grabbedIndex < 0 || (!drag && Math.hypot(client.x - x, client.y - y) < DRAG_START)) return
       setDrag({ index: grabbedIndex, client, target: aim(client) })
     },
     up: () => {
@@ -209,6 +207,13 @@ export function WheelEdit({
     }
   }, [holding])
 
+  /** Les options d'une bulle ; un tag de « Mes tags » n'a que son nom et son icône. */
+  const options = (index: number) => {
+    const node = nodes[index]
+    if (inTags && node?.type === 'tag') setTask({ kind: 'tag', path: null, id: node.id })
+    else setSheet({ kind: 'case', index })
+  }
+
   // ── Une bulle : toucher, appui long, ou glisser ──────────────────────────
   const handlers = (index: number) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -221,7 +226,7 @@ export function WheelEdit({
         timer: setTimeout(() => {
           press.current = null
           swallowClick.current = true
-          setSheet({ kind: 'case', index })
+          options(index)
         }, LONG_PRESS_MS),
       }
     },
@@ -229,7 +234,7 @@ export function WheelEdit({
       const start = press.current
       if (!start) return
       const client = { x: event.clientX, y: event.clientY }
-      if (!drag && Math.hypot(client.x - start.x, client.y - start.y) < DRAG_START) return
+      if (inTags || (!drag && Math.hypot(client.x - start.x, client.y - start.y) < DRAG_START)) return
       if (start.timer) clearTimeout(start.timer)
       start.timer = null
       setDrag({ index, client, target: aim(client) })
@@ -251,7 +256,8 @@ export function WheelEdit({
       }
       const node = nodes[index]
       if (node?.type === 'folder') onPath([...path, node.id])
-      else setSheet({ kind: 'case', index })
+      else if (node?.type === 'tags') onPath([TAGS_PATH])
+      else options(index)
     },
   })
 
@@ -339,6 +345,22 @@ export function WheelEdit({
                 </button>
               )
             }
+            if (entry.kind === 'draft') {
+              const look = preview ?? {
+                label: '',
+                emoji: task?.kind === 'tag' ? '🏷️' : '📁',
+                color: '#9D7BD8',
+              }
+              return (
+                <div
+                  key="draft"
+                  className="edit-item draft"
+                  style={{ ...at, '--item-color': look.color } as CSSProperties}
+                >
+                  {face(look.label, look.emoji, look.color, position, 'draft')}
+                </div>
+              )
+            }
             if (entry.kind === 'auto') {
               const { subject } = entry
               const color = subject.color ?? '#8D99AE'
@@ -360,7 +382,8 @@ export function WheelEdit({
                 </button>
               )
             }
-            const look = nodeLook(entry.node, data)
+            const edited = preview && task?.id && 'id' in entry.node && entry.node.id === task.id
+            const look = { ...nodeLook(entry.node, data), ...(edited && preview) }
             const held = drag?.index === entry.index ? drag : null
             const lifted = held !== null
             return (
@@ -391,10 +414,16 @@ export function WheelEdit({
                       type="button"
                       className="edit-remove"
                       style={badge(position)}
-                      aria-label={`Retirer ${look.label}`}
-                      onClick={() =>
-                        save(removeAt(config, path, entry.index), `« ${look.label} » retiré de la roue`, true)
-                      }
+                      aria-label={`${inTags ? 'Supprimer' : 'Retirer'} ${look.label}`}
+                      onClick={() => {
+                        if (inTags && entry.node.type === 'tag') deleteTag(entry.node.id)
+                        else
+                          save(
+                            removeAt(config, path, entry.index),
+                            `« ${look.label} » retiré de la roue`,
+                            true,
+                          )
+                      }}
                     >
                       −
                     </button>
@@ -406,19 +435,28 @@ export function WheelEdit({
         </div>
 
         <div className={arc ? 'wheel-edit-bar' : 'wheel-edit-bar is-centered'}>
+          {panel === 'menu' && (
+            <PlusMenu
+              onAdd={inTags ? undefined : () => setPanel('add')}
+              onFolder={inTags || !canAddFolder(path) ? undefined : () => setTask({ kind: 'folder', path })}
+              onTag={() => setTask({ kind: 'tag', path: inTags ? null : path })}
+              onClose={() => setPanel(null)}
+            />
+          )}
           <button
             type="button"
             className="wheel-edit-tool"
-            aria-label="Ajouter une bulle"
-            onClick={() => setAdding(true)}
+            aria-label="Ajouter ou créer"
+            aria-expanded={panel === 'menu'}
+            onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           >
             <PlusIcon size={26} />
           </button>
           <button
             type="button"
             className="wheel-edit-tool"
-            aria-label="Ouvrir « Ma roue »"
-            onClick={onOpenWheel}
+            aria-label="Dossiers et tags"
+            onClick={() => setPanel('library')}
           >
             <SlidersIcon size={24} />
           </button>
@@ -428,23 +466,34 @@ export function WheelEdit({
         </div>
       </div>
 
-      {adding && (
+      {panel === 'add' && (
         <AddSheet
           title={trail.length > 0 ? `Ajouter dans « ${trail.at(-1)} »` : 'Ajouter à la roue'}
-          tags={chips.tags}
-          groups={chips.groups}
-          others={chips.others}
-          canAddFolder={canAddFolder(path)}
+          {...chips}
           onAdd={(chip) =>
             save(
-              addNode(config, path, chip.make()),
+              chip.add(),
               `« ${chip.look.label} » ${chip.elsewhere ? 'déplacé ici' : 'ajouté'}`,
               chip.elsewhere,
             )
           }
-          onNewTag={() => setSheet({ kind: 'new-tag' })}
-          onNewFolder={() => setSheet({ kind: 'new-folder' })}
-          onClose={() => setAdding(false)}
+          onRemove={(chip) => save(chip.remove(), `« ${chip.look.label} » retiré de la roue`, true)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'library' && <Library store={store} recent={recent} onClose={() => setPanel(null)} />}
+      {task && (
+        <BubbleEditor
+          key={JSON.stringify(task)}
+          task={task}
+          config={config}
+          store={store}
+          save={save}
+          onPreview={setPreview}
+          onClose={() => {
+            setTask(null)
+            setPreview(null)
+          }}
         />
       )}
       <CaseSheets
@@ -455,26 +504,9 @@ export function WheelEdit({
         setPath={onPath}
         data={data}
         save={save}
-        addQuickTag={addQuickTag}
-        onNotice={(text) => setNotice({ text, undo: null })}
+        onEdit={setTask}
       />
-      {notice && (
-        <p className="wheel-notice wheel-toast wheel-edit-toast" role="status">
-          {notice.text}
-          {notice.undo && (
-            <button
-              type="button"
-              className="wheel-undo"
-              onClick={() => {
-                if (notice.undo) saveWheelConfig(notice.undo)
-                setNotice(null)
-              }}
-            >
-              Annuler
-            </button>
-          )}
-        </p>
-      )}
+      {toast}
     </>,
     document.body,
   )

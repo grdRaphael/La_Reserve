@@ -1,13 +1,16 @@
+import { CATEGORIES } from '../../shared/catalog'
 import {
+  defaultWheelConfig,
   WHEEL_MAX_DEPTH,
   type WheelConfig,
   type WheelFolder,
   type WheelNode,
   walkWheel,
 } from '../../shared/wheelConfig'
+import type { WheelItem } from './wheel'
 
 /**
- * Les changements de l'écran « Ma roue » (demande du 05/12), en fonctions pures : chacune
+ * Les changements de la roue (demande du 05/12), en fonctions pures : chacune
  * rend une nouvelle roue sans toucher à l'ancienne. `path` = les identifiants des dossiers
  * ouverts depuis la roue de départ ([] = la roue de départ elle-même).
  */
@@ -15,6 +18,15 @@ import {
 /** La clé qui rend une case unique : un sujet ou une étiquette n'est qu'à un seul endroit. */
 export function nodeKey(node: WheelNode): string {
   return node.type === 'tags' || node.type === 'search' ? node.type : `${node.type}:${node.id}`
+}
+
+/** La case de la roue réglée qui correspond à ce qu'on voit dans l'éventail. */
+export function caseKey(item: WheelItem): string | null {
+  if (item.kind === 'subject') return `subject:${item.subject.id}`
+  if (item.kind === 'quick') return `tag:${item.tag.id}`
+  if (item.kind === 'category' || item.kind === 'group') return `folder:${item.id}`
+  if (item.kind === 'tags' || item.kind === 'search') return item.kind
+  return null
 }
 
 /** Les cases d'un dossier (ou de la roue de départ). */
@@ -93,7 +105,8 @@ export function addNode(config: WheelConfig, path: string[], node: WheelNode): W
 
 /**
  * Retire une case de la roue. Ses sujets sont notés « retirés » : sans ça, ils
- * reviendraient seuls dans le dossier de leur catégorie. On les retrouve avec Chercher.
+ * reviendraient seuls dans le dossier de leur catégorie. Un dossier est gardé de côté, avec
+ * son contenu : on peut le remettre (« Hors de la roue »).
  */
 export function removeAt(config: WheelConfig, path: string[], index: number): WheelConfig {
   const node = childrenAt(config, path)?.[index]
@@ -102,6 +115,7 @@ export function removeAt(config: WheelConfig, path: string[], index: number): Wh
   return {
     ...updateChildren(config, path, (nodes) => nodes.filter((_, i) => i !== index)),
     hidden: [...config.hidden, ...gone.filter((id) => !config.hidden.includes(id))],
+    ...(node.type === 'folder' && { shelf: [...(config.shelf ?? []), node] }),
   }
 }
 
@@ -192,6 +206,9 @@ export function allFolders(config: WheelConfig): { path: string[]; folder: Wheel
 /** Un identifiant de dossier libre (« dossier-3f9a2c »). */
 export function newFolderId(config: WheelConfig, random: () => number = Math.random): string {
   const used = new Set(allFolders(config).map(({ folder }) => folder.id))
+  walkWheel(config.shelf ?? [], (node) => {
+    if (node.type === 'folder') used.add(node.id)
+  })
   for (;;) {
     const id = `dossier-${Math.floor(random() * 0xffffff)
       .toString(16)
@@ -200,9 +217,146 @@ export function newFolderId(config: WheelConfig, random: () => number = Math.ran
   }
 }
 
-/** Ajoute une case à une place précise d'un dossier (glissée depuis le bac « À ajouter »). */
-export function insertAt(config: WheelConfig, path: string[], node: WheelNode, index: number): WheelConfig {
-  const added = addNode(config, path, node)
-  const nodes = childrenAt(added, path) ?? []
-  return reorder(added, path, nodes.length - 1, Math.max(0, Math.min(index, nodes.length - 1)))
+// ── Dossiers et tags : hors de la roue, remettre, supprimer (retour du 07/12) ───────
+
+const DEFAULTS = allFolders(defaultWheelConfig())
+
+/** Un dossier fourni avec l'app : il se retire de la roue, mais ne se supprime pas. */
+export function isBuiltInFolder(folder: WheelFolder): boolean {
+  return folder.category !== undefined || DEFAULTS.some((entry) => entry.folder.id === folder.id)
+}
+
+/** Sans les cases déjà placées ailleurs sur la roue : chaque tag n'y est qu'une fois. */
+function pruned(folder: WheelFolder, taken: ReadonlySet<string>): WheelFolder {
+  return {
+    ...folder,
+    children: folder.children
+      .filter((node) => !taken.has(nodeKey(node)))
+      .map((node) => (node.type === 'folder' ? pruned(node, taken) : node)),
+  }
+}
+
+/**
+ * Les dossiers qu'on peut remettre sur la roue : ceux qu'on a retirés, et les dossiers fournis
+ * qui n'y sont plus.
+ */
+export function shelvedFolders(config: WheelConfig): WheelFolder[] {
+  const known = new Set<string>()
+  const categories = new Set<string>()
+  const taken = new Set<string>()
+  walkWheel(config.root, (node) => taken.add(nodeKey(node)))
+  const aside = new Set(taken)
+  walkWheel(config.shelf ?? [], (node) => aside.add(nodeKey(node)))
+  walkWheel([...config.root, ...(config.shelf ?? [])], (node) => {
+    if (node.type !== 'folder') return
+    known.add(node.id)
+    if (node.category) categories.add(node.category)
+  })
+  const missing = CATEGORIES.filter(({ id }) => !categories.has(id) && !known.has(id)).map(
+    (category): WheelFolder =>
+      DEFAULTS.find(({ folder }) => folder.id === category.id)?.folder ?? {
+        type: 'folder',
+        id: category.id,
+        label: category.label,
+        emoji: category.emoji,
+        color: category.color,
+        category: category.id,
+        children: [],
+      },
+  )
+  return [
+    ...(config.shelf ?? []).map((folder) => pruned(folder, taken)),
+    ...missing.map((folder) => pruned(folder, aside)),
+  ]
+}
+
+/** Peut-on remettre ce dossier ici, sans dépasser le dernier niveau ? */
+export function canRestoreTo(folder: WheelFolder, path: string[]): boolean {
+  return canAddFolder(path) && path.length + heightOf(folder) < WHEEL_MAX_DEPTH
+}
+
+/** Remet sur la roue un dossier gardé de côté (ou un dossier fourni qui n'y est plus). */
+export function restoreFolder(config: WheelConfig, path: string[], id: string): WheelConfig {
+  const folder = shelvedFolders(config).find((item) => item.id === id)
+  if (!folder || !canRestoreTo(folder, path)) return config
+  const { shelf, ...rest } = addNode(config, path, folder)
+  const left = (shelf ?? []).filter((item) => item.id !== id)
+  return left.length > 0 ? { ...rest, shelf: left } : rest
+}
+
+/** Le dossier de la roue où un tag fourni a sa place d'origine (« Lion » → Big Five), s'il y est encore. */
+function homeOf(config: WheelConfig, subjectId: string): string[] | null {
+  const home = DEFAULTS.find(({ folder }) =>
+    folder.children.some((node) => node.type === 'subject' && node.id === subjectId),
+  )
+  return home ? (allFolders(config).find(({ folder }) => folder.id === home.folder.id)?.path ?? null) : null
+}
+
+/**
+ * Supprime pour de bon un dossier créé dans l'app (sur la roue ou de côté). Ses tags ne sont
+ * pas perdus : les fournis retrouvent leur dossier d'origine, les perso restent dans « Mes tags ».
+ */
+export function deleteFolder(config: WheelConfig, id: string): WheelConfig {
+  const all = [...config.root, ...(config.shelf ?? [])]
+  let target: WheelFolder | null = null
+  walkWheel(all, (node) => {
+    if (node.type === 'folder' && node.id === id) target = node
+  })
+  if (!target) return config
+  const freed = new Set(subjectsIn(target))
+  const key = `folder:${id}`
+  const shelf = without(config.shelf ?? [], key) as WheelFolder[]
+  const { shelf: _old, ...rest } = config
+  let next: WheelConfig = {
+    ...rest,
+    root: without(config.root, key),
+    hidden: config.hidden.filter((subject) => !freed.has(subject)),
+    ...(shelf.length > 0 && { shelf }),
+  }
+  for (const subject of freed) {
+    const home = homeOf(next, subject)
+    if (home && !placementOf(next, `subject:${subject}`))
+      next = addNode(next, home, { type: 'subject', id: subject })
+  }
+  return next
+}
+
+/** Enlève un tag de la roue et des dossiers de côté (il vient d'être supprimé). */
+export function forgetTag(config: WheelConfig, id: string): WheelConfig {
+  const clean = (nodes: WheelNode[]) => without(without(nodes, `tag:${id}`), `subject:${id}`)
+  return {
+    ...config,
+    root: clean(config.root),
+    hidden: config.hidden.filter((hidden) => hidden !== id),
+    ...(config.shelf && { shelf: clean(config.shelf) as WheelFolder[] }),
+  }
+}
+
+/** Retire de la roue un tag arrivé tout seul dans un dossier. */
+export function hideSubject(config: WheelConfig, id: string): WheelConfig {
+  return config.hidden.includes(id) ? config : { ...config, hidden: [...config.hidden, id] }
+}
+
+/**
+ * Les tags retirés de la roue, rangés par dossier (clé : l'identifiant du dossier, '' pour la
+ * roue de départ) : celui d'origine, sinon celui de leur thème. Ceux d'un dossier de côté
+ * reviendront avec lui.
+ */
+export function removedSubjects<T extends { id: string; category: string | null }>(
+  config: WheelConfig,
+  subjects: readonly T[],
+): Map<string, T[]> {
+  const waiting = new Set((config.shelf ?? []).flatMap(subjectsIn))
+  const folders = allFolders(config)
+  const result = new Map<string, T[]>()
+  for (const subject of subjects) {
+    if (!config.hidden.includes(subject.id) || waiting.has(subject.id)) continue
+    const home =
+      homeOf(config, subject.id)?.at(-1) ??
+      folders.find(({ folder }) => subject.category && folder.collects === subject.category)?.folder.id ??
+      folders.find(({ folder }) => subject.category && folder.category === subject.category)?.folder.id ??
+      ''
+    result.set(home, [...(result.get(home) ?? []), subject])
+  }
+  return result
 }

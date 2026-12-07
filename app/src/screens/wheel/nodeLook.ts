@@ -1,79 +1,61 @@
 import type { TagDto } from '../../../shared/api'
-import { CATEGORIES } from '../../../shared/catalog'
-import { CUSTOM_LABEL, type WheelNode } from '../../../shared/wheelConfig'
+import { CUSTOM_LABEL, type WheelFolder, type WheelNode, walkWheel } from '../../../shared/wheelConfig'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 
-/** Ce qu'on montre d'une case de la roue dans « Ma roue ». */
+/** Ce qu'on montre d'une bulle de la roue quand on la règle. */
 export type NodeLook = {
   emoji: string
   label: string
   detail: string
   color: string
-  /** Sujet ou étiquette qui n'existe plus (supprimé, masqué) : la case ne s'affiche pas au tri. */
+  /** Tag qui n'existe plus (supprimé, masqué) : la bulle ne s'affiche pas au tri. */
   missing?: boolean
 }
 
 export const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`
+
+/** « 5 dossiers · 23 tags » ; `extra` : les tags arrivés tout seuls. */
+export function folderDetail(folder: WheelFolder, extra = 0): string {
+  let folders = 0
+  let tags = extra
+  walkWheel(folder.children, (node) => {
+    if (node.type === 'folder') folders += 1
+    else if (node.type === 'subject' || node.type === 'tag') tags += 1
+  })
+  if (folders + tags === 0) return 'Vide'
+  return [folders > 0 && plural(folders, 'dossier'), tags > 0 && plural(tags, 'tag')]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 export function nodeLook(
   node: WheelNode,
   data: { subjects: SubjectOption[]; quickTags: TagDto[]; counts: Record<string, number> },
 ): NodeLook {
   if (node.type === 'folder') {
-    const category = CATEGORIES.find((item) => item.id === node.category)
-    const parts = [
-      category ? `Catégorie ${category.label}` : 'Dossier',
-      plural(node.children.length, 'case'),
-      node.collects ? 'reçoit les nouveaux sujets' : '',
-    ]
-    return {
-      emoji: node.emoji,
-      label: node.label,
-      color: node.color,
-      detail: parts.filter(Boolean).join(' · '),
-    }
-  }
-  if (node.type === 'subject') {
-    const subject = data.subjects.find((item) => item.id === node.id)
-    if (!subject)
-      return {
-        emoji: '❔',
-        label: node.id,
-        color: '#5A5470',
-        detail: 'Sujet masqué ou supprimé',
-        missing: true,
-      }
-    return {
-      emoji: subject.emoji ?? '🏷️',
-      label: subject.label,
-      color: subject.color ?? '#8D99AE',
-      detail: `Sujet · ${plural(data.counts[subject.id] ?? 0, 'photo')}`,
-    }
-  }
-  if (node.type === 'tag') {
-    const tag = data.quickTags.find((item) => item.id === node.id)
-    if (!tag)
-      return {
-        emoji: '❔',
-        label: node.id,
-        color: '#5A5470',
-        detail: 'Catégorie perso supprimée',
-        missing: true,
-      }
-    return {
-      emoji: tag.emoji ?? '🏷️',
-      label: tag.label,
-      color: tag.color ?? '#8D99AE',
-      detail: `Catégorie perso · ${plural(tag.photoCount, 'photo')}`,
-    }
+    return { emoji: node.emoji, label: node.label, color: node.color, detail: folderDetail(node) }
   }
   if (node.type === 'tags') {
     return {
       emoji: '🏷️',
       label: CUSTOM_LABEL,
       color: '#9D7BD8',
-      detail: 'Toutes tes catégories perso, les plus utilisées d’abord',
+      detail: plural(data.quickTags.length, 'tag'),
     }
   }
-  return { emoji: '⌨️', label: 'Chercher', color: '#8D99AE', detail: 'Trouver un sujet au clavier' }
+  if (node.type === 'search') {
+    return { emoji: '⌨️', label: 'Chercher', color: '#8D99AE', detail: 'Trouver un tag au clavier' }
+  }
+  const tag =
+    node.type === 'subject'
+      ? data.subjects.find((item) => item.id === node.id)
+      : data.quickTags.find((item) => item.id === node.id)
+  if (!tag) return { emoji: '❔', label: node.id, color: '#5A5470', detail: 'Tag supprimé', missing: true }
+  const photos = 'photoCount' in tag && node.type === 'tag' ? Number(tag.photoCount) : data.counts[tag.id]
+  return {
+    emoji: tag.emoji ?? '🏷️',
+    label: tag.label,
+    color: tag.color ?? '#8D99AE',
+    detail: photos ? plural(photos, 'photo') : 'Aucune photo',
+  }
 }

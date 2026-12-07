@@ -43,14 +43,7 @@ const animalFolders = (
 describe('la roue des sujets (ticket n°30)', () => {
   it('commence par les 4 catégories principales et la recherche', () => {
     const items = wheelItems(source(), [])
-    expect(labels(items)).toEqual([
-      'Animaux',
-      'Paysages',
-      'Humains',
-      'Scènes de vie',
-      'Mes catégories',
-      'Chercher',
-    ])
+    expect(labels(items)).toEqual(['Animaux', 'Paysages', 'Humains', 'Scènes de vie', 'Mes tags', 'Chercher'])
   })
 
   it('range les 23 animaux en familles, et chaque animal dans une seule famille', () => {
@@ -200,7 +193,7 @@ describe('étiquettes perso dans la roue (retour du 04/12)', () => {
     expect(labels(wheelItems(source(subjects, quick), ['tags']))).toEqual([
       'Barrière',
       'Golden hour',
-      'Nouvelle',
+      'Nouveau',
     ])
     expect(fanItems(source(subjects, quick), ['tags']).map((item) => item.kind)).toEqual([
       'back',

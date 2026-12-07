@@ -3,10 +3,9 @@ import { Home } from './screens/Home'
 import { SortScreen } from './screens/SortScreen'
 import { TagsScreen } from './screens/TagsScreen'
 import { TrashScreen } from './screens/TrashScreen'
-import { WheelSettings } from './screens/WheelSettings'
-import { WheelSettingsList } from './screens/WheelSettingsList'
+import { LibraryScreen } from './screens/wheel/Library'
 
-type Screen = 'home' | 'sort' | 'tags' | 'trash' | 'wheel' | 'wheelList'
+type Screen = 'home' | 'sort' | 'tags' | 'trash' | 'wheel'
 
 const PATHS: Record<Screen, string> = {
   home: '/',
@@ -14,15 +13,14 @@ const PATHS: Record<Screen, string> = {
   tags: '/tags',
   trash: '/corbeille',
   wheel: '/roue',
-  wheelList: '/roue/liste',
 }
 
 function screenFromPath(path: string): Screen {
   // « /defile » : ancienne adresse de l'écran (ticket n°15), redirigée vers le tri.
   if (path === PATHS.tags) return 'tags'
   if (path === PATHS.trash) return 'trash'
-  if (path === PATHS.wheel) return 'wheel'
-  if (path === PATHS.wheelList) return 'wheelList'
+  // « /roue/liste » : ancienne version en liste de la page « Ma roue ».
+  if (path === PATHS.wheel || path === '/roue/liste') return 'wheel'
   return path === PATHS.sort || path === '/defile' ? 'sort' : 'home'
 }
 
@@ -62,7 +60,6 @@ export function App() {
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
   if (screen === 'tags') return <TagsScreen onClose={back} />
   if (screen === 'trash') return <TrashScreen onClose={back} />
-  if (screen === 'wheel') return <WheelSettings onClose={back} onOpenList={() => go('wheelList')} />
-  if (screen === 'wheelList') return <WheelSettingsList onClose={back} />
+  if (screen === 'wheel') return <LibraryScreen onClose={back} />
   return <Home onStart={() => go('sort')} onOpen={go} />
 }

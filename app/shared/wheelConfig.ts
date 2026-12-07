@@ -33,15 +33,17 @@ export type WheelConfig = {
   root: WheelNode[]
   /** Sujets retirés de la roue : ils ne reviennent pas seuls (on les retrouve avec Chercher). */
   hidden: string[]
+  /** Dossiers retirés de la roue, gardés avec leur contenu pour pouvoir les remettre (retour du 07/12). */
+  shelf?: WheelFolder[]
 }
 
 /** Identifiant réservé au dossier des étiquettes perso. */
 export const TAGS_PATH = 'tags'
 /**
- * Nom affiché du dossier des étiquettes perso (retour du 06/12 : ce sont des catégories
- * que l'on crée soi-même, nom et icône compris).
+ * Nom affiché du dossier des tags perso. Depuis le retour du 07/12, l'app n'a que deux mots :
+ * un « tag » se colle sur une photo (lion, savane, barrière), un « dossier » range des tags.
  */
-export const CUSTOM_LABEL = 'Mes catégories'
+export const CUSTOM_LABEL = 'Mes tags'
 /** Au-delà, l'arbre devient une usine à gaz (et le fichier grossit pour rien). */
 export const WHEEL_MAX_DEPTH = 4
 export const WHEEL_MAX_NODES = 400
@@ -84,6 +86,10 @@ export const wheelConfigSchema = z
     version: z.literal(1),
     root: z.array(nodeSchema).max(80),
     hidden: z.array(tagId).max(500),
+    shelf: z
+      .array(nodeSchema.refine((node): node is WheelFolder => node.type === 'folder'))
+      .max(80)
+      .optional() as z.ZodType<WheelFolder[] | undefined>,
   })
   .superRefine((config, ctx) => {
     const seen = new Set<string>()
@@ -94,6 +100,14 @@ export const wheelConfigSchema = z
       deepest = Math.max(deepest, depth)
       // Chaque case n'existe qu'une fois : un sujet garde toujours la même place.
       const key = node.type === 'tags' || node.type === 'search' ? node.type : `${node.type}:${node.id}`
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', message: `Case en double : ${key}` })
+      seen.add(key)
+    })
+    walkWheel(config.shelf ?? [], (node) => {
+      count += 1
+      // Un dossier gardé de côté n'est plus sur la roue : son identifiant reste unique.
+      if (node.type !== 'folder') return
+      const key = `folder:${node.id}`
       if (seen.has(key)) ctx.addIssue({ code: 'custom', message: `Case en double : ${key}` })
       seen.add(key)
     })

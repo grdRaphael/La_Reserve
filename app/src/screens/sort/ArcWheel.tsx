@@ -174,7 +174,7 @@ export function ArcWheel({
       <div
         className={`arc-layer ${onRight ? 'right' : 'left'}${skin === 'glass' ? ' glass-tiles' : ''}${handedOff ? ' handed-off' : ''}`}
         role="dialog"
-        aria-label={trail.length > 0 ? `Choisir un sujet : ${trail.join(' › ')}` : 'Choisir un sujet'}
+        aria-label={trail.length > 0 ? `Choisir un tag : ${trail.join(' › ')}` : 'Choisir un tag'}
         {...handlers}
       >
         <div key={level} className="arc-level">

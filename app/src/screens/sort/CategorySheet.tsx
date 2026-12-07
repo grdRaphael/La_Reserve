@@ -14,9 +14,9 @@ export function CategorySheet({
   onClose: () => void
 }) {
   return (
-    <div className="category-sheet" role="dialog" aria-label="Catégorie de la photo">
+    <div className="category-sheet" role="dialog" aria-label="Thème de la photo">
       <div className="category-sheet-panel glass">
-        <p className="sort-question">Aucun sujet : qu'est-ce qu'on voit ?</p>
+        <p className="sort-question">Aucun tag : qu'est-ce qu'on voit ?</p>
         <div className="choice-grid">
           {CATEGORIES.map((category, index) => (
             <button

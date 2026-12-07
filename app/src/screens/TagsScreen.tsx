@@ -6,7 +6,7 @@ import { deleteTag, getTags, mergeTag, updateTag } from '../lib/api'
 import { Emoji } from '../ui/Emoji'
 
 const KIND_LABELS: Record<TagKind, string> = {
-  subject: 'Sujets',
+  subject: 'Fournis',
   defect: 'Défauts',
   mood: 'Ambiances',
   free: 'Libres',
@@ -85,7 +85,7 @@ export function TagsScreen({ onClose }: { onClose: () => void }) {
         <button type="button" className="sort-back" onClick={onClose} aria-label="Retour à l'accueil">
           ←
         </button>
-        <h1>Mes tags</h1>
+        <h1>Tous les tags</h1>
       </header>
 
       {error && <p className="tags-error">{error}</p>}

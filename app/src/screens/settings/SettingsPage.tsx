@@ -62,7 +62,7 @@ const PAGE_TITLES: Record<Page, string> = {
  *   droite un interrupteur, la valeur choisie et un chevron, ou une coche ;
  * - un bouton retour rond en haut à gauche : il remonte d'une page, et sur la première,
  *   il ramène à l'écran de l'app.
- * L'appui long sur la roue ouvre toujours l'éditeur de la roue : on ne change pas ce que
+ * L'appui long sur la roue permet toujours de la modifier : on ne change pas ce que
  * l'amie connaît déjà.
  */
 export function SettingsPage({
@@ -150,10 +150,7 @@ function RootPage({
 
   return (
     <>
-      <Group
-        title="Roue"
-        footer="Pendant le tri, un appui long sur une bulle permet aussi de modifier la roue."
-      >
+      <Group title="Roue" footer="Pendant le tri, garde le doigt sur une bulle pour modifier la roue.">
         <Row
           icon={<PaletteIcon />}
           tone="amber"
@@ -181,7 +178,7 @@ function RootPage({
         <Row
           icon={<WheelIcon />}
           tone="amber"
-          label="Cases de la roue"
+          label="Dossiers et tags"
           chevron
           onClick={() => onOpen('wheel')}
         />
@@ -256,7 +253,13 @@ function RootPage({
       </Group>
 
       <Group title="Photos">
-        <Row icon={<TagIcon />} tone="green" label="Mes tags" chevron onClick={() => onOpen('tags')} />
+        <Row
+          icon={<TagIcon />}
+          tone="green"
+          label="Fusionner ou masquer des tags"
+          chevron
+          onClick={() => onOpen('tags')}
+        />
         <Row icon={<BinIcon />} tone="red" label="Corbeille" chevron onClick={() => onOpen('trash')} />
       </Group>
 
@@ -341,7 +344,7 @@ function BubbleSizePage() {
   const size = useBubbleSize()
   return (
     <Group
-      footer="Quand une roue a beaucoup de cases, ses bulles rapetissent pour tenir à l’écran."
+      footer="Quand une roue a beaucoup de bulles, ses bulles rapetissent pour tenir à l’écran."
       radio="Taille des bulles"
     >
       {BUBBLE_SIZES.map((entry) => (

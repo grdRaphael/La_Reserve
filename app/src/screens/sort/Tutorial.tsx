@@ -83,13 +83,13 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       </div>
       <ul className="tutorial-tips">
         <li>
-          <Emoji char="🃏" /> Touche une carte : son sujet se colle sur la photo.
+          <Emoji char="🃏" /> Touche une carte : son tag se colle sur la photo.
         </li>
         <li>
           <Emoji char="✨" /> La carte qui brille, au milieu, c'est la suggestion de l'IA.
         </li>
         <li>
-          <Emoji char="🎡" /> Touche la photo pour ouvrir la roue des catégories.
+          <Emoji char="🎡" /> Touche la photo pour ouvrir la roue des tags.
         </li>
       </ul>
       <p className="sr-only">

@@ -6,7 +6,7 @@ export const AI_MODE_CHOICES: { id: AiMode; emoji: string; label: string; hint: 
     id: 'shiny',
     emoji: '✨',
     label: 'Carte brillante',
-    hint: 'La carte du sujet deviné brille dans la main avec un petit ✨. C’est toi qui la poses.',
+    hint: 'La carte du tag deviné brille dans la main avec un petit ✨. C’est toi qui la poses.',
   },
   {
     id: 'auto',

@@ -9,11 +9,17 @@ import {
   canAddFolder,
   canMoveTo,
   childrenAt,
+  deleteFolder,
+  forgetTag,
+  isBuiltInFolder,
   moveTo,
   newFolderId,
   placementOf,
   removeAt,
+  removedSubjects,
   reorder,
+  restoreFolder,
+  shelvedFolders,
   updateFolder,
 } from '../src/lib/wheelEdit'
 
@@ -37,14 +43,7 @@ describe('roue réglable (« Ma roue », demande du 05/12)', () => {
   it('part de la roue d’avant, qui passe la validation du serveur', () => {
     const config = defaultWheelConfig()
     expect(wheelConfigSchema.safeParse(config).success).toBe(true)
-    expect(items(config)).toEqual([
-      'Animaux',
-      'Paysages',
-      'Humains',
-      'Scènes de vie',
-      'Mes catégories',
-      'Chercher',
-    ])
+    expect(items(config)).toEqual(['Animaux', 'Paysages', 'Humains', 'Scènes de vie', 'Mes tags', 'Chercher'])
     expect(wheelTrail(config, ['animals', 'big-five'])).toEqual(['Animaux', 'Big Five'])
   })
 
@@ -137,5 +136,81 @@ describe('roue réglable (« Ma roue », demande du 05/12)', () => {
     const config = defaultWheelConfig()
     const doubled = { ...config, root: [...config.root, { type: 'search' as const }] }
     expect(wheelConfigSchema.safeParse(doubled).success).toBe(false)
+  })
+})
+
+describe('dossiers et tags : retirer, remettre, supprimer (retour du 07/12)', () => {
+  const rootIndex = (config: WheelConfig, id: string) =>
+    config.root.findIndex((node) => node.type === 'folder' && node.id === id)
+
+  it('garde de côté un dossier retiré, et le remet avec son contenu', () => {
+    const start = defaultWheelConfig()
+    const removed = removeAt(start, [], rootIndex(start, 'animals'))
+    expect(wheelConfigSchema.safeParse(removed).success).toBe(true)
+    expect(items(removed)).not.toContain('Animaux')
+    expect(shelvedFolders(removed).map((folder) => folder.id)).toContain('animals')
+    const back = restoreFolder(removed, [], 'animals')
+    expect(back.shelf).toBeUndefined()
+    expect(back.hidden).toEqual([])
+    expect(items(back, ['animals', 'big-five'])).toEqual(items(start, ['animals', 'big-five']))
+  })
+
+  it('ne remet pas en double un tag replacé entre-temps', () => {
+    const start = defaultWheelConfig()
+    const removed = removeAt(start, [], rootIndex(start, 'animals'))
+    const moved = addNode(removed, [], { type: 'subject', id: 'lion' })
+    const back = restoreFolder(moved, [], 'animals')
+    expect(wheelConfigSchema.safeParse(back).success).toBe(true)
+    expect(items(back, ['animals', 'big-five'])).not.toContain('Lion')
+  })
+
+  it('propose toujours les dossiers fournis qui ne sont nulle part', () => {
+    const bare: WheelConfig = { version: 1, root: [], hidden: [] }
+    expect(shelvedFolders(bare).map((folder) => folder.label)).toEqual([
+      'Animaux',
+      'Paysages',
+      'Humains',
+      'Scènes de vie',
+      'Détails et objets',
+      'Autre',
+    ])
+    expect(items(restoreFolder(bare, [], 'animals'), ['animals'])).toContain('Big Five')
+  })
+
+  it('supprime un dossier créé : ses tags retrouvent leur place', () => {
+    const start = defaultWheelConfig()
+    const created = addNode(start, [], {
+      type: 'folder',
+      id: 'dossier-abc',
+      label: 'Favoris',
+      emoji: '⭐',
+      color: '#E9A23B',
+      children: [],
+    })
+    const filled = addNode(created, ['dossier-abc'], { type: 'subject', id: 'lion' })
+    const folder = filled.root.find((node) => node.type === 'folder' && node.id === 'dossier-abc')
+    expect(folder?.type === 'folder' && isBuiltInFolder(folder)).toBe(false)
+    const gone = deleteFolder(filled, 'dossier-abc')
+    expect(items(gone)).not.toContain('Favoris')
+    expect(items(gone, ['animals', 'big-five'])).toContain('Lion')
+    // De même s'il avait d'abord été retiré de la roue.
+    const shelved = removeAt(filled, [], rootIndex(filled, 'dossier-abc'))
+    const later = deleteFolder(shelved, 'dossier-abc')
+    expect(later.shelf).toBeUndefined()
+    expect(later.hidden).toEqual([])
+    expect(items(later, ['animals', 'big-five'])).toContain('Lion')
+  })
+
+  it('range les tags retirés dans leur dossier d’origine', () => {
+    const start = defaultWheelConfig()
+    const removed = removeAt(start, ['animals', 'big-five'], 0)
+    const found = removedSubjects(removed, subjects)
+    expect(found.get('big-five')?.map((subject) => subject.id)).toEqual(['lion'])
+  })
+
+  it('oublie un tag supprimé, même dans un dossier de côté', () => {
+    const start = addNode(defaultWheelConfig(), ['animals'], { type: 'tag', id: 'custom-x' })
+    const removed = removeAt(start, [], rootIndex(start, 'animals'))
+    expect(JSON.stringify(forgetTag(removed, 'custom-x'))).not.toContain('custom-x')
   })
 })

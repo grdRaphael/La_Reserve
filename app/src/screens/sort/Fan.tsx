@@ -207,7 +207,7 @@ export function Fan({
         .filter(Boolean)
         .join(' ')}
       role="dialog"
-      aria-label={trail.length > 0 ? `Choisir un sujet : ${trail.join(' › ')}` : 'Choisir un sujet'}
+      aria-label={trail.length > 0 ? `Choisir un tag : ${trail.join(' › ')}` : 'Choisir un tag'}
     >
       <button
         type="button"

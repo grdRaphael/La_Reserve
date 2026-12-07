@@ -77,7 +77,7 @@ export function useSubjects() {
   )
 
   /** Un sujet créé pendant le tri rejoint aussitôt la liste. */
-  const addSubject = useCallback((created: TagDto) => {
+  const addSubject = useCallback((created: SubjectOption) => {
     setSubjects((previous) => (previous.some((s) => s.id === created.id) ? previous : [...previous, created]))
   }, [])
 
@@ -93,6 +93,12 @@ export function useSubjects() {
         ? previous.map((t) => (t.id === created.id ? created : t))
         : [...previous, created],
     )
+  }, [])
+
+  /** Un tag supprimé disparaît aussitôt des listes. */
+  const removeTag = useCallback((id: string) => {
+    setSubjects((previous) => previous.filter((tag) => tag.id !== id))
+    setQuickTags((previous) => previous.filter((tag) => tag.id !== id))
   }, [])
 
   /** Le serveur a répondu : ses chiffres font foi (tokens, photos triées, sujets touchés). */
@@ -121,5 +127,6 @@ export function useSubjects() {
     recentQuick,
     rememberQuick,
     addQuickTag,
+    removeTag,
   }
 }

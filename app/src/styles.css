@@ -2385,52 +2385,6 @@ h1 {
 
 /* ── Ma roue (ticket n°30, demande du 05/12) ──────────────────────── */
 
-.wheel-settings {
-  --ambient: hsl(262 45% 38%);
-  max-width: 560px;
-  margin: 0 auto;
-  background: radial-gradient(
-    120% 60% at 50% 0%,
-    color-mix(in srgb, var(--ambient) 55%, transparent),
-    transparent 70%
-  );
-}
-
-.wheel-settings .tags-top h1 {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wheel-saved {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* L'aperçu : le vrai éventail, ouvert sous un pouce droit imaginaire. */
-.wheel-preview {
-  position: relative;
-  margin: 8px 0 4px;
-  border-radius: 22px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ambient) 70%, #000) 0%,
-    color-mix(in srgb, var(--ambient) 35%, #000) 100%
-  );
-  overflow: hidden;
-}
-
-.wheel-preview-thumb {
-  position: absolute;
-  width: 34px;
-  height: 34px;
-  margin: -17px 0 0 -17px;
-  border: 2px dashed rgb(255 255 255 / 0.45);
-  border-radius: 50%;
-}
-
 .wheel-hint {
   margin: 8px 2px;
   font-size: 13px;
@@ -2444,152 +2398,6 @@ h1 {
   border-radius: 12px;
   background: color-mix(in srgb, var(--ok) 16%, var(--surface));
   font-size: 14px;
-}
-
-.wheel-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-
-.wheel-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 4px;
-  min-height: 60px;
-  padding: 0 4px;
-  border-radius: 16px;
-  background: var(--surface);
-}
-
-.wheel-row.auto {
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  padding: 8px 12px;
-  opacity: 0.85;
-}
-
-.wheel-row.dragging {
-  box-shadow: 0 12px 28px rgb(0 0 0 / 0.45);
-  background: color-mix(in srgb, var(--tag-color) 22%, var(--surface));
-}
-
-.wheel-row.missing {
-  opacity: 0.5;
-}
-
-.wheel-handle {
-  width: 40px;
-  height: 52px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 20px;
-  cursor: grab;
-  /* Le doigt sur la poignée fait glisser la case, pas la page. */
-  touch-action: none;
-}
-
-.wheel-row-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 8px 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-button.wheel-row-main {
-  cursor: pointer;
-}
-
-.wheel-row-index {
-  width: 16px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
-  text-align: center;
-}
-
-.wheel-row-name {
-  display: grid;
-  min-width: 0;
-  font-weight: 600;
-}
-
-.wheel-row-name small {
-  overflow: hidden;
-  font-weight: 400;
-  font-size: 12px;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wheel-row-chevron {
-  margin-left: auto;
-  padding: 0 4px;
-  font-size: 22px;
-  color: var(--muted);
-}
-
-.wheel-row-more {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--text);
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.wheel-add {
-  display: block;
-  width: 100%;
-  margin-top: 16px;
-}
-
-.wheel-auto h2,
-.wheel-suggest h2 {
-  margin: 20px 0 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.wheel-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.wheel-chip {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.08);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.wheel-chip small {
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.wheel-reset {
-  margin-top: 24px;
 }
 
 .sort-link.danger {
@@ -2654,82 +2462,6 @@ button.wheel-row-main {
   padding-top: 8px;
 }
 
-.wheel-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 4px;
-  border-radius: 14px;
-  background: var(--surface);
-}
-
-.wheel-tab {
-  min-height: 38px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.wheel-tab.chosen {
-  background: rgb(255 255 255 / 0.12);
-  color: var(--text);
-}
-
-.wheel-search,
-.wheel-form input:not([type="checkbox"]),
-.wheel-field select {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 16px;
-}
-
-.wheel-pick-group h3 {
-  margin: 14px 0 4px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.wheel-pick {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  padding: 0 8px;
-  border: 0;
-  border-bottom: 1px solid rgb(255 255 255 / 0.06);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.wheel-pick-label {
-  flex: 1;
-}
-
-.wheel-pick small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.wheel-pick.here small {
-  color: var(--ok);
-}
-
 .wheel-other {
   display: grid;
   gap: 2px;
@@ -2748,155 +2480,7 @@ button.wheel-row-main {
   color: var(--ko);
 }
 
-.wheel-new {
-  margin: 0 0 6px;
-  color: var(--accent);
-}
-
-.wheel-form {
-  display: grid;
-  gap: 14px;
-}
-
-.wheel-form-line {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 8px;
-}
-
-.wheel-form .wheel-emoji-input {
-  padding: 0;
-  background: color-mix(in srgb, var(--tag-color) 70%, transparent);
-  font-size: 26px;
-  text-align: center;
-}
-
-.wheel-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.wheel-color {
-  width: 34px;
-  height: 34px;
-  border: 3px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.wheel-color.chosen {
-  border-color: #fff;
-}
-
-.wheel-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.wheel-check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-}
-
-.wheel-check input {
-  width: 22px;
-  height: 22px;
-}
-
-.wheel-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-}
-
-.wheel-form-actions .sort-link,
-.wheel-form-actions .primary {
-  margin: 0;
-}
-
 /* ── Ma roue : édition sur la roue (retour du 06/12) ───────────────── */
-
-.wheel-editor {
-  --ambient: hsl(262 45% 38%);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  padding: max(env(safe-area-inset-top), 12px) 12px 0;
-  overflow: hidden;
-  background:
-    radial-gradient(130% 70% at 50% 18%, color-mix(in srgb, var(--ambient) 85%, transparent), transparent 75%),
-    color-mix(in srgb, var(--ambient) 28%, #0b0814);
-}
-
-.wheel-editor.dragging {
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.wheel-editor-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.wheel-editor-top h1 {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wheel-editor-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.wheel-editor-side {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* La bulle qu'on glisse passe par-dessus le panneau. */
-.wheel-editor.dragging .wheel-stage {
-  z-index: 7;
-}
-
-.wheel-editor-title {
-  display: grid;
-  min-width: 0;
-}
-
-/* Sur téléphone, le titre flotte dans le coin : la roue monte jusqu'en haut de l'écran. */
-@media (max-width: 899px) {
-  .wheel-editor-top {
-    position: absolute;
-    top: max(env(safe-area-inset-top), 12px);
-    left: 12px;
-    z-index: 4;
-    max-width: 50%;
-  }
-}
-
-/* La roue elle-même : rien ne défile sous le doigt quand on glisse une case. */
-.wheel-stage {
-  position: relative;
-  flex-shrink: 0;
-  touch-action: none;
-}
 
 .edit-item {
   position: absolute;
@@ -3019,19 +2603,6 @@ button.wheel-row-main {
   cursor: pointer;
 }
 
-/* La pastille du bac qu'on glisse vers la roue. */
-.tray-ghost {
-  position: fixed;
-  z-index: 30;
-  display: grid;
-  place-items: center;
-  width: 0;
-  height: 0;
-  color: #fff;
-  pointer-events: none;
-  scale: 1.1;
-}
-
 .wheel-undo {
   margin-left: 8px;
   padding: 2px 10px;
@@ -3062,263 +2633,7 @@ button.wheel-row-main {
   animation: wheel-sheet-in 200ms ease;
 }
 
-/* Le bac « À ajouter », comme les réglages rapides d'Android. */
-/* La place du bac replié, sous la roue (sur téléphone, le bac se pose dessus). */
-.wheel-tray-slot {
-  flex: 1;
-  min-height: 160px;
-  margin-top: 4px;
-}
-
-.wheel-tray {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 160px;
-  position: relative;
-  margin: 4px 0 0;
-  border-radius: 34px 34px 0 0;
-  overflow: hidden;
-  background: var(--set-bg);
-  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.35);
-  color: var(--set-label);
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-/* Sur téléphone : un panneau qu'on tire vers le haut par sa poignée, comme sur iOS. */
-.wheel-tray.sheet {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 6;
-  height: var(--tray-h);
-  min-height: 0;
-  margin: 0;
-  transition: height 340ms cubic-bezier(0.2, 0.9, 0.25, 1);
-}
-
-.wheel-tray.sheet.pulling {
-  transition: none;
-}
-
-/* Une case glissée vers le panneau : il devient la zone où la lâcher pour la retirer. */
-.wheel-tray-drop {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-content: center;
-  grid-auto-flow: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0 24px;
-  border: 2px dashed rgb(255 255 255 / 0.25);
-  border-radius: inherit;
-  background: #000;
-  font-weight: 700;
-  text-align: center;
-}
-
-.wheel-tray.hot .wheel-tray-drop {
-  border-color: var(--ko);
-  background: color-mix(in srgb, var(--ko) 26%, #000);
-}
-
-/* La poignée : toute la bande du haut se tire (ou se touche pour agrandir / réduire). */
-.wheel-tray-grab {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 64px 10px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  touch-action: none;
-  cursor: grab;
-}
-
-.wheel-tray-pill {
-  width: 38px;
-  height: 5px;
-  border-radius: 3px;
-  background: rgb(255 255 255 / 0.32);
-}
-
-/* Sur ordinateur : la roue à gauche, le bac et les explications à droite (comme Kando). */
-@media (min-width: 900px) {
-  .wheel-editor {
-    padding: 20px 28px 0;
-  }
-
-  .wheel-editor-main {
-    flex-direction: row;
-    gap: 28px;
-  }
-
-  .wheel-stage {
-    flex: 1;
-    align-self: center;
-    max-width: 620px;
-  }
-
-  .wheel-editor-side {
-    flex: 0 0 400px;
-  }
-
-  .wheel-tray {
-    margin: 4px 0 20px;
-    border-radius: 34px;
-  }
-
-  .wheel-tray-slot,
-  .wheel-tray-pill {
-    display: none;
-  }
-
-  .wheel-tray-grab {
-    cursor: default;
-  }
-}
-
 /* ── Catégorie perso : nom, icône, couleur (retour du 06/12) ───────── */
-
-.custom-preview {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  align-items: center;
-  gap: 12px;
-}
-
-.custom-preview .fan-bubble {
-  position: relative;
-  width: 58px;
-  height: 58px;
-  transform: none;
-  color: #fff;
-}
-
-.custom-title {
-  margin: 2px 0 -6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.custom-icons {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-  gap: 6px;
-}
-
-.custom-icon {
-  display: grid;
-  place-items: center;
-  height: 44px;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 24px;
-  cursor: pointer;
-}
-
-.custom-icon.chosen {
-  border-color: #fff;
-  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
-}
-
-.custom-icon.more {
-  grid-column: span 2;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.custom-back {
-  justify-self: start;
-  margin: -8px 0 0;
-}
-
-/* Le sélecteur d'emoji (Frimousse, sans style : tout est ici). */
-.custom-picker {
-  display: flex;
-  flex-direction: column;
-  height: 300px;
-  border-radius: 14px;
-  background: var(--surface);
-  isolation: isolate;
-}
-
-.custom-picker input[frimousse-search] {
-  width: auto;
-  margin: 8px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.08);
-  color: var(--text);
-  font: inherit;
-  font-size: 16px;
-}
-
-.custom-picker [frimousse-viewport] {
-  position: relative;
-  flex: 1;
-  outline: none;
-}
-
-.custom-picker [frimousse-loading],
-.custom-picker [frimousse-empty] {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.custom-picker [frimousse-list] {
-  padding-bottom: 8px;
-  user-select: none;
-}
-
-.custom-picker [frimousse-category-header] {
-  padding: 8px 10px 4px;
-  background: var(--surface);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.custom-picker [frimousse-row] {
-  padding: 0 6px;
-  scroll-margin-block: 6px;
-}
-
-/* Une case par colonne, même quand la rangée (résultats de recherche) n'en a qu'une. */
-.custom-picker [frimousse-emoji],
-.custom-picker .picker-emoji {
-  display: grid;
-  flex: 0 0 calc(100% / var(--frimousse-list-columns, 8));
-  place-items: center;
-  min-width: 0;
-  aspect-ratio: 1;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  font-size: 24px;
-}
-
-.custom-picker [frimousse-emoji][data-active],
-.custom-picker .picker-emoji[data-active] {
-  background: rgb(255 255 255 / 0.14);
-}
 
 /* Icônes Fluent 3D (retour du 06/12) : à la taille du texte qu'elles remplacent. */
 img.emoji-3d {
@@ -3656,90 +2971,6 @@ img.emoji-3d {
   text-align: left;
 }
 
-/* « Ma roue » : une bulle change de place avec ses voisines, sous le doigt. */
-.wheel-demo {
-  position: relative;
-  width: 240px;
-  height: 110px;
-}
-
-.wheel-demo-ball {
-  position: absolute;
-  top: 30px;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  animation: wheel-demo-step 4s ease-in-out infinite;
-}
-
-.wheel-demo-ball .fan-emoji {
-  font-size: 40px;
-}
-
-.wheel-demo-ball:nth-child(2) {
-  left: 88px;
-}
-
-.wheel-demo-ball:nth-child(3) {
-  left: 176px;
-}
-
-.wheel-demo-ball:first-child {
-  z-index: 1;
-  animation-name: wheel-demo-drag;
-}
-
-.wheel-demo-finger {
-  position: absolute;
-  top: 68px;
-  left: 20px;
-  z-index: 2;
-  font-size: 36px;
-  animation: wheel-demo-drag 4s ease-in-out infinite;
-}
-
-@keyframes wheel-demo-drag {
-  0%,
-  15% {
-    transform: none;
-  }
-
-  22% {
-    transform: translateY(-14px);
-  }
-
-  42% {
-    transform: translate(176px, -14px);
-  }
-
-  50%,
-  90% {
-    transform: translateX(176px);
-  }
-
-  100% {
-    transform: none;
-  }
-}
-
-@keyframes wheel-demo-step {
-  0%,
-  26% {
-    transform: none;
-  }
-
-  44%,
-  90% {
-    transform: translateX(-88px);
-  }
-
-  100% {
-    transform: none;
-  }
-}
-
 .tutorial-tips li {
   display: grid;
   grid-template-columns: 22px 1fr;
@@ -3761,9 +2992,7 @@ img.emoji-3d {
 
 @media (prefers-reduced-motion: reduce) {
   .tutorial,
-  .tutorial-photo,
-  .wheel-demo-ball,
-  .wheel-demo-finger {
+  .tutorial-photo {
     animation: none;
   }
 }
@@ -4052,8 +3281,8 @@ img.emoji-3d {
  * grise dessous, icônes de couleur posées à nu, un seul bouton retour rond en haut à gauche.
  */
 .settings,
-.wheel-editor,
-.add-sheet {
+.add-sheet,
+.bubble-sheet {
   --set-bg: #000;
   --set-cell: #1c1c1e;
   --set-cell-active: #2c2c2e;
@@ -4405,7 +3634,7 @@ label.settings-row:not(.is-locked):active {
   background: #ff453a;
 }
 
-/* ── « Ma roue » : le panneau d'ajout, sur le modèle de Réglages (retour du 07/12) ── */
+/* ── Le panneau d'ajout, sur le modèle de Réglages (retour du 07/12) ── */
 
 .add-bar {
   position: relative;
@@ -4486,39 +3715,63 @@ label.settings-row:not(.is-locked):active {
   font-size: 25px;
 }
 
-/* Maintenir une ligne la décroche pour la glisser sur la roue. */
-.add-row {
-  touch-action: pan-y;
-  -webkit-touch-callout: none;
+.add-scroll .settings-row.add-row,
+.library .settings-row.add-row {
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.add-row-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.add-row-main {
+  cursor: pointer;
 }
 
 .add-mark {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: #30d158;
   color: #fff;
+  cursor: pointer;
+}
+
+.add-mark.is-remove {
+  background: #ff453a;
+}
+
+/* Une zone de toucher plus large que le rond. */
+.add-mark::after {
+  content: "";
+  position: absolute;
+  inset: -16px -10px -16px -16px;
+}
+
+.add-mark:active {
+  opacity: 0.6;
 }
 
 .add-mark svg {
   stroke-width: 2.8;
-}
-
-/* Déjà ailleurs sur la roue : un + discret, car il la déplace. */
-.add-mark.is-move {
-  background: #48484a;
-}
-
-.add-row.here .add-mark {
-  background: none;
-  color: var(--set-secondary);
-}
-
-.add-row.here .add-ball {
-  opacity: 0.5;
 }
 
 .add-search {
@@ -4557,10 +3810,6 @@ label.settings-row:not(.is-locked):active {
 
 .add-search:focus-within {
   box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.add-warning {
-  margin: 0 22px 18px;
 }
 
 /* ── Modifier la roue pendant le tri, comme les apps de l'iPhone (retour du 07/12, à l'essai) ── */
@@ -4773,6 +4022,18 @@ body:has(.wheel-edit) .sort-controls {
 }
 
 .add-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 34px 34px 0 0;
+  overflow: hidden;
+  background: var(--set-bg);
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.35);
+  color: var(--set-label);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   flex: 0 1 560px;
   height: calc(var(--sheet-h) - var(--pull, 0px));
   max-height: 94dvh;
@@ -4789,6 +4050,390 @@ body:has(.wheel-edit) .sort-controls {
   .wheel-edit .edit-remove,
   .wheel-edit-bar,
   .add-sheet {
+    animation: none;
+  }
+}
+
+.add-grab {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 64px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  touch-action: none;
+  cursor: grab;
+}
+
+.add-pill {
+  width: 38px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.32);
+}
+
+/* ── Le menu du « + », comme sur l'écran d'accueil de l'iPhone (retour du 07/12) ── */
+
+.plus-out {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  background: none;
+}
+
+.plus-menu {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 0;
+  width: 248px;
+  padding: 8px;
+  border-radius: 30px;
+  background: rgb(52 47 66);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow:
+    0 18px 50px rgb(0 0 0 / 0.45),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+  transform-origin: 28px calc(100% + 40px);
+  animation: plus-menu-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+@keyframes plus-menu-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+.plus-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plus-item:active {
+  background: rgb(255 255 255 / 0.14);
+}
+
+/* Au-dessus du menu ouvert, un second toucher sur « + » le referme. */
+.wheel-edit-bar > .wheel-edit-tool,
+.wheel-edit-bar > .wheel-edit-ok,
+.wheel-edit-bar > .plus-menu {
+  z-index: 1;
+}
+
+.wheel-edit-bar > .wheel-edit-tool[aria-expanded="true"] svg {
+  rotate: 45deg;
+}
+
+.wheel-edit-tool svg {
+  transition: rotate 220ms ease;
+}
+
+/* ── La fiche d'un dossier ou d'un tag : son icône, son nom (retour du 07/12) ── */
+
+.bubble-layer {
+  z-index: 210;
+}
+
+.bubble-sheet {
+  position: relative;
+  display: flex;
+  flex: 0 1 560px;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 92dvh;
+  padding-bottom: max(env(safe-area-inset-bottom), 20px);
+  border-radius: 34px 34px 0 0;
+  background: var(--set-cell);
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.4);
+  color: var(--set-label);
+  animation: settings-in 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.bubble-sheet.picking {
+  height: 80dvh;
+}
+
+.bubble-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px 16px 6px;
+}
+
+.bubble-bar h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.bubble-cancel,
+.bubble-ok {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--set-secondary);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.bubble-ok {
+  justify-self: end;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #1b1530;
+  font-weight: 700;
+}
+
+.bubble-ok:disabled {
+  opacity: 0.5;
+}
+
+.bubble-main {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 16px;
+  padding: 10px 20px 6px;
+}
+
+.bubble-icon {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 160ms ease;
+}
+
+.bubble-icon:active {
+  transform: scale(0.94);
+}
+
+.bubble-ball {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.bubble-ball .fan-emoji {
+  font-size: 58px;
+}
+
+.bubble-pencil {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--set-cell);
+  border-radius: 50%;
+  background: #fff;
+  color: #1b1530;
+}
+
+.bubble-name {
+  width: 100%;
+  min-height: 54px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 18px;
+  outline: none;
+  background: rgb(255 255 255 / 0.09);
+  color: var(--set-label);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.bubble-name::placeholder {
+  color: var(--set-tertiary);
+}
+
+.bubble-name:focus {
+  background: rgb(255 255 255 / 0.14);
+}
+
+/* Le sélecteur d'icônes (Frimousse, sans style : tout est ici). */
+.icon-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 12px;
+  isolation: isolate;
+}
+
+.icon-picker .add-search {
+  flex: none;
+  margin: 0 20px 4px;
+  background: rgb(255 255 255 / 0.09);
+}
+
+.icon-picker input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.icon-viewport {
+  position: relative;
+  flex: 1;
+  outline: none;
+}
+
+.icon-picker [frimousse-loading],
+.icon-picker [frimousse-empty] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  color: var(--set-secondary);
+}
+
+.icon-picker [frimousse-list] {
+  padding-bottom: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.icon-heading {
+  padding: 12px 22px 6px;
+  background: var(--set-cell);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--set-secondary);
+}
+
+.icon-heading::first-letter {
+  text-transform: uppercase;
+}
+
+.icon-picker [frimousse-row] {
+  padding: 0 14px;
+  scroll-margin-block: 6px;
+}
+
+/* Une case par colonne, même quand la rangée (résultats de recherche) n'en a qu'une. */
+.icon-picker .picker-emoji {
+  display: grid;
+  flex: 0 0 calc(100% / 6);
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  font-size: 40px;
+  cursor: pointer;
+}
+
+.icon-picker .picker-emoji:active {
+  background: rgb(255 255 255 / 0.14);
+}
+
+/* La bulle qu'on crée, déjà sur la roue. */
+.wheel-edit .edit-item.draft {
+  pointer-events: none;
+  animation: wheel-edit-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+/* ── Dossiers et tags (retour du 07/12) ── */
+
+.library .settings-list:has(.add-ball) .settings-icon:not(.add-ball) {
+  width: 40px;
+}
+
+.lib-row {
+  position: relative;
+  display: flex;
+}
+
+.lib-row > .settings-row {
+  flex: none;
+  background: var(--set-cell);
+}
+
+.lib-row + .lib-row::before,
+.lib-row + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 70px;
+  z-index: 1;
+  border-top: 0.5px solid var(--set-separator);
+}
+
+/* Glisser vers la gauche montre la poubelle : un défilement qui s'aimante. */
+.lib-row.can-trash {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.lib-row.can-trash::-webkit-scrollbar {
+  display: none;
+}
+
+.lib-row.can-trash > * {
+  scroll-snap-align: start;
+}
+
+.lib-row.can-trash > .lib-trash {
+  scroll-snap-align: end;
+}
+
+.lib-trash {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  padding: 0;
+  border: 0;
+  background: #ff453a;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Le message et son « Annuler » passent par-dessus la page. */
+body:has(.library) .wheel-edit-toast {
+  top: auto;
+  bottom: max(env(safe-area-inset-bottom), 24px);
+  z-index: 205;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plus-menu,
+  .bubble-sheet,
+  .wheel-edit .edit-item.draft {
     animation: none;
   }
 }

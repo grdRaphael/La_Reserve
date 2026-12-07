@@ -53,7 +53,7 @@ export function SubjectSearch({
   // ne s'ouvre que si on touche le champ de recherche.
 
   return (
-    <div className="subject-search" role="dialog" aria-label="Chercher un sujet">
+    <div className="subject-search" role="dialog" aria-label="Chercher un tag">
       <div className="subject-search-bar">
         <input
           ref={input}
@@ -61,7 +61,7 @@ export function SubjectSearch({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Lion, girafe, coucher de soleil…"
-          aria-label="Nom du sujet"
+          aria-label="Nom du tag"
           enterKeyHint="done"
         />
         <button type="button" className="step-next" onClick={onClose}>
@@ -90,7 +90,7 @@ export function SubjectSearch({
             </section>
           )
         })}
-        {results.length === 0 && <p className="subject-search-empty">Aucun sujet « {label} ».</p>}
+        {results.length === 0 && <p className="subject-search-empty">Aucun tag « {label} ».</p>}
         {label && !exists && (
           <button
             type="button"
@@ -106,7 +106,7 @@ export function SubjectSearch({
               }
             }}
           >
-            ＋ Créer le sujet « {label} »
+            ＋ Créer le tag « {label} »
           </button>
         )}
       </div>

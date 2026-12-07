@@ -2,7 +2,10 @@ import type { TagDto } from '../../shared/api'
 import { SUBJECTS } from '../../shared/catalog'
 
 /** Un sujet proposable : un tag de type « sujet ». */
-export type SubjectOption = Pick<TagDto, 'id' | 'label' | 'emoji' | 'color' | 'category' | 'sortOrder'>
+export type SubjectOption = Pick<TagDto, 'id' | 'label' | 'emoji' | 'color' | 'category' | 'sortOrder'> & {
+  /** Créé dans l'app (et non fourni avec elle) : on peut le supprimer. */
+  isCustom?: boolean
+}
 
 export type SuggestionContext = {
   /** Catégorie déjà connue, ou null : on propose alors des sujets de toutes les catégories. */

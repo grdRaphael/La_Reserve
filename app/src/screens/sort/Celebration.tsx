@@ -30,7 +30,7 @@ export function Celebration({
 
   const title =
     milestone.kind === 'subject'
-      ? `${milestone.level * PHOTOS_PER_MILESTONE} photos de ${subject?.label ?? 'ce sujet'} !`
+      ? `${milestone.level * PHOTOS_PER_MILESTONE} photos de ${subject?.label ?? 'ce tag'} !`
       : `${milestone.photos} photos triées !`
 
   return (
