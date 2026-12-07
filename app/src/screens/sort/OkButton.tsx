@@ -3,8 +3,8 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { OkShape } from '../../lib/editLayout'
 import { pop } from '../../lib/fireworks'
 
-/** Le temps de voir le bouton rebondir avant de refermer. */
-const DONE_MS = 240
+/** La roue se ferme tout de suite ; l'image du bouton finit de rebondir par-dessus. */
+const GHOST_MS = 280
 /** Coupée par le bord, la bulle continue un peu hors de l'écran : enfoncée, elle ne s'en décolle pas. */
 const BLEED = 16
 
@@ -28,18 +28,12 @@ export function OkButton({
   const button = useRef<HTMLButtonElement>(null)
   const [down, setDown] = useState(false)
   const [done, setDone] = useState(false)
-  const close = useRef(onPress)
-  close.current = onPress
+  const bubble = useRef<HTMLDivElement>(null)
 
   // La vibration de l'iPhone, sur un vrai toucher.
   useEffect(() => {
     hapticTrigger(button.current ?? undefined)
   }, [])
-  useEffect(() => {
-    if (!done) return
-    const timer = setTimeout(() => close.current(), DONE_MS)
-    return () => clearTimeout(timer)
-  }, [done])
 
   const bleed = cut ? BLEED : 0
   const start = cut === 'left' ? bleed : 0
@@ -59,9 +53,8 @@ export function OkButton({
 
   return (
     <div
-      className={['ok-bubble', cut && `cut-${cut}`, down && 'is-down', done && 'is-done']
-        .filter(Boolean)
-        .join(' ')}
+      ref={bubble}
+      className={['ok-bubble', cut && `cut-${cut}`, down && 'is-down'].filter(Boolean).join(' ')}
       style={style}
     >
       <span className="ok-glow" aria-hidden="true" />
@@ -84,6 +77,9 @@ export function OkButton({
             55,
           )
           setDone(true)
+          if (bubble.current) leaveGhost(bubble.current)
+          // Juste après ce toucher : la vibration de l'iPhone a besoin que le bouton soit encore là.
+          setTimeout(onPress)
         }}
       >
         <span className="ok-shine" aria-hidden="true" />
@@ -91,4 +87,19 @@ export function OkButton({
       </button>
     </div>
   )
+}
+
+/**
+ * Une image du bouton, qui rebondit et s'efface pendant que la roue est déjà revenue. Elle
+ * arrête aussi un deuxième toucher trop rapide, qui tomberait sur la roue.
+ */
+function leaveGhost(bubble: HTMLElement) {
+  const ghost = bubble.cloneNode(true) as HTMLElement
+  ghost.classList.remove('is-down')
+  ghost.classList.add('ok-ghost')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.querySelector('[data-haptic-trigger]')?.remove()
+  ghost.querySelector('button')?.setAttribute('tabindex', '-1')
+  document.body.append(ghost)
+  setTimeout(() => ghost.remove(), GHOST_MS)
 }

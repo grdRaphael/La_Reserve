@@ -36,8 +36,17 @@ import {
 import { onServerResponse, outbox, record } from '../lib/sortSession'
 import { vibrate } from '../lib/sound'
 import { type SubjectOption, suggestSubjects } from '../lib/subjectSuggestions'
-import { capturePointer, readSwipe, SWIPE_LOOK, type SwipeAction, TAP_DISTANCE } from '../lib/swipe'
-import { DEFAULT_SPOTS, freeSpot } from '../lib/throw'
+import {
+  capturePointer,
+  decides,
+  type Flight,
+  flightOf,
+  readSwipe,
+  SWIPE_LOOK,
+  type SwipeAction,
+  TAP_DISTANCE,
+} from '../lib/swipe'
+import { DEFAULT_SPOTS, freeSpot, type Point, velocityOf } from '../lib/throw'
 import { useAiMode } from '../lib/useAiMode'
 import { useBubbleSize } from '../lib/useBubbleSize'
 import { useHistory } from '../lib/useHistory'
@@ -91,8 +100,6 @@ type Feedback = { key: number; emoji: string; text: string; color: string }
 
 /** Appui long sur la photo : au bout de ce délai sans bouger, la loupe apparaît. */
 const LONG_PRESS_MS = 380
-/** Temps de l'envol de la carte avant la photo suivante. */
-const FLY_MS = 200
 /** Combo : photos enchaînées à moins de ce délai l'une de l'autre (idée de Candy Crush). */
 const COMBO_GAP_MS = 12_000
 
@@ -141,6 +148,8 @@ type Gesture = {
   startedAt: number
   mode: 'pending' | 'swipe' | 'loupe'
   timer: ReturnType<typeof setTimeout> | null
+  /** Les derniers points du doigt, pour sa vitesse au lâcher. */
+  samples: { x: number; y: number; t: number }[]
 }
 
 /**
@@ -224,6 +233,8 @@ export function SortScreen({
   /** Glissement en cours : décalage de la photo, en pixels. */
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
+  /** L'envol de la photo décidée, jusqu'à la suivante. */
+  const [flight, setFlight] = useState<Flight | null>(null)
   /** Rangée des sujets de l'appui long : position et bulle sous le doigt. */
   const [wheel, setWheel] = useState<WheelState | null>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -303,6 +314,7 @@ export function SortScreen({
     )
     setZooming(false)
     setOffset({ x: 0, y: 0 })
+    setFlight(null)
     setAwaitingCategory(null)
     flying.current = false
   }
@@ -428,7 +440,11 @@ export function SortScreen({
    * d'abord sa catégorie.
    */
   const commit = useCallback(
-    (action: SwipeAction, chosenCategory: CategoryId | null = null) => {
+    (
+      action: SwipeAction,
+      chosenCategory: CategoryId | null = null,
+      release?: { offset: Point; velocity: Point },
+    ) => {
       if (!draft || !queue.getState().current || flying.current) return
       const verdict: Verdict | null = action === 'reject' || action === 'later' ? null : action
       const decided = verdict ? decide(draft, verdict, chosenCategory ?? categoryOf(draft, subjects)) : null
@@ -439,25 +455,16 @@ export function SortScreen({
       }
       flying.current = true
       setDragging(false)
-      const width = window.innerWidth
-      const height = window.innerHeight
-      const flights: Record<SwipeAction, { x: number; y: number }> = {
-        reject: { x: -width * 1.4, y: 40 },
-        keep: { x: width * 1.4, y: 40 },
-        love: { x: width * 1.4, y: 40 },
-        both: { x: 0, y: -height },
-        insta: { x: -width * 0.8, y: -height },
-        expo: { x: width * 0.8, y: -height },
-        later: { x: 0, y: height },
-      }
-      setOffset(flights[action])
+      const away = flightOf(action, { width: window.innerWidth, height: window.innerHeight }, release)
+      setFlight(away)
+      setOffset({ x: away.x, y: away.y })
       celebrateDecision(verdict ?? (action as 'reject' | 'later'), decided)
       setTimeout(() => {
         if (action === 'reject') reject()
         else if (action === 'later') putOff()
         else if (decided) finish(decided)
         if (action !== 'later') bumpCombo()
-      }, FLY_MS)
+      }, away.ms)
     },
     [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo],
   )
@@ -654,6 +661,7 @@ export function SortScreen({
         startedAt: performance.now(),
         mode: 'pending',
         timer: null,
+        samples: [{ x: event.clientX, y: event.clientY, t: event.timeStamp }],
       }
       started.timer = setTimeout(() => {
         if (gesture.current !== started || started.mode !== 'pending') return
@@ -668,6 +676,10 @@ export function SortScreen({
       if (!started) return
       const dx = event.clientX - started.x
       const dy = event.clientY - started.y
+      started.samples = [
+        ...started.samples.slice(-11),
+        { x: event.clientX, y: event.clientY, t: event.timeStamp },
+      ]
       if (started.mode === 'pending' && Math.hypot(dx, dy) > TAP_DISTANCE) {
         if (started.timer) clearTimeout(started.timer)
         started.mode = 'swipe'
@@ -702,8 +714,14 @@ export function SortScreen({
         return
       }
       setDragging(false)
-      const reading = readSwipe(event.clientX - started.x, event.clientY - started.y)
-      if (reading.committed && reading.action) commit(reading.action)
+      const released = { x: event.clientX - started.x, y: event.clientY - started.y }
+      const velocity = velocityOf([
+        ...started.samples,
+        { x: event.clientX, y: event.clientY, t: event.timeStamp },
+      ])
+      const reading = readSwipe(released.x, released.y)
+      if (reading.action && decides(reading, released, velocity))
+        commit(reading.action, null, { offset: released, velocity })
       else setOffset({ x: 0, y: 0 })
     },
     onPointerCancel: () => {
@@ -950,6 +968,7 @@ export function SortScreen({
                 onShown={onShown}
                 offset={onTop ? offset : null}
                 dragging={dragging}
+                flight={flight}
               >
                 {onTop && <Stickers stickers={stickers} />}
                 {onTop && <AspectChips sharpness={draft?.sharpness ?? null} aspects={draft?.aspects} />}
@@ -1208,6 +1227,7 @@ function SortCard({
   onShown,
   offset,
   dragging,
+  flight,
   children,
 }: {
   photo: PhotoCard
@@ -1216,6 +1236,7 @@ function SortCard({
   /** Décalage pendant un glissement, ou l'envol après une décision. */
   offset: { x: number; y: number } | null
   dragging: boolean
+  flight: Flight | null
   children?: React.ReactNode
 }) {
   const ref = useRef<HTMLImageElement>(null)
@@ -1239,7 +1260,8 @@ function SortCard({
   if (onTop && offset && (offset.x !== 0 || offset.y !== 0)) {
     const angle = Math.max(-16, Math.min(16, offset.x / 18))
     style.transform = `translate(${offset.x}px, ${offset.y}px) rotate(${angle}deg)`
-    style.transition = dragging ? 'none' : `transform ${FLY_MS}ms ease-in`
+    if (dragging) style.transition = 'none'
+    else if (flight) style.transition = `transform ${flight.ms}ms ${flight.ease}`
   }
 
   return (

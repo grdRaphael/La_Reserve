@@ -30,14 +30,16 @@ export function TagDrawer({
   /** On glisse une bulle de la roue : le tiroir l'attend, ou elle est juste au-dessus. */
   removing: 'ready' | 'over' | null
   onTap: (chip: Chip) => void
-  onLift: (chip: Chip, client: Offset) => void
+  /** Le doigt, et le centre de la bulle (elle reste prise là où on l'a attrapée). */
+  onLift: (chip: Chip, client: Offset, center: Offset) => void
   onDrop: () => void
   onCancel: () => void
 }) {
-  const press = useRef<{ chip: Chip; x: number; y: number; lifted: boolean } | null>(null)
+  const press = useRef<{ chip: Chip; x: number; y: number; grip: Offset; lifted: boolean } | null>(null)
   const swallowClick = useRef(false)
+  const tagOf = (target: EventTarget) => (target as HTMLElement).closest<HTMLElement>('[data-chip]')
   const chipOf = (target: EventTarget) => {
-    const key = (target as HTMLElement).closest<HTMLElement>('[data-chip]')?.dataset.chip
+    const key = tagOf(target)?.dataset.chip
     return chips.find((chip) => chip.key === key)
   }
 
@@ -45,7 +47,10 @@ export function TagDrawer({
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
       const chip = chipOf(event.target)
       swallowClick.current = false
-      press.current = chip ? { chip, x: event.clientX, y: event.clientY, lifted: false } : null
+      const ball = tagOf(event.target)?.querySelector('.drawer-ball')?.getBoundingClientRect()
+      const { clientX: x, clientY: y } = event
+      const grip = ball ? { x: ball.x + ball.width / 2 - x, y: ball.y + ball.height / 2 - y } : { x: 0, y: 0 }
+      press.current = chip ? { chip, x, y, grip, lifted: false } : null
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
       const start = press.current
@@ -62,7 +67,8 @@ export function TagDrawer({
           // Doigt déjà levé.
         }
       }
-      onLift(start.chip, { x: event.clientX, y: event.clientY })
+      const { clientX: x, clientY: y } = event
+      onLift(start.chip, { x, y }, { x: x + start.grip.x, y: y + start.grip.y })
     },
     onPointerUp: () => {
       if (press.current?.lifted) {

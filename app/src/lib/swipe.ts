@@ -9,6 +9,8 @@
  * seulement.
  */
 
+import type { Point } from './throw'
+
 export type SwipeAction = 'reject' | 'keep' | 'love' | 'expo' | 'insta' | 'both' | 'later'
 
 /** Distance (px) à partir de laquelle un glissement relâché décide. */
@@ -56,6 +58,68 @@ export function readSwipe(dx: number, dy: number): SwipeReading {
     : 'later'
   return { action, progress: Math.min(1, distance / COMMIT_DISTANCE), committed: distance >= COMMIT_DISTANCE }
 }
+
+/** Une pichenette (retour du 07/12) : assez vive (px/ms), elle décide sans aller jusqu'au seuil. */
+export const FLICK_SPEED = 0.5
+/** Mais pas un simple frôlement. */
+export const FLICK_DISTANCE = 30
+
+/** Ce qui annonce une décision, lâché à cette vitesse : est-ce décidé ? Un doigt qui revient annule. */
+export function decides(reading: SwipeReading, offset: Point, velocity: Point): boolean {
+  const distance = Math.hypot(offset.x, offset.y)
+  if (!reading.action || distance === 0) return false
+  const speed = (offset.x * velocity.x + offset.y * velocity.y) / distance
+  if (speed <= -FLICK_SPEED) return false
+  return reading.committed || (speed >= FLICK_SPEED && distance >= FLICK_DISTANCE)
+}
+
+/** L'envol de la photo : où elle va, en combien de temps, et comment elle accélère. */
+export type Flight = Point & { ms: number; ease: string }
+
+/** Temps de l'envol avant la photo suivante ; une photo lancée vite part plus vite. */
+const FLY_MS = 200
+const FLY_MIN_MS = 140
+
+/**
+ * La photo lâchée continue sur la lancée du doigt : même direction, et même vitesse au départ
+ * (la pente de la courbe). Sans geste (clavier), elle part de l'arrêt.
+ */
+export function flightOf(
+  action: SwipeAction,
+  screen: { width: number; height: number },
+  release: { offset: Point; velocity: Point } = { offset: { x: 0, y: 0 }, velocity: { x: 0, y: 0 } },
+): Flight {
+  const { width, height } = screen
+  const { offset, velocity } = release
+  const exits: Record<SwipeAction, Point> = {
+    reject: { x: -width * 1.4, y: 40 },
+    keep: { x: width * 1.4, y: 40 },
+    love: { x: width * 1.4, y: 40 },
+    both: { x: 0, y: -height },
+    insta: { x: -width * 0.8, y: -height },
+    expo: { x: width * 0.8, y: -height },
+    later: { x: 0, y: height },
+  }
+  const to = exits[action]
+  if (offset.x === 0 && offset.y === 0) return { ...to, ms: FLY_MS, ease: 'ease-in' }
+
+  const [main, cross] = action === 'reject' || action === 'keep' || action === 'love' ? AXES.x : AXES.y
+  const run = to[main] - offset[main]
+  // Le doigt presque arrêté n'a plus de direction : on garde celle du glissement.
+  const heading = velocity[main] * Math.sign(run) >= 0.3 ? velocity : offset
+  const lean = heading[main] === 0 ? 0 : Math.max(-1, Math.min(1, heading[cross] / heading[main]))
+  to[cross] = offset[cross] + run * lean
+
+  const move = { x: to.x - offset.x, y: to.y - offset.y }
+  const distance = Math.hypot(move.x, move.y)
+  const speed = Math.max(0, (move.x * velocity.x + move.y * velocity.y) / distance)
+  const ms = Math.round(Math.max(FLY_MIN_MS, Math.min(FLY_MS, distance / Math.max(speed, 0.01))))
+  const slope = Math.min(1, (speed * ms) / distance)
+  const ease = `cubic-bezier(0.35, ${(0.35 * slope).toFixed(3)}, 0.7, ${(0.5 + 0.2 * slope).toFixed(3)})`
+  return { ...to, ms, ease }
+}
+
+const AXES = { x: ['x', 'y'], y: ['y', 'x'] } as const
 
 /** Ce que l'écran affiche pour chaque action : mot, icône et teinte du fond. */
 export const SWIPE_LOOK: Record<SwipeAction, { label: string; emoji: string; tint: string }> = {

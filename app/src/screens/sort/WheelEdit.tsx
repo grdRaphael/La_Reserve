@@ -42,6 +42,10 @@ const DRAG_START = 8
 const LONG_PRESS_MS = 500
 /** Après l'appui long qui ouvre ce mode, le « clic » du doigt qui se lève ne compte pas. */
 const SETTLE_MS = 350
+/** Le tag qu'on ne pose pas retourne dans le tiroir. */
+const HOME_MS = 280
+/** La taille d'une bulle du tiroir. */
+const DRAWER_BALL = 52
 
 /** Les bulles « + » et réglages, au bout de la roue. */
 const TOOLS = 2
@@ -107,6 +111,7 @@ export function WheelEdit({
   const ball = useBallStyle()
   const drawer = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
   /** Au premier affichage, les bulles sont là où elles étaient au tri, puis elles glissent. */
   const [settled, setSettled] = useState(false)
   const [frame, setFrame] = useState({ top: 66, drawer: 0 })
@@ -115,9 +120,23 @@ export function WheelEdit({
   const [task, setTask] = useState<BubbleTask | null>(null)
   /** Le nom et l'icône en train d'être choisis : la bulle de la roue les montre déjà. */
   const [preview, setPreview] = useState<BubbleFields | null>(null)
-  const [drag, setDrag] = useState<{ index: number; client: Offset; target: number } | null>(null)
-  /** Le tag qu'on sort du tiroir ; `target` : sa place sur la roue, ou null au-dessus du tiroir. */
-  const [incoming, setIncoming] = useState<{ chip: Chip; client: Offset; target: number | null } | null>(null)
+  /** La bulle qu'on glisse : son centre, sa place visée, et si le doigt est sur le tiroir. */
+  const [drag, setDrag] = useState<{ index: number; center: Offset; target: number; over: boolean } | null>(
+    null,
+  )
+  /** Du doigt au centre de la bulle : elle reste prise là où on l'a attrapée. */
+  const grip = useRef<Offset>({ x: 0, y: 0 })
+  /**
+   * Le tag qu'on sort du tiroir ; `target` : sa place sur la roue, ou null au-dessus du tiroir ;
+   * `home` : on ne l'a pas posé, il y retourne.
+   */
+  const [incoming, setIncoming] = useState<{
+    chip: Chip
+    center: Offset
+    target: number | null
+    home?: boolean
+  } | null>(null)
+  const homing = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [, redraw] = useState(0)
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> | null } | null>(null)
   const swallowClick = useRef(false)
@@ -198,10 +217,20 @@ export function WheelEdit({
     else save(removeAt(config, path, index), removedText(nodeLook(node, data).label, trail.at(-1)), true)
   }
   /** Où en est la bulle sous le doigt ; au-dessus du tiroir, elle garde sa place en attendant. */
-  const dragTo = (index: number, client: Offset) =>
-    setDrag({ index, client, target: inDrawer(client) ? index : aim(client) })
+  const dragTo = (index: number, client: Offset) => {
+    const center = { x: client.x + grip.current.x, y: client.y + grip.current.y }
+    const over = inDrawer(client)
+    setDrag({ index, center, target: over ? index : aim(center), over })
+  }
+  /** Le doigt prend une bulle ; s'il est à côté (elle a bougé entre-temps), elle vient à son bord. */
+  const hold = (item: Element | null | undefined, client: Offset) => {
+    const box = item?.getBoundingClientRect()
+    const away = box ? { x: box.x - client.x, y: box.y - client.y } : { x: 0, y: 0 }
+    const reach = Math.min(1, slots.size / 2 / Math.max(1, Math.hypot(away.x, away.y)))
+    grip.current = { x: away.x * reach, y: away.y * reach }
+  }
   const drop = () => {
-    if (drag && inDrawer(drag.client)) remove(drag.index)
+    if (drag?.over) remove(drag.index)
     else if (drag && drag.target !== drag.index) save(reorder(config, path, drag.index, drag.target))
     setDrag(null)
   }
@@ -215,6 +244,7 @@ export function WheelEdit({
       origin.current ??= client
       const { x, y } = origin.current
       if (inTags || grabbedIndex < 0 || (!drag && Math.hypot(client.x - x, client.y - y) < DRAG_START)) return
+      if (!drag) hold(layer.current?.querySelector(`[data-case="${CSS.escape(grabbed ?? '')}"]`), client)
       dragTo(grabbedIndex, client)
     },
     up: () => {
@@ -251,6 +281,7 @@ export function WheelEdit({
       capturePointer(event)
       clearPress()
       swallowClick.current = false
+      hold(event.currentTarget.closest('.edit-item'), { x: event.clientX, y: event.clientY })
       press.current = {
         x: event.clientX,
         y: event.clientY,
@@ -344,10 +375,22 @@ export function WheelEdit({
 
   // ── Le tiroir : toucher un tag l'ajoute à la fin, le glisser le pose où on veut ──
   const addedText = (chip: Chip) => `« ${chip.look.label} » ${chip.moves ? 'déplacé ici' : 'ajouté'}`
-  const lift = (chip: Chip, client: Offset) =>
-    setIncoming({ chip, client, target: inDrawer(client) ? null : aim(client, nodes.length + 1) })
+  const lift = (chip: Chip, client: Offset, center: Offset) => {
+    if (homing.current) clearTimeout(homing.current)
+    setIncoming({ chip, center, target: inDrawer(client) ? null : aim(center, nodes.length + 1) })
+  }
+  /** Le tag qu'on ne pose pas retourne à sa place dans le tiroir, sous nos yeux. */
+  const sendHome = () => {
+    const key = CSS.escape(incoming?.chip.key ?? '')
+    const box = drawer.current?.querySelector(`[data-chip="${key}"] .drawer-ball`)?.getBoundingClientRect()
+    if (!incoming || !box) return setIncoming(null)
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    setIncoming({ chip: incoming.chip, center, target: null, home: true })
+    homing.current = setTimeout(() => setIncoming(null), HOME_MS)
+  }
   const land = () => {
-    if (incoming && incoming.target !== null) {
+    if (incoming?.target === null) return sendHome()
+    if (incoming) {
       const { chip, target } = incoming
       const next = chip.add()
       const last = (childrenAt(next, path)?.length ?? 0) - 1
@@ -364,18 +407,19 @@ export function WheelEdit({
           ref={drawer}
           chips={inside}
           lifted={incoming?.chip.key ?? null}
-          removing={drag ? (inDrawer(drag.client) ? 'over' : 'ready') : null}
+          removing={drag ? (drag.over ? 'over' : 'ready') : null}
           onTap={(chip) => save(chip.add(), addedText(chip), true)}
           onLift={lift}
           onDrop={land}
-          onCancel={() => setIncoming(null)}
+          onCancel={sendHome}
         />
       )}
       <div
+        ref={layer}
         className={[
           'wheel-edit',
           arc && `arc-layer ${onRight ? 'right' : 'left'}`,
-          (drag || incoming) && 'dragging',
+          (drag || (incoming && !incoming.home)) && 'dragging',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -510,6 +554,7 @@ export function WheelEdit({
             return (
               <div
                 key={nodeKey(entry.node)}
+                data-case={nodeKey(entry.node)}
                 className={['edit-item', lifted && 'lifted', look.missing && 'missing']
                   .filter(Boolean)
                   .join(' ')}
@@ -517,7 +562,7 @@ export function WheelEdit({
                   {
                     ...at,
                     '--item-color': look.color,
-                    ...(held && { left: held.client.x, top: held.client.y }),
+                    ...(held && { left: held.center.x, top: held.center.y }),
                   } as CSSProperties
                 }
               >
@@ -549,11 +594,13 @@ export function WheelEdit({
 
         {incoming && (
           <div
-            className="edit-item lifted wheel-edit-incoming"
+            className={`edit-item wheel-edit-incoming ${incoming.home ? 'homing' : 'lifted'}`}
             style={
               {
-                left: incoming.client.x,
-                top: incoming.client.y,
+                left: incoming.center.x,
+                top: incoming.center.y,
+                '--home': DRAWER_BALL / slots.size,
+                '--home-ms': `${HOME_MS}ms`,
                 '--item-color': incoming.chip.look.color,
               } as CSSProperties
             }

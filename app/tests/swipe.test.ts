@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMMIT_DISTANCE, LONG_DISTANCE, readSwipe } from '../src/lib/swipe'
+import { COMMIT_DISTANCE, decides, flightOf, LONG_DISTANCE, readSwipe } from '../src/lib/swipe'
 
 describe('glissements de la photo (ticket n°30)', () => {
   it('une direction = une décision, une fois le seuil passé', () => {
@@ -38,5 +38,45 @@ describe('vers le haut : Expo et Insta (retour du 03/12)', () => {
   it('trop penché, ce n’est plus vers le haut', () => {
     expect(readSwipe(-150, -60).action).toBe('reject')
     expect(readSwipe(150, -60).action).toBe('keep')
+  })
+})
+
+describe('la vitesse du doigt (revue du 07/12)', () => {
+  const at = (x: number, y: number, vx: number, vy: number) =>
+    decides(readSwipe(x, y), { x, y }, { x: vx, y: vy })
+
+  it('une pichenette décide sans aller jusqu’au seuil', () => {
+    expect(at(-50, 4, -0.9, 0)).toBe(true)
+    expect(at(6, -50, 0, -0.9)).toBe(true)
+  })
+
+  it('un petit geste lent, ou un frôlement vif, ne décide rien', () => {
+    expect(at(-50, 4, -0.2, 0)).toBe(false)
+    expect(at(-15, 0, -2, 0)).toBe(false)
+  })
+
+  it('un doigt qui revient vite annule, un doigt qui s’arrête décide', () => {
+    expect(at(140, 0, -0.9, 0)).toBe(false)
+    expect(at(140, 0, 0, 0)).toBe(true)
+  })
+
+  const screen = { width: 390, height: 844 }
+
+  it('la photo part dans la direction du doigt, et sort de l’écran', () => {
+    const away = flightOf('keep', screen, { offset: { x: 120, y: -20 }, velocity: { x: 1, y: -0.5 } })
+    expect(away.x).toBe(546)
+    expect(away.y).toBeCloseTo(-20 - 426 / 2)
+    expect(flightOf('reject', screen, { offset: { x: -120, y: 0 }, velocity: { x: 0, y: 0 } }).x).toBe(-546)
+  })
+
+  it('elle part de la vitesse du doigt : lancée vite, elle sort plus vite', () => {
+    const slow = flightOf('keep', screen, { offset: { x: 120, y: 0 }, velocity: { x: 0, y: 0 } })
+    const fast = flightOf('keep', screen, { offset: { x: 120, y: 0 }, velocity: { x: 4, y: 0 } })
+    expect(slow).toMatchObject({ ms: 200, ease: 'cubic-bezier(0.35, 0.000, 0.7, 0.500)' })
+    expect(fast).toMatchObject({ ms: 140, ease: 'cubic-bezier(0.35, 0.350, 0.7, 0.700)' })
+  })
+
+  it('au clavier, elle part de l’arrêt', () => {
+    expect(flightOf('later', screen)).toEqual({ x: 0, y: 844, ms: 200, ease: 'ease-in' })
   })
 })

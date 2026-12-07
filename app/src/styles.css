@@ -4163,16 +4163,20 @@ body:has(.wheel-edit) .sort-controls {
   animation: none;
 }
 
-.ok-bubble.is-done {
-  animation: ok-done 260ms ease-out forwards;
+/* L'image du bouton, une fois touché : elle rebondit et s'efface, la roue est déjà là. */
+.ok-bubble.ok-ghost {
+  z-index: 54;
+  animation: ok-done 280ms ease-out forwards;
 }
 
 @keyframes ok-done {
-  40% {
-    scale: 1.07;
+  35% {
+    scale: 1.08;
+    opacity: 1;
   }
   to {
-    scale: 1;
+    scale: 1.14;
+    opacity: 0;
   }
 }
 
@@ -4371,6 +4375,21 @@ body:has(.wheel-edit) .sort-controls {
   opacity: 0.2;
 }
 
+/* Le tag qu'on n'a pas posé retourne à sa place dans le tiroir. */
+.wheel-edit .edit-item.homing {
+  z-index: 5;
+  scale: var(--home);
+  pointer-events: none;
+  transition-property: left, top, scale;
+  transition-duration: var(--home-ms);
+  transition-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.08);
+}
+
+.homing .arc-label,
+.homing .fan-label {
+  opacity: 0;
+}
+
 .drawer-ball {
   position: relative;
   width: 52px;
@@ -4432,6 +4451,10 @@ body:has(.tag-drawer.is-over) .wheel-edit .lifted .arc-label {
 
   .ok-shine {
     display: none;
+  }
+
+  .ok-ghost {
+    opacity: 0;
   }
 }
 
