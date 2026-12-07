@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { ASPECT_TAGS, ASPECT_TOOLS, FOCUS_TOOL, isAspectTag, stopIndex } from '../shared/aspects'
+import { FLICK_SPEED, releaseStop } from '../src/lib/dial'
 import { gesturesForDraft, newDraft, setAspect } from '../src/lib/sortFlow'
 import { cleanToolIds, DEFAULT_PHOTO_TOOLS } from '../src/lib/usePhotoTools'
+
+describe('règle photo : un coup sec, un cran (retour du 07/12)', () => {
+  const fast = FLICK_SPEED * 4
+
+  it('un coup sec avance d’un seul cran, même fort', () => {
+    expect(releaseStop({ start: 0, position: 0.3, speed: fast, last: 2 })).toBe(1)
+    expect(releaseStop({ start: 0, position: 1.4, speed: fast * 3, last: 2 })).toBe(1)
+    expect(releaseStop({ start: 1, position: 1.2, speed: fast, last: 2 })).toBe(2)
+  })
+
+  it('un coup sec vers l’autre sens recule d’un cran, sans sortir de la règle', () => {
+    expect(releaseStop({ start: 2, position: 1.8, speed: -fast, last: 2 })).toBe(1)
+    expect(releaseStop({ start: 0, position: -0.2, speed: -fast, last: 2 })).toBe(0)
+    expect(releaseStop({ start: 2, position: 2.2, speed: fast, last: 2 })).toBe(2)
+  })
+
+  it('un glissement lent s’arrête au cran le plus proche, même loin', () => {
+    expect(releaseStop({ start: 0, position: 1.9, speed: 0.2, last: 2 })).toBe(2)
+    expect(releaseStop({ start: 0, position: 0.4, speed: 0.5, last: 2 })).toBe(0)
+  })
+})
 
 describe('aspects photo réglés avec la bague (tickets n°61 et n°62)', () => {
   it('commence par la mise au point, puis les autres outils, chacun avec un cran « rien »', () => {

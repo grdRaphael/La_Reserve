@@ -925,23 +925,141 @@ h1 {
   z-index: 1;
 }
 
-/* Les deux tas de la partie (retour du 07/12) : écartées à gauche, gardées à droite. */
-.session-piles {
-  display: flex;
-  justify-content: space-between;
-  padding: 2px 16px 0;
-  pointer-events: none;
+/*
+ * Entre l'en-tête et la photo (retour du 07/12) : écartées, reste à trier, gardées. La ligne
+ * se place à mi-chemin entre le haut de la zone et le haut de la photo.
+ */
+.sort-stats {
+  --stats-h: 46px;
+  grid-area: 1 / 1;
+  align-self: start;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: 100cqw;
+  height: var(--stats-h);
+  margin-top: max(0px, var(--card-top) / 2 - var(--stats-h) / 2);
+  padding: 0 4px;
+  pointer-events: auto;
 }
 
+.sort-remaining {
+  display: grid;
+  justify-items: center;
+  line-height: 1;
+}
+
+.sort-remaining .rolling {
+  font-size: 24px;
+}
+
+.sort-remaining small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.6);
+}
+
+/* Les deux tas de la partie : écartées à gauche, gardées à droite ; un toucher les ouvre. */
 .pile {
   display: inline-flex;
   align-items: center;
+  justify-self: start;
   gap: 9px;
+  padding: 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms ease;
+}
+
+.pile:active {
+  transform: scale(0.94);
 }
 
 .pile.kept {
   flex-direction: row-reverse;
+  justify-self: end;
   text-align: right;
+}
+
+/* Les photos d'un tas de la partie (retour du 07/12), avec « Annuler » sous chacune. */
+.pile-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.pile-tab {
+  padding: 10px;
+  border: 2px solid rgb(255 255 255 / 0.12);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.05);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pile-tab span {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.pile-tab.rejected.on {
+  border-color: #ff5c7a;
+  background: rgb(255 92 122 / 0.14);
+}
+
+.pile-tab.kept.on {
+  border-color: #2fbf71;
+  background: rgb(47 191 113 / 0.14);
+}
+
+.pile-photo {
+  display: grid;
+  gap: 4px;
+}
+
+.pile-photo img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.pile-photo-summary {
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-grid .pile-undo {
+  justify-content: center;
+  justify-items: center;
+  padding: 6px 0;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .pile-stack {
@@ -3420,8 +3538,15 @@ img.emoji-3d {
 /* ── La règle photo (tickets n°61 et n°62, retours du 07/12), façon app Photos d'iOS ── */
 
 /* Le paquet garde sous la photo la place de la règle ; la photo remonte d'autant. */
+/*
+ * Le paquet garde au-dessus de la photo la place des compteurs et en dessous celle de la
+ * règle ; la photo se cale entre les deux. --card-h et --card-top servent à les placer.
+ */
 .sort-deck {
+  --stats-room: 58px;
   --dial-room: 0px;
+  --card-h: min(100cqh - var(--stats-room) - var(--dial-room), 100cqw / var(--ratio));
+  --card-top: calc((100cqh - var(--card-h) - var(--stats-room) - var(--dial-room)) / 2 + var(--stats-room));
 }
 
 .sort-deck.with-dial {
@@ -3429,13 +3554,12 @@ img.emoji-3d {
 }
 
 .sort-deck .sort-card {
-  width: min(100cqw, (100cqh - var(--dial-room)) * var(--ratio));
+  width: min(100cqw, (100cqh - var(--stats-room) - var(--dial-room)) * var(--ratio));
+  margin-top: var(--stats-room);
   margin-bottom: var(--dial-room);
 }
 
 .dial {
-  --card-h: min(100cqh - var(--dial-room), 100cqw / var(--ratio));
-  --card-w: min(100cqw, (100cqh - var(--dial-room)) * var(--ratio));
   --needle: #fff;
   grid-area: 1 / 1;
   align-self: center;
@@ -3445,10 +3569,10 @@ img.emoji-3d {
   grid-template-rows: auto 40px;
   align-items: end;
   column-gap: 12px;
-  width: min(100cqw, max(300px, var(--card-w)));
+  width: calc(100cqw + 8px);
   height: 66px;
   /* Juste sous la photo : son bas, plus 14 px d'air. */
-  translate: 0 calc(var(--card-h) / 2 - var(--dial-room) / 2 + 14px + 33px);
+  translate: 0 calc(var(--card-h) / 2 + (var(--stats-room) - var(--dial-room)) / 2 + 14px + 33px);
   pointer-events: auto;
 }
 
@@ -3513,6 +3637,18 @@ img.emoji-3d {
 
 .dial-ruler:active {
   cursor: grabbing;
+}
+
+/* L'interrupteur d'iOS sous le doigt, invisible : son basculement fait vibrer l'iPhone. */
+.dial-haptic {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0.01;
+  cursor: inherit;
 }
 
 /* L'origine de la bande est le premier cran, posé sous le repère. */

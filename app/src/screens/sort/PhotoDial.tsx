@@ -9,21 +9,22 @@ import {
   useState,
 } from 'react'
 import { ASPECT_TOOLS, type AspectTool } from '../../../shared/aspects'
+import { releaseStop } from '../../lib/dial'
 import { tick, wakeSound } from '../../lib/haptics'
 import { CropIcon, EyeIcon, FocusIcon, MotionIcon, MountainIcon, SunIcon } from './Icons'
 
-/** Écart entre deux crans de la règle, en pixels. */
-const STOP_PX = 76
+/** Écart entre deux crans de la règle, en pixels : large, pour régler au pouce sans viser. */
+const STOP_PX = 112
 /** Graduations entre deux crans : un petit clic à chacune. */
-const MINOR = 6
+const MINOR = 8
 /** Graduations dessinées au-delà des bouts, qui s'effacent. */
 const OVERFLOW = 14
 /** Au-delà de ce déplacement (px), le doigt fait glisser la règle au lieu de la toucher. */
 const DRAG_START = 6
 /** Flou maximal de la photo quand la mise au point est tout au bout, en pixels. */
 const MAX_BLUR = 9
-/** Un geste lancé continue sur cette durée (secondes) : un coup sec passe un cran. */
-const FLICK_S = 0.12
+/** La vitesse du geste se mesure sur ses dernières millisecondes. */
+const SPEED_WINDOW_MS = 90
 
 const ICONS: Record<string, ReactNode> = {
   nettete: <FocusIcon size={20} />,
@@ -84,10 +85,9 @@ export function PhotoDial({
   latest.current = { index, onChange, onTurn, sound }
   const last = tool.stops.length - 1
 
-  // Sur iPhone, un interrupteur invisible sous le doigt : le toucher vibre (iOS 26.5 et plus).
+  // Le bouton d'outil vibre sous le doigt sur iPhone (bibliothèque ios-haptics).
   const switchable = tools.length > 1
   useEffect(() => {
-    hapticTrigger(ruler.current ?? undefined)
     if (switchable) hapticTrigger(button.current ?? undefined)
   }, [switchable])
 
@@ -144,7 +144,7 @@ export function PhotoDial({
     }
     const value = rubber(current.start - dx / STOP_PX, last)
     place(value, false)
-    current.samples = [...current.samples.slice(-4), { t: event.timeStamp, p: value }]
+    current.samples = [...current.samples.slice(-7), { t: event.timeStamp, p: value }]
     const tooth = Math.round(value * MINOR)
     if (tooth !== current.tooth) {
       current.tooth = tooth
@@ -166,11 +166,11 @@ export function PhotoDial({
       step(event.clientX < rect.left + rect.width / 2 ? -1 : 1)
       return
     }
-    const first = current.samples[0]
     const end = current.samples[current.samples.length - 1]
+    const first = current.samples.find((sample) => end && end.t - sample.t <= SPEED_WINDOW_MS)
     const seconds = first && end ? (end.t - first.t) / 1000 : 0
     const speed = first && end && seconds > 0 ? (end.p - first.p) / seconds : 0
-    settle(Math.round(position.current + speed * FLICK_S))
+    settle(releaseStop({ start: current.start, position: position.current, speed, last }))
   }
 
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -225,6 +225,11 @@ export function PhotoDial({
         <div ref={band} className="dial-band">
           {teeth}
         </div>
+        {/*
+          Dernier essai pour la vibration sur iPhone (iOS 26.5 a fermé l'astuce du clic par
+          programme) : le vrai interrupteur d'iOS, invisible, directement sous le doigt.
+        */}
+        <input type="checkbox" className="dial-haptic" tabIndex={-1} aria-hidden="true" {...{ switch: '' }} />
         <span key={`needle-${shown}`} className="dial-needle" />
       </div>
       {switchable && (

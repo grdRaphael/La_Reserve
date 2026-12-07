@@ -16,7 +16,6 @@ import { createTag, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
-import { photoContext } from '../lib/photoContext'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
 import {
@@ -72,6 +71,7 @@ import { CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { Loupe } from './sort/Loupe'
 import { AspectChips, PhotoDial } from './sort/PhotoDial'
 import { PhotoTags } from './sort/PhotoTags'
+import { PileSheet } from './sort/PileSheet'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
@@ -191,6 +191,8 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
   /** Loupe (appui long) : position du doigt à l'écran, ou rien. */
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null)
   const [showHistory, setShowHistory] = useState(false)
+  /** Le tas ouvert (écartées ou gardées), pour revoir ou annuler les photos de la partie. */
+  const [pileSheet, setPileSheet] = useState<'kept' | 'rejected' | null>(null)
   const [searching, setSearching] = useState(false)
   /** « Nouvelle » étiquette demandée depuis la roue. */
   const [creatingTag, setCreatingTag] = useState(false)
@@ -816,33 +818,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         <button type="button" className="glass-round" onClick={onClose} aria-label="Retour à l'accueil">
           <CloseIcon />
         </button>
-        <div className="sort-pill glass" aria-live="polite">
-          <p className="sort-pill-title">
-            {session && isActive(session) && session.goal !== null ? (
-              <span title="Partie en cours">
-                {session.done}/{session.goal} · {Math.round((session.done / session.goal) * 100)} %
-              </span>
-            ) : (
-              <span>{state.remaining} à trier</span>
-            )}
-            <span className="sort-tokens" title="Tokens gagnés">
-              <Emoji char="🪙" /> {tokens}
-            </span>
-            {sync.pending > 0 && (
-              <span
-                role="img"
-                className={sync.error ? 'sync-dot offline' : 'sync-dot'}
-                title={
-                  sync.error
-                    ? `${sync.pending} geste(s) en attente : envoi dès le retour du réseau`
-                    : `${sync.pending} geste(s) en cours d'envoi`
-                }
-                aria-label={sync.error ? 'Hors connexion, rien n’est perdu' : 'Envoi en cours'}
-              />
-            )}
-          </p>
-          {current && <p className="sort-pill-sub">{photoContext(current)}</p>}
-        </div>
         <div className="sort-tools">
           <button
             type="button"
@@ -864,11 +839,6 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
         </div>
       </header>
 
-      {/* Le score de la partie en haut : les deux tas, écartées à gauche, gardées à droite. */}
-      {session && isActive(session) && (
-        <SessionPiles kept={session.done - session.rejected} rejected={session.rejected} />
-      )}
-
       <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
           <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
@@ -881,6 +851,56 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
           className={current && draft ? 'sort-deck with-dial' : 'sort-deck'}
           style={{ '--ratio': photoRatio(current) } as CSSProperties}
         >
+          {/*
+            Entre l'en-tête et la photo (retour du 07/12) : les écartées, ce qu'il reste à trier,
+            les gardées. Les deux tas s'ouvrent pour revoir ou annuler les photos de la partie.
+          */}
+          <div className="sort-stats">
+            {session && isActive(session) ? (
+              <Pile
+                side="rejected"
+                count={session.rejected}
+                label="Écartées"
+                onOpen={() => setPileSheet('rejected')}
+              />
+            ) : (
+              <span />
+            )}
+            <span className="sort-remaining" aria-live="polite">
+              <RollingNumber
+                value={
+                  session && isActive(session) && session.goal !== null
+                    ? Math.max(0, session.goal - session.done)
+                    : state.remaining
+                }
+              />
+              <small>
+                {session && isActive(session) && session.goal !== null ? 'avant l’objectif' : 'à trier'}
+                {sync.pending > 0 && (
+                  <span
+                    role="img"
+                    className={sync.error ? 'sync-dot offline' : 'sync-dot'}
+                    title={
+                      sync.error
+                        ? `${sync.pending} geste(s) en attente : envoi dès le retour du réseau`
+                        : `${sync.pending} geste(s) en cours d'envoi`
+                    }
+                    aria-label={sync.error ? 'Hors connexion, rien n’est perdu' : 'Envoi en cours'}
+                  />
+                )}
+              </small>
+            </span>
+            {session && isActive(session) ? (
+              <Pile
+                side="kept"
+                count={session.done - session.rejected}
+                label="Gardées"
+                onOpen={() => setPileSheet('kept')}
+              />
+            ) : (
+              <span />
+            )}
+          </div>
           {cards.map((photo) => {
             const onTop = photo.id === state.current?.id
             return (
@@ -1089,6 +1109,18 @@ export function SortScreen({ onClose, onOpenWheel }: { onClose: () => void; onOp
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
       )}
+      {pileSheet && session && (
+        <PileSheet
+          side={pileSheet}
+          entries={history.filter((entry) => entry.session && entry.at >= session.startedAt)}
+          onSide={setPileSheet}
+          onUndo={(entry) => {
+            reopen(entry)
+            setPileSheet(null)
+          }}
+          onClose={() => setPileSheet(null)}
+        />
+      )}
       {showTutorial && current && sessionDialog === null && !celebrations[0] && (
         <Tutorial onClose={() => setShowTutorial(false)} />
       )}
@@ -1191,24 +1223,31 @@ function photoRatio(photo: { width: number; height: number } | null | undefined)
 }
 
 /**
- * Les deux tas de la partie (retour du 07/12, à la place de la barre) : les photos écartées
- * s'empilent à gauche, les gardées à droite, du côté où on les lance. Le tas grandit et le
- * compteur tourne comme celui d'un appareil argentique à chaque photo.
+ * Un des deux tas de la partie (retour du 07/12) : les photos écartées s'empilent à gauche,
+ * les gardées à droite, du côté où on les lance. Le tas grandit et le compteur tourne comme
+ * celui d'un appareil argentique. Le toucher ouvre les photos du tas.
  */
-function SessionPiles({ kept, rejected }: { kept: number; rejected: number }) {
-  return (
-    <div className="session-piles" role="img" aria-label={`${kept} gardée(s), ${rejected} écartée(s)`}>
-      <Pile side="rejected" count={rejected} label="Écartées" />
-      <Pile side="kept" count={kept} label="Gardées" />
-    </div>
-  )
-}
-
-function Pile({ side, count, label }: { side: 'kept' | 'rejected'; count: number; label: string }) {
+function Pile({
+  side,
+  count,
+  label,
+  onOpen,
+}: {
+  side: 'kept' | 'rejected'
+  count: number
+  label: string
+  onOpen: () => void
+}) {
   const sheets = Math.min(3, count)
   return (
-    <span className={`pile ${side}`} aria-hidden="true">
-      <span className="pile-stack">
+    <button
+      type="button"
+      className={`pile ${side}`}
+      aria-label={`${count} ${label.toLowerCase()} : les revoir`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={onOpen}
+    >
+      <span className="pile-stack" aria-hidden="true">
         {Array.from({ length: Math.max(1, sheets) }, (_, index) => (
           <span
             // La feuille du dessus change de clé à chaque photo : elle retombe sur le tas.
@@ -1219,11 +1258,11 @@ function Pile({ side, count, label }: { side: 'kept' | 'rejected'; count: number
         ))}
         <span className="pile-badge">{side === 'kept' ? '✓' : '✕'}</span>
       </span>
-      <span className="pile-text">
+      <span className="pile-text" aria-hidden="true">
         <RollingNumber value={count} />
         <small>{label}</small>
       </span>
-    </span>
+    </button>
   )
 }
 
@@ -1232,11 +1271,13 @@ function RollingNumber({ value }: { value: number }) {
   const digits = String(Math.max(0, value)).split('')
   return (
     <span className="rolling">
+      <span className="sr-only">{value}</span>
       {digits.map((digit, index) => (
         <span
           // biome-ignore lint/suspicious/noArrayIndexKey: la clé est le rang du chiffre (unités, dizaines…) : il roule au lieu de réapparaître.
           key={digits.length - index}
           className="rolling-digit"
+          aria-hidden="true"
           style={{ '--digit': Number(digit) } as CSSProperties}
         >
           <span className="rolling-strip">0123456789</span>

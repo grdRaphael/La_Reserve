@@ -7,13 +7,18 @@ export function isLightColor(hex: string): boolean {
 }
 
 /** Les cartes se chevauchent : chacune dépasse de la précédente de cette part de sa largeur. */
-const OVERLAP = 0.66
+const OVERLAP = 0.52
+
+/** Largeur maximale d'une carte (grand écran). */
+export const CARD_MAX_WIDTH = 132
+/** Hauteur d'une carte : 1,6 × sa largeur (cartes plus grandes, retour du 07/12). */
+export const CARD_RATIO = 1.6
 
 /**
- * Taille des cartes pour occuper toute la largeur (retour du 04/12) : n cartes qui se
- * chevauchent remplissent la main, sans dépasser 120 px de large ; hauteur = 1,4 × largeur.
+ * Taille des cartes pour occuper toute la largeur (retours des 04 et 07/12) : n cartes qui se
+ * chevauchent remplissent la main, sans dépasser 132 px de large.
  */
 export function cardSize(available: number, count: number) {
-  const width = Math.min(120, Math.floor(available / (1 + (Math.max(count, 1) - 1) * OVERLAP)))
-  return { width, height: Math.round(width * 1.4), spacing: width * OVERLAP }
+  const width = Math.min(CARD_MAX_WIDTH, Math.floor(available / (1 + (Math.max(count, 1) - 1) * OVERLAP)))
+  return { width, height: Math.round(width * CARD_RATIO), spacing: width * OVERLAP }
 }

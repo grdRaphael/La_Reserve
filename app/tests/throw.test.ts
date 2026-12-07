@@ -70,12 +70,16 @@ describe('loupe (appui long)', () => {
 })
 
 describe('taille des cartes de la main (retour du 04/12)', () => {
-  it('occupe toute la largeur sans dépasser 120 px par carte', () => {
+  it('occupe toute la largeur sans dépasser 132 px par carte', () => {
     const phone = cardSize(343, 5)
     expect(phone.width + 4 * phone.spacing).toBeLessThanOrEqual(343)
     expect(phone.width + 4 * phone.spacing).toBeGreaterThan(330)
-    expect(cardSize(1000, 5).width).toBe(120)
-    expect(phone.height).toBe(Math.round(phone.width * 1.4))
+    expect(cardSize(1000, 5).width).toBe(132)
+    expect(phone.height).toBe(Math.round(phone.width * 1.6))
+  })
+
+  it('donne des cartes plus grandes qu’avant sur un iPhone (retour du 07/12)', () => {
+    expect(cardSize(366, 5).height).toBeGreaterThan(150)
   })
 })
 
