@@ -180,3 +180,13 @@ export function ArchiveIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** Les cartes de la main : deux cartes en éventail. */
+export function CardsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="9" y="4" width="11" height="15" rx="2" transform="rotate(12 14.5 11.5)" />
+      <rect x="4" y="5" width="11" height="15" rx="2" transform="rotate(-8 9.5 12.5)" />
+    </Svg>
+  )
+}

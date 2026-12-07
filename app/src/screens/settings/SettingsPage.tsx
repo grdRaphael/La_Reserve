@@ -6,6 +6,7 @@ import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
+import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
 import { WHEEL_STYLES } from '../../lib/wheelStyles'
@@ -16,6 +17,7 @@ import { Schematic } from '../wheel/WheelStylePicker'
 import {
   ArchiveIcon,
   BinIcon,
+  CardsIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -123,6 +125,7 @@ function RootPage({
   const aiMode = useAiMode()
   const { quota } = useAiStore()
   const { tools, sound } = usePhotoTools()
+  const floating = useFloatingIcons()
   const [replayed, setReplayed] = useState(false)
   const styleLabel = WHEEL_STYLES.find((entry) => entry.id === style)?.label ?? ''
   const paused = quota?.state === 'paused'
@@ -177,6 +180,19 @@ function RootPage({
           label="Cliquetis"
           detail="Muet quand l’iPhone est en silencieux"
           toggle={{ checked: sound, onChange: (on) => setDialSound(on) }}
+        />
+      </Group>
+
+      <Group
+        title="Cartes"
+        footer="Les images des cartes montent et descendent doucement, comme si elles flottaient."
+      >
+        <Row
+          icon={<CardsIcon />}
+          tone="teal"
+          label="Images qui flottent"
+          detail="À couper si le mouvement gêne"
+          toggle={{ checked: floating, onChange: (on) => setFloatingIcons(on) }}
         />
       </Group>
 

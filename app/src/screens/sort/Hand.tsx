@@ -16,6 +16,7 @@ import type { ChosenSubject } from '../../lib/sortFlow'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer, TAP_DISTANCE } from '../../lib/swipe'
 import { isThrow, landing, type Point, toPercent, velocityOf } from '../../lib/throw'
+import { useFloatingIcons } from '../../lib/useFloatingIcons'
 import { shortLabel } from '../../lib/wheel'
 import { Emoji, fluentizeElement } from '../../ui/Emoji'
 
@@ -132,6 +133,7 @@ export function Hand({
   const busy = useRef(new Set<string>())
   const [available, setAvailable] = useState(343)
   const size = cardSize(available, cards.length)
+  const floating = useFloatingIcons()
   const cardsKey = cards.map((card) => card.id).join('|')
   const chosenKey = [...chosenIds].sort().join('|')
 
@@ -348,7 +350,7 @@ export function Hand({
     // Les gestes sur les cartes ne doivent jamais faire glisser la photo.
     <div
       ref={container}
-      className="hand"
+      className={floating ? 'hand floating' : 'hand'}
       style={{ '--card-w': `${size.width}px`, '--card-h': `${size.height}px` } as CSSProperties}
       onPointerDown={(event) => event.stopPropagation()}
     >

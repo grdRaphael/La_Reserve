@@ -1834,6 +1834,49 @@ h1 {
   translate: -50% 0;
 }
 
+/* Le flottement (interrupteur dans Réglages) : l'image monte et descend, son ombre rétrécit. */
+.hand.floating .hand-emoji > * {
+  animation: hand-float 3.6s ease-in-out infinite;
+  will-change: translate;
+}
+
+.hand.floating .hand-emoji::after {
+  animation: hand-float-shadow 3.6s ease-in-out infinite;
+}
+
+/* Chaque carte flotte à son rythme. */
+.hand.floating .hand-card:nth-child(2n) .hand-emoji > *,
+.hand.floating .hand-card:nth-child(2n) .hand-emoji::after {
+  animation-delay: -1.2s;
+}
+
+.hand.floating .hand-card:nth-child(3n) .hand-emoji > *,
+.hand.floating .hand-card:nth-child(3n) .hand-emoji::after {
+  animation-delay: -2.4s;
+}
+
+@keyframes hand-float {
+  0%,
+  100% {
+    translate: 0 -5px;
+  }
+  50% {
+    translate: 0 -11px;
+  }
+}
+
+@keyframes hand-float-shadow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 0.8;
+    opacity: 0.65;
+  }
+}
+
 /* Sa famille en bas, en petites capitales gravées. */
 .hand-kind {
   align-self: stretch;
@@ -1987,7 +2030,9 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .hand-foil,
   .hand-foil::after,
-  .hand-sparkle {
+  .hand-sparkle,
+  .hand.floating .hand-emoji > *,
+  .hand.floating .hand-emoji::after {
     animation: none;
   }
 }
