@@ -298,13 +298,17 @@ h1 {
   -webkit-user-select: none;
 }
 
-/* Glissement pour écarter : le fond se teinte peu à peu de la couleur de l'action. */
+/*
+ * Pendant un glissement, le fond prend la couleur de l'action et s'assombrit en même temps
+ * (retour du 11/12) : la couleur reste visible, le mot et l'icône restent lisibles.
+ */
 .sort::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(130% 90% at 50% 40%, rgb(var(--tint) / 0.75), rgb(var(--tint) / 0.35));
-  opacity: calc(var(--swipe, 0) * 0.9);
+  background:
+    radial-gradient(130% 90% at 50% 40%, rgb(var(--tint) / 0.5), rgb(var(--tint) / 0.22)), rgb(10 8 20 / 0.62);
+  opacity: calc(var(--swipe, 0) * 0.95);
   pointer-events: none;
   z-index: 0;
 }
@@ -1120,10 +1124,10 @@ h1 {
   left: 0;
   right: 0;
   z-index: 2;
-  filter: drop-shadow(0 4px 14px rgb(0 0 0 / 0.45));
+  filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.5));
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 10px;
   margin: 0;
   color: #fff;
   font-size: 40px;
@@ -1139,6 +1143,28 @@ h1 {
   line-height: 1;
 }
 
+/* Le mot dans une pastille sombre : lisible même s'il passe encore sur la photo. */
+.swipe-hint-label {
+  padding: 4px 16px 5px;
+  border-radius: 999px;
+  background: rgb(10 8 20 / 0.55);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--tint) / 0.9);
+  font-size: 30px;
+  line-height: 1.15;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+.usage-tiles {
+  display: flex;
+  gap: 10px;
+}
+
+.usage-tile {
+  display: block;
+  border-radius: 15px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+}
+
 /* Le mot apparaît du côté que la photo découvre en partant. */
 .swipe-hint.reject {
   left: 45%;
@@ -1149,7 +1175,10 @@ h1 {
   right: 45%;
 }
 
-.swipe-hint.expo {
+/* Les trois usages (photo poussée vers le haut) s'annoncent au même endroit, en bas. */
+.swipe-hint.expo,
+.swipe-hint.insta,
+.swipe-hint.both {
   top: 82%;
 }
 

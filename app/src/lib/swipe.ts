@@ -121,14 +121,21 @@ export function flightOf(
 
 const AXES = { x: ['x', 'y'], y: ['y', 'x'] } as const
 
-/** Ce que l'écran affiche pour chaque action : mot, icône et teinte du fond. */
-export const SWIPE_LOOK: Record<SwipeAction, { label: string; emoji: string; tint: string }> = {
-  reject: { label: 'ÉCARTER', emoji: '🗑️', tint: '255 92 122' },
+/**
+ * Ce que l'écran affiche pour chaque action : mot, icône et teinte du fond. Les usages ont leurs
+ * carrés d'application (UsageTiles) plutôt qu'un emoji (retour du 11/12) ; écarter, le pouce
+ * vers le bas, en face du pouce levé de « garder ».
+ */
+export const SWIPE_LOOK: Record<
+  SwipeAction,
+  { label: string; emoji?: string; tiles?: ('insta' | 'expo')[]; tint: string }
+> = {
+  reject: { label: 'ÉCARTER', emoji: '👎', tint: '255 92 122' },
   keep: { label: 'GARDER', emoji: '👍', tint: '72 214 140' },
   love: { label: 'WAOUH', emoji: '😍', tint: '255 120 190' },
-  expo: { label: 'EXPO', emoji: '🖼️', tint: '255 196 70' },
-  insta: { label: 'INSTA', emoji: '📱', tint: '236 72 153' },
-  both: { label: 'EXPO + INSTA', emoji: '🖼️📱', tint: '255 150 90' },
+  expo: { label: 'EXPO', tiles: ['expo'], tint: '255 196 70' },
+  insta: { label: 'INSTA', tiles: ['insta'], tint: '236 72 153' },
+  both: { label: 'EXPO + INSTA', tiles: ['expo', 'insta'], tint: '255 150 90' },
   later: { label: 'PLUS TARD', emoji: '⏳', tint: '120 150 255' },
 }
 

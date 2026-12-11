@@ -95,6 +95,7 @@ import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { Tutorial, tutorialDone } from './sort/Tutorial'
+import { UsageTiles } from './sort/UsageTiles'
 import { WheelEdit } from './sort/WheelEdit'
 import { ZoomView } from './sort/ZoomView'
 import { freeName } from './wheel/BubbleEditor'
@@ -1035,8 +1036,12 @@ export function SortScreen({
       <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
           <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
-            <Emoji char={look.emoji} className="swipe-hint-emoji" />
-            <span>{look.label}</span>
+            {look.tiles ? (
+              <UsageTiles tiles={look.tiles} />
+            ) : (
+              <Emoji char={look.emoji} className="swipe-hint-emoji" />
+            )}
+            <span className="swipe-hint-label">{look.label}</span>
           </p>
         )}
         {/* La règle photo juste sous la photo : le paquet lui garde sa place (retour du 07/12). */}
