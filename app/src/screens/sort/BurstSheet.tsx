@@ -2,7 +2,7 @@ import useEmblaCarousel from 'embla-carousel-react'
 import { type CSSProperties, useCallback, useEffect, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
 import { fetchBurst } from '../../lib/api'
-import { BurstCompare } from './BurstCompare'
+import { BurstCompare, thumbClass } from './BurstCompare'
 import { CheckIcon, ChevronLeftIcon, CloseIcon, StarIcon, TrashIcon } from './Icons'
 
 type View = { mode: 'grid' } | { mode: 'viewer' | 'compare'; ids: string[]; index: number }
@@ -45,6 +45,8 @@ export function BurstSheet({
   const [selected, setSelected] = useState<string[]>([])
   const [picks, setPicks] = useState<BurstPicks>(initial ?? {})
   const [view, setView] = useState<View>({ mode: 'grid' })
+  /** Le récapitulatif avant de valider, s'il y a des photos pour la corbeille (retour du 11/12). */
+  const [confirming, setConfirming] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -65,12 +67,13 @@ export function BurstSheet({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
-      if (view.mode === 'grid') onClose()
+      if (confirming) setConfirming(false)
+      else if (view.mode === 'grid') onClose()
       else setView({ mode: 'grid' })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view.mode, onClose])
+  }, [view.mode, confirming, onClose])
 
   const toggle = (id: string) =>
     setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
@@ -96,6 +99,9 @@ export function BurstSheet({
   const kept = count('best') + count('keep')
   const trashed = all.length - kept
   const canValidate = kept > 0
+  const keptPhotos = all.filter((photo) => picks[photo.id] === 'best' || picks[photo.id] === 'keep')
+  const binnedPhotos = all.filter((photo) => picks[photo.id] !== 'best' && picks[photo.id] !== 'keep')
+  const validate = () => (binnedPhotos.length > 0 ? setConfirming(true) : onDone(picks, all))
 
   const moveTo = useCallback(
     (next: number) => setView((current) => (current.mode === 'grid' ? current : { ...current, index: next })),
@@ -140,7 +146,7 @@ export function BurstSheet({
           </p>
         </div>
         {canValidate ? (
-          <button type="button" className="burst-done" onClick={() => onDone(picks, all)}>
+          <button type="button" className="burst-done" onClick={validate}>
             Valider
           </button>
         ) : (
@@ -224,13 +230,14 @@ export function BurstSheet({
       {view.mode !== 'grid' && shown.length > 0 && (
         <>
           {view.mode === 'compare' ? (
-            <BurstCompare key={view.ids.join()} photos={shown} onFocus={moveTo} />
+            <BurstCompare key={view.ids.join()} photos={shown} picks={picks} onFocus={moveTo} />
           ) : (
             <BurstCarousel
               key={view.ids.join()}
               photos={shown}
               startIndex={view.index}
               current={view.index}
+              picks={picks}
               onIndex={moveTo}
             />
           )}
@@ -265,6 +272,56 @@ export function BurstSheet({
           </footer>
         </>
       )}
+      {confirming && (
+        <div className="burst-confirm-layer">
+          <section
+            className="burst-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="burst-confirm-title"
+          >
+            <h3 id="burst-confirm-title">
+              {binnedPhotos.length === 1
+                ? 'Mettre 1 photo à la corbeille ?'
+                : `Mettre ${binnedPhotos.length} photos à la corbeille ?`}
+            </h3>
+            <p>Elles partiront quand tu trieras la meilleure. Tu pourras les retrouver dans la corbeille.</p>
+            <h4>
+              <TrashIcon size={15} /> À la corbeille
+            </h4>
+            <ul className="burst-confirm-list">
+              {binnedPhotos.map((photo) => (
+                <li key={photo.id}>
+                  <img src={photo.thumbUrl} alt="" className="trash" />
+                </li>
+              ))}
+            </ul>
+            <h4>
+              <CheckIcon size={15} /> Gardées
+            </h4>
+            <ul className="burst-confirm-list">
+              {keptPhotos.map((photo) => (
+                <li key={photo.id}>
+                  <img src={photo.thumbUrl} alt="" className={picks[photo.id]} />
+                  {picks[photo.id] === 'best' && (
+                    <span>
+                      <StarIcon size={11} />
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="burst-confirm-actions">
+              <button type="button" className="burst-confirm-back" onClick={() => setConfirming(false)}>
+                Revenir
+              </button>
+              <button type="button" className="burst-confirm-go" onClick={() => onDone(picks, all)}>
+                Confirmer
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
@@ -297,11 +354,13 @@ function BurstCarousel({
   photos,
   startIndex,
   current,
+  picks,
   onIndex,
 }: {
   photos: PhotoCard[]
   startIndex: number
   current: number
+  picks: BurstPicks
   onIndex: (index: number) => void
 }) {
   const [viewportRef, embla] = useEmblaCarousel({ startIndex, skipSnaps: false, containScroll: false })
@@ -340,9 +399,22 @@ function BurstCarousel({
         </div>
       </div>
       {photos.length > 1 && (
-        <div className="burst-dots" aria-hidden="true">
+        <div className="burst-strip still" style={{ '--count': photos.length } as CSSProperties}>
           {photos.map((photo, position) => (
-            <span key={photo.id} className={position === current ? 'on' : undefined} />
+            <button
+              key={photo.id}
+              type="button"
+              aria-label={`Voir la photo ${position + 1}`}
+              aria-current={position === current}
+              onClick={() => embla?.scrollTo(position)}
+            >
+              <img
+                src={photo.thumbUrl}
+                alt=""
+                draggable={false}
+                className={thumbClass(position === current, picks[photo.id])}
+              />
+            </button>
           ))}
         </div>
       )}

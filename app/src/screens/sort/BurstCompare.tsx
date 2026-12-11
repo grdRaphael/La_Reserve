@@ -1,5 +1,6 @@
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
+import type { BurstPicks } from './BurstSheet'
 
 /** Près du bord (en px), la coupure s'y colle : on voit une photo entière sans viser au pixel. */
 const EDGE_SNAP_PX = 14
@@ -17,9 +18,12 @@ const EDGE_SNAP_PX = 14
  */
 export function BurstCompare({
   photos,
+  picks,
   onFocus,
 }: {
   photos: PhotoCard[]
+  /** Les choix faits : chaque miniature est entourée de leur couleur (retour du 11/12). */
+  picks: BurstPicks
   /** La photo qui occupe le plus de place, celle que « Choisir celle-ci » retiendra. */
   onFocus: (index: number) => void
 }) {
@@ -111,13 +115,18 @@ export function BurstCompare({
             src={photo.thumbUrl}
             alt=""
             draggable={false}
-            className={position === focused ? 'on' : undefined}
+            className={thumbClass(position === focused, picks[photo.id])}
           />
         ))}
         <span className="burst-strip-handle" aria-hidden="true" />
       </div>
     </div>
   )
+}
+
+/** Une miniature : allumée si c'est la photo vue, entourée de la couleur de son choix. */
+export function thumbClass(on: boolean, pick: string | undefined): string | undefined {
+  return [on ? 'on' : '', pick ?? ''].filter(Boolean).join(' ') || undefined
 }
 
 /** Le doigt reste attaché à la zone même s'il en sort (sans effet s'il n'est plus posé). */
