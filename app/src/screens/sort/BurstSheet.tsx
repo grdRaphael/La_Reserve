@@ -98,7 +98,8 @@ export function BurstSheet({
   const count = (pick: Pick) => all.filter((photo) => picks[photo.id] === pick).length
   const kept = count('best') + count('keep')
   const trashed = all.length - kept
-  const canValidate = kept > 0
+  // Tout écarter se valide aussi (retour du 11/12).
+  const canValidate = kept > 0 || Object.values(picks).includes('trash')
   const keptPhotos = all.filter((photo) => picks[photo.id] === 'best' || picks[photo.id] === 'keep')
   const binnedPhotos = all.filter((photo) => picks[photo.id] !== 'best' && picks[photo.id] !== 'keep')
   const validate = () => (binnedPhotos.length > 0 ? setConfirming(true) : onDone(picks, all))
@@ -281,11 +282,17 @@ export function BurstSheet({
             aria-labelledby="burst-confirm-title"
           >
             <h3 id="burst-confirm-title">
-              {binnedPhotos.length === 1
-                ? 'Mettre 1 photo à la corbeille ?'
-                : `Mettre ${binnedPhotos.length} photos à la corbeille ?`}
+              {keptPhotos.length === 0
+                ? `Mettre les ${binnedPhotos.length} photos à la corbeille ?`
+                : binnedPhotos.length === 1
+                  ? 'Mettre 1 photo à la corbeille ?'
+                  : `Mettre ${binnedPhotos.length} photos à la corbeille ?`}
             </h3>
-            <p>Elles partiront quand tu trieras la meilleure. Tu pourras les retrouver dans la corbeille.</p>
+            <p>
+              {keptPhotos.length === 0
+                ? 'Toute la rafale part à la corbeille. Tu pourras les retrouver dans la corbeille.'
+                : 'Elles partiront quand tu trieras la meilleure. Tu pourras les retrouver dans la corbeille.'}
+            </p>
             <h4>
               <TrashIcon size={15} /> À la corbeille
             </h4>
@@ -296,9 +303,11 @@ export function BurstSheet({
                 </li>
               ))}
             </ul>
-            <h4>
-              <CheckIcon size={15} /> Gardées
-            </h4>
+            {keptPhotos.length > 0 && (
+              <h4>
+                <CheckIcon size={15} /> Gardées
+              </h4>
+            )}
             <ul className="burst-confirm-list">
               {keptPhotos.map((photo) => (
                 <li key={photo.id}>

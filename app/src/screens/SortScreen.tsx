@@ -427,46 +427,6 @@ export function SortScreen({
   )
 
   /** La meilleure de la rafale devient la photo à trier, avec ce qui était déjà posé. */
-  /**
-   * Les choix faits dans une rafale (retour du 11/12) : la meilleure (ou, sans elle, la
-   * première gardée) devient la photo à trier, les autres gardées passent juste après pour être
-   * triées chacune (Insta, Expo…), et les autres partiront à la corbeille avec la décision
-   * sur la meilleure.
-   */
-  const applyBurstPicks = useCallback(
-    (picks: BurstPicks, all: PhotoCard[]) => {
-      const shown = queue.getState().current
-      const lead =
-        all.find((photo) => picks[photo.id] === 'best') ?? all.find((photo) => picks[photo.id] === 'keep')
-      setBurstOpen(false)
-      if (!shown || !lead) return
-      // Une fois la meilleure triée, seules les gardées restent de la rafale.
-      const kept = all
-        .filter((photo) => photo.id !== lead.id && picks[photo.id] === 'keep')
-        .map((photo, _, keptOnes) => ({ ...photo, burstSize: keptOnes.length }))
-      const others = all
-        .filter((photo) => photo.id !== lead.id && picks[photo.id] !== 'keep')
-        .map((photo) => photo.id)
-      if (lead.id !== shown.id && draft) {
-        setDraft({ ...draft, photoId: lead.id, width: lead.width, height: lead.height })
-        queue.replaceCurrent(lead)
-      }
-      queue.putNext(kept)
-      setBurstPick({ keepId: lead.id, others, picks })
-      const parts = [
-        kept.length === 1 ? '1 autre gardée' : kept.length > 1 ? `${kept.length} autres gardées` : '',
-        others.length > 0 ? `${others.length} à la corbeille` : '',
-      ].filter(Boolean)
-      setFeedback({
-        emoji: picks[lead.id] === 'best' ? '⭐' : '✓',
-        text: `${picks[lead.id] === 'best' ? 'La meilleure' : 'Gardée'}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
-        color: '#F2A93B',
-        key: Date.now(),
-      })
-    },
-    [queue, draft],
-  )
-
   /** La photo est décidée : on enregistre tout, puis on passe à la suivante. */
   const finish = useCallback(
     (finished: Draft) => {
@@ -506,23 +466,85 @@ export function SortScreen({
     [queue, remember, rememberQuick, moveOn, subjects, addToHistory, countInSession, dropBurstMates],
   )
 
-  const reject = useCallback(() => {
-    const photo = queue.getState().current
-    if (!photo) return
-    for (const item of rejectGestures(photo.id)) record(item)
-    const burstRejected = dropBurstMates(photo)
-    const sessionPhoto = { rejected: true, love: null, subjectIds: [] }
-    addToHistory({
-      photo,
-      emoji: '🗑️',
-      summary: 'Écartée',
-      at: Date.now(),
-      session: sessionPhoto,
-      burstRejected,
-    })
-    countInSession(sessionPhoto)
-    moveOn()
-  }, [queue, moveOn, addToHistory, countInSession, dropBurstMates])
+  /** `mates` : les autres photos d'une rafale écartée en entier, qui partent avec elle. */
+  const reject = useCallback(
+    (mates?: string[]) => {
+      const photo = queue.getState().current
+      if (!photo) return
+      for (const item of rejectGestures(photo.id)) record(item)
+      let burstRejected = dropBurstMates(photo)
+      if (mates && mates.length > 0) {
+        for (const photoId of mates) record({ type: 'photo.reject', photoId })
+        queue.discard(mates)
+        burstRejected = [...(burstRejected ?? []), ...mates]
+      }
+      const sessionPhoto = { rejected: true, love: null, subjectIds: [] }
+      addToHistory({
+        photo,
+        emoji: '🗑️',
+        summary: 'Écartée',
+        at: Date.now(),
+        session: sessionPhoto,
+        burstRejected,
+      })
+      countInSession(sessionPhoto)
+      moveOn()
+    },
+    [queue, moveOn, addToHistory, countInSession, dropBurstMates],
+  )
+
+  /**
+   * Les choix faits dans une rafale (retour du 11/12) : la meilleure (ou, sans elle, la
+   * première gardée) devient la photo à trier, les autres gardées passent juste après pour être
+   * triées chacune (Insta, Expo…), et les autres partiront à la corbeille avec la décision
+   * sur la meilleure.
+   */
+  const applyBurstPicks = useCallback(
+    (picks: BurstPicks, all: PhotoCard[]) => {
+      const shown = queue.getState().current
+      const lead =
+        all.find((photo) => picks[photo.id] === 'best') ?? all.find((photo) => picks[photo.id] === 'keep')
+      setBurstOpen(false)
+      if (!shown) return
+      if (!lead) {
+        // Rien de gardé (retour du 11/12) : toute la rafale part à la corbeille, tout de suite.
+        if (!all.some((photo) => photo.id === shown.id)) return
+        setBurstPick(null)
+        reject(all.filter((photo) => photo.id !== shown.id).map((photo) => photo.id))
+        setFeedback({
+          emoji: '🗑️',
+          text: `${all.length} photos à la corbeille`,
+          color: '#8E8AA3',
+          key: Date.now(),
+        })
+        return
+      }
+      // Une fois la meilleure triée, seules les gardées restent de la rafale.
+      const kept = all
+        .filter((photo) => photo.id !== lead.id && picks[photo.id] === 'keep')
+        .map((photo, _, keptOnes) => ({ ...photo, burstSize: keptOnes.length }))
+      const others = all
+        .filter((photo) => photo.id !== lead.id && picks[photo.id] !== 'keep')
+        .map((photo) => photo.id)
+      if (lead.id !== shown.id && draft) {
+        setDraft({ ...draft, photoId: lead.id, width: lead.width, height: lead.height })
+        queue.replaceCurrent(lead)
+      }
+      queue.putNext(kept)
+      setBurstPick({ keepId: lead.id, others, picks })
+      const parts = [
+        kept.length === 1 ? '1 autre gardée' : kept.length > 1 ? `${kept.length} autres gardées` : '',
+        others.length > 0 ? `${others.length} à la corbeille` : '',
+      ].filter(Boolean)
+      setFeedback({
+        emoji: picks[lead.id] === 'best' ? '⭐' : '✓',
+        text: `${picks[lead.id] === 'best' ? 'La meilleure' : 'Gardée'}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
+        color: '#F2A93B',
+        key: Date.now(),
+      })
+    },
+    [queue, draft, reject],
+  )
 
   /** ↓ Plus tard : rien n'est décidé, la photo reviendra après les autres. */
   const putOff = useCallback(() => {
