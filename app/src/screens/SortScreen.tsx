@@ -12,7 +12,7 @@ import { ASPECT_TOOLS, FOCUS_SHARPNESS, FOCUS_TOOL, stopIndex } from '../../shar
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
-import { createTag, recyclePhotos } from '../lib/api'
+import { createTag, fetchSomeBurst, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
@@ -82,7 +82,7 @@ import { ArcWheel } from './sort/ArcWheel'
 import { BurstSheet } from './sort/BurstSheet'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
-import { DEMO_MS, DEMO_TOKENS, type Demo, DevMenu, demoSession } from './sort/DevMenu'
+import { DEMO_TOKENS, type Demo, DevMenu, demoSession } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
@@ -370,30 +370,30 @@ export function SortScreen({
     })
   }, [])
 
-  /** Une animation rejouée pour l'essayer (bouton à côté du numéro de version). */
-  const [demo, setDemo] = useState<Demo['kind'] | null>(null)
-  useEffect(() => {
-    const ms = demo && DEMO_MS[demo]
-    if (!ms) return
-    const timer = setTimeout(() => setDemo(null), ms)
-    return () => clearTimeout(timer)
-  }, [demo])
+  /** Mode test : une animation de partie rejouée (bouton à côté du numéro de version). */
+  const [demo, setDemo] = useState<'start' | 'end' | null>(null)
+
+  /** Mode test : la plus grande rafale encore à trier passe sur la carte, prête à comparer. */
+  const showSomeBurst = async () => {
+    try {
+      const { photos } = await fetchSomeBurst()
+      const first = photos[0]
+      if (!first || photos.length < 2) {
+        setFeedback({ emoji: '📸', text: 'Plus aucune rafale à trier', color: '#8E8AA3', key: Date.now() })
+        return
+      }
+      if (photos.some((photo) => photo.id === queue.getState().current?.id)) return
+      queue.replaceCurrent(first)
+    } catch {
+      setFeedback({ emoji: '📡', text: 'Rafale introuvable, réessaie', color: '#8E8AA3', key: Date.now() })
+    }
+  }
+
   const playDemo = (next: Demo) => {
-    const card = document.querySelector('.sort-card.on-top') as HTMLElement | null
-    const giraffe = subjects.find((subject) => subject.id === 'girafe')
-    setDemo(next.kind)
     if (next.kind === 'milestone') setCelebrations((queued) => [...queued, next.milestone])
     else if (next.kind === 'tutorial') setShowTutorial(true)
-    else if (next.kind === 'later') setLater((key) => key + 1)
-    // « at: 0 » : la prochaine vraie photo repart d'un combo neuf.
-    else if (next.kind === 'combo') setCombo(({ key }) => ({ count: 5, at: 0, key: key + 1 }))
-    else if (next.kind === 'sticker') {
-      burstFrom(card, [giraffe?.color ?? '#E76F51'])
-      cheer('🦒', giraffe?.color ?? '#E76F51')
-    } else if (next.kind === 'waouh' || next.kind === 'expo') {
-      burstFrom(card, ['#F2A93B', '#FF8FAB'], true)
-      cheer(next.kind === 'expo' ? '🖼️' : '😍', '#FF8FAB')
-    }
+    else if (next.kind === 'burst') void showSomeBurst()
+    else setDemo(next.kind)
   }
 
   /** Photo suivante, en notant le temps d'affichage (avec « ?mesures »). */
@@ -1023,14 +1023,6 @@ export function SortScreen({
       at: draft.categoryAt,
     })
   }
-  if (demo === 'sticker')
-    stickers.push({
-      key: 'demo',
-      emoji: '🦒',
-      label: 'Girafe',
-      color: '#E76F51',
-      at: freeSpot(stickers.map(({ at }) => at)),
-    })
   const fan = wheel ? fanGeometry(wheel, wheelSource, wheelStyle, bubble.item) : null
   /** Le chemin dans la roue (« Animaux », « Big Five ») ; rien à la racine. */
   const trail = wheel ? wheelTrail(wheelConfig, wheel.path).filter(Boolean) : []
@@ -1315,7 +1307,7 @@ export function SortScreen({
             ...(draft?.subjects.flatMap((chosen) => (chosen.at ? [chosen.at] : [])) ?? []),
             ...(draft?.categoryAt ? [draft.categoryAt] : []),
           ])}
-          shinyId={demo === 'shiny' ? (hand[0]?.id ?? null) : aiMode === 'shiny' ? aiPick : null}
+          shinyId={aiMode === 'shiny' ? aiPick : null}
           autoPlay={
             aiMode === 'auto' && current && ai?.confident ? { id: ai.confident, key: current.id } : null
           }

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, lt } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt } from 'drizzle-orm'
 import { Hono } from 'hono'
 import {
   type BurstPhotosResponse,
@@ -109,7 +109,37 @@ photoRoutes.get('/burst/:burstId', async (c) => {
 
   const burstId = c.req.param('burstId')
   if (burstId.length > 64) return c.json({ error: 'Not found' }, 404)
+  const body: BurstPhotosResponse = { photos: await burstPhotos(getDb(c.env.DB), burstId, secret) }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+/**
+ * Mode test (demande du 11/12) : la plus grande rafale encore à trier, pour essayer la
+ * comparaison sans avoir à la chercher. Liste vide s'il n'y en a plus.
+ */
+photoRoutes.get('/burst', async (c) => {
+  const secret = c.env.IMAGE_SIGNING_KEY
+  if (!secret) return c.json({ error: 'Images not configured' }, 503)
+
   const db = getDb(c.env.DB)
+  const [biggest] = await db
+    .select({ burstId: photo.burstId, size: count() })
+    .from(photo)
+    .where(and(eq(photo.status, 'to_sort'), isNotNull(photo.burstId)))
+    .groupBy(photo.burstId)
+    .orderBy(desc(count()), asc(photo.burstId))
+    .limit(1)
+  const photos = biggest?.burstId && biggest.size >= 2 ? await burstPhotos(db, biggest.burstId, secret) : []
+  const body: BurstPhotosResponse = { photos }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+/** Les photos d'une rafale encore à trier, images signées. */
+async function burstPhotos(
+  db: ReturnType<typeof getDb>,
+  burstId: string,
+  secret: string,
+): Promise<PhotoCard[]> {
   const rows = await db
     .select({
       id: photo.id,
@@ -127,7 +157,7 @@ photoRoutes.get('/burst/:burstId', async (c) => {
     .orderBy(asc(photo.takenAt), asc(photo.id))
     .limit(50)
 
-  const photos: PhotoCard[] = await Promise.all(
+  return Promise.all(
     rows.map(async ({ thumbKey, displayKey, ...row }) => ({
       ...row,
       burstSize: rows.length,
@@ -136,9 +166,7 @@ photoRoutes.get('/burst/:burstId', async (c) => {
       suggestions: [],
     })),
   )
-  const body: BurstPhotosResponse = { photos }
-  return c.json(body, 200, { 'Cache-Control': 'no-store' })
-})
+}
 
 /** Corbeille (ticket n°24) : les photos écartées, pour les revoir et les restaurer. */
 photoRoutes.get('/rejected', validate('query', rejectedPhotosQuery), async (c) => {

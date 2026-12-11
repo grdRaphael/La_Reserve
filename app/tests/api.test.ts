@@ -196,6 +196,16 @@ describe('rafales (ticket n°34)', () => {
     const empty = (await (await api.request('/api/photos/burst/inconnue')).json()) as BurstPhotosResponse
     expect(empty.photos).toEqual([])
   })
+
+  it('mode test : amène la plus grande rafale encore à trier, ou rien', async () => {
+    await seedBurst()
+    const some = async () =>
+      ((await (await api.request('/api/photos/burst')).json()) as BurstPhotosResponse).photos
+    expect((await some()).map((p) => p.id)).toEqual(['photo-0002', 'photo-0003', 'photo-0001'])
+    await send(sortEvent({ type: 'photo.reject', photoId: 'photo-0003' }))
+    await send(sortEvent({ type: 'photo.reject', photoId: 'photo-0001' }))
+    expect(await some()).toEqual([])
+  })
 })
 
 describe('GET /api/photos/next', () => {

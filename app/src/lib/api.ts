@@ -43,6 +43,11 @@ export function fetchBurst(burstId: string): Promise<BurstPhotosResponse> {
   return apiGet<BurstPhotosResponse>(`/api/photos/burst/${encodeURIComponent(burstId)}`)
 }
 
+/** Mode test : la plus grande rafale encore à trier (liste vide s'il n'y en a plus). */
+export function fetchSomeBurst(): Promise<BurstPhotosResponse> {
+  return apiGet<BurstPhotosResponse>('/api/photos/burst')
+}
+
 /** Envoie des gestes du tri (pour la boîte d'envoi, voir outbox.ts). */
 export const postEvents: SendEvents = async (events) => {
   const res = await fetch('/api/events', {
