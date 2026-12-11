@@ -10,6 +10,11 @@ export type HistoryEntry = {
   at: number
   /** Ce qu'il faut retirer de la partie en cours si on annule cette photo (ticket n°29). */
   session?: { rejected: boolean; love: number | null; subjectIds: string[] }
+  /**
+   * Rafale (ticket n°34) : les autres photos parties à la corbeille avec celle-ci. Annuler la
+   * photo les fait revenir aussi.
+   */
+  burstRejected?: string[]
 }
 
 /** Nombre de photos gardées dans l'historique (ticket n°22). */

@@ -145,6 +145,45 @@ export class PhotoQueue {
     this.preloadAheadOfTime()
   }
 
+  /**
+   * Rafales (ticket n°34) : la photo choisie comme la meilleure de sa rafale prend la place de
+   * la photo affichée, qui repasse juste derrière (elle reviendra si rien n'est décidé).
+   */
+  replaceCurrent(photo: PhotoCard): void {
+    const current = this.state.current
+    if (!current || current.id === photo.id) return
+    this.shown.add(photo.id)
+    this.buffer = this.buffer.filter((queued) => queued.id !== photo.id)
+    this.buffer.unshift(current)
+    this.arrange(photo)
+    this.update({ current: photo, next: this.buffer[0] ?? null })
+    this.preloadAheadOfTime()
+  }
+
+  /**
+   * Les autres photos d'une rafale partent à la corbeille avec la meilleure (ticket n°34) :
+   * elles quittent la file pour de bon et le compteur baisse d'autant.
+   */
+  discard(ids: string[]): void {
+    const fresh = ids.filter((id) => !this.handled.has(id) && id !== this.state.current?.id)
+    if (fresh.length === 0) return
+    for (const id of fresh) this.handled.add(id)
+    const gone = new Set(fresh)
+    this.buffer = this.buffer.filter((queued) => !gone.has(queued.id))
+    this.update({ next: this.buffer[0] ?? null, remaining: Math.max(0, this.state.remaining - fresh.length) })
+    this.preloadAheadOfTime()
+  }
+
+  /** Annuler une rafale (ticket n°34) : ses photos écartées pourront revenir dans la file. */
+  forget(ids: string[]): void {
+    const back = ids.filter((id) => this.handled.has(id))
+    for (const id of back) {
+      this.handled.delete(id)
+      this.shown.delete(id)
+    }
+    if (back.length > 0) this.update({ remaining: this.state.remaining + back.length })
+  }
+
   /** À appeler quand l'app revient au premier plan : renouvelle les liens bientôt expirés. */
   async renewIfStale(): Promise<void> {
     const limit = this.now() + this.renewMarginMs

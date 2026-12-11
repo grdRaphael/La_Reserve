@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { signImageUrl } from '../server/images'
 import type {
+  BurstPhotosResponse,
   EventsResponse,
   ImportKnownResponse,
   ImportPhoto,
@@ -160,6 +161,40 @@ describe('import (script sur l’ordinateur)', () => {
     expect(api.photos.objects.get('display/photo-1.webp')?.contentType).toBe('image/webp')
     expect((await put('secret/photo-1.webp')).status).toBe(400)
     expect((await put('display/photo-1.txt', 'text/plain')).status).toBe(415)
+  })
+})
+
+describe('rafales (ticket n°34)', () => {
+  /** Une rafale de 3 photos (prises à une seconde d'écart) et une photo seule. */
+  async function seedBurst() {
+    await api.json('POST', '/api/import/catalog', {}, api.asImporter)
+    const photos = [
+      importPhoto(1, { burstId: 'b1', takenAt: '2024-10-15T07:12:02' }),
+      importPhoto(2, { burstId: 'b1', takenAt: '2024-10-15T07:12:00' }),
+      importPhoto(3, { burstId: 'b1', takenAt: '2024-10-15T07:12:01' }),
+      importPhoto(4),
+    ]
+    await api.json('POST', '/api/import/photos', { photos }, api.asImporter)
+  }
+
+  it('dit pour chaque photo combien de photos de sa rafale restent à trier', async () => {
+    await seedBurst()
+    const body = (await (await api.request('/api/photos/next?limit=10')).json()) as NextPhotosResponse
+    const sizes = Object.fromEntries(body.photos.map((p) => [p.id, p.burstSize]))
+    expect(sizes).toEqual({ 'photo-0001': 3, 'photo-0002': 3, 'photo-0003': 3, 'photo-0004': 1 })
+  })
+
+  it('donne les photos de la rafale encore à trier, dans l’ordre de prise de vue', async () => {
+    await seedBurst()
+    await send(sortEvent({ type: 'photo.reject', photoId: 'photo-0003' }))
+    const res = await api.request('/api/photos/burst/b1')
+    expect(res.status).toBe(200)
+    const { photos } = (await res.json()) as BurstPhotosResponse
+    expect(photos.map((p) => p.id)).toEqual(['photo-0002', 'photo-0001'])
+    expect(photos[0]?.burstSize).toBe(2)
+    expect(photos[0]?.displayUrl).toMatch(/^\/api\/img\/display\//)
+    const empty = (await (await api.request('/api/photos/burst/inconnue')).json()) as BurstPhotosResponse
+    expect(empty.photos).toEqual([])
   })
 })
 

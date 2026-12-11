@@ -1,4 +1,5 @@
 import type {
+  BurstPhotosResponse,
   CreateTagBody,
   EventsResponse,
   NextPhotosResponse,
@@ -35,6 +36,11 @@ export const fetchPhotoBatch: FetchBatch = ({ after, limit }) => {
     noteAiQuota(response.aiQuota)
     return response
   })
+}
+
+/** Les photos d'une rafale encore à trier (ticket n°34). */
+export function fetchBurst(burstId: string): Promise<BurstPhotosResponse> {
+  return apiGet<BurstPhotosResponse>(`/api/photos/burst/${encodeURIComponent(burstId)}`)
 }
 
 /** Envoie des gestes du tri (pour la boîte d'envoi, voir outbox.ts). */

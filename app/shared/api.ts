@@ -27,6 +27,11 @@ export type PhotoCard = {
   height: number
   /** Rafale dont fait partie la photo (pour ne jamais en montrer deux à la suite). */
   burstId: string | null
+  /**
+   * Photos de la rafale encore à trier, celle-ci comprise (ticket n°34) : à partir de 2, le
+   * bouton « Comparer avec » apparaît. Absent hors de la file du tri.
+   */
+  burstSize?: number
   /** Liens signés, valables au moins 24 h. */
   thumbUrl: string
   displayUrl: string
@@ -42,6 +47,9 @@ export type NextPhotosResponse = {
   /** État de l'offre gratuite Workers AI ; null si l'IA n'est pas branchée. */
   aiQuota?: AiQuota | null
 }
+
+/** Les photos d'une rafale encore à trier (ticket n°34), dans l'ordre de prise de vue. */
+export type BurstPhotosResponse = { photos: PhotoCard[] }
 
 // ── Suggestions IA (ticket n°43) ───────────────────────────────────────────────
 

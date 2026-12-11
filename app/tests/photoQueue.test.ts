@@ -221,4 +221,29 @@ describe('file des photos', () => {
     expect(queue.getState().current?.id).toBe('p3')
     expect(queue.getState().remaining).toBe(3)
   })
+
+  it('rafale : la meilleure prend la place, les autres partent, et peuvent revenir', async () => {
+    const { fetchBatch } = fakeServer(10)
+    const queue = new PhotoQueue({ fetchBatch, preload: async () => {} })
+    await queue.start()
+    await flush()
+    const best = card(6)
+    queue.replaceCurrent(best)
+    expect(queue.getState().current?.id).toBe('p6')
+    expect(queue.getState().next?.id).toBe('p1')
+
+    queue.discard(['p1', 'p3'])
+    expect(queue.getState().remaining).toBe(8)
+    const seen: string[] = []
+    for (let i = 0; i < 8; i++) {
+      const photo = queue.complete()
+      if (photo) seen.push(photo.id)
+    }
+    expect(seen).not.toContain('p1')
+    expect(seen).not.toContain('p3')
+    expect(seen).not.toContain('p6')
+
+    queue.forget(['p1', 'p3'])
+    expect(queue.getState().remaining).toBe(2)
+  })
 })

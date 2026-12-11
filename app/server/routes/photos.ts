@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, inArray, lt } from 'drizzle-orm'
 import { Hono } from 'hono'
 import {
+  type BurstPhotosResponse,
   type NextPhotosResponse,
   nextPhotosQuery,
   type PhotoCard,
@@ -46,6 +47,17 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
   ])
 
   const ids = rows.map((row) => row.id)
+  // Rafales (ticket n°34) : combien de photos de chacune restent à trier.
+  const burstIds = [...new Set(rows.flatMap((row) => (row.burstId ? [row.burstId] : [])))]
+  const burstSizes =
+    burstIds.length === 0
+      ? []
+      : await db
+          .select({ burstId: photo.burstId, size: count() })
+          .from(photo)
+          .where(and(toSort, inArray(photo.burstId, burstIds)))
+          .groupBy(photo.burstId)
+  const sizeOf = new Map(burstSizes.map((row) => [row.burstId, row.size]))
   const suggestions =
     ids.length === 0
       ? []
@@ -73,6 +85,7 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
   const photos: PhotoCard[] = await Promise.all(
     rows.map(async ({ thumbKey, displayKey, ...row }) => ({
       ...row,
+      burstSize: row.burstId ? (sizeOf.get(row.burstId) ?? 1) : 1,
       thumbUrl: await signImageUrl(thumbKey, secret),
       displayUrl: await signImageUrl(displayKey, secret),
       suggestions: suggestions
@@ -83,6 +96,47 @@ photoRoutes.get('/next', validate('query', nextPhotosQuery), async (c) => {
   )
 
   const body: NextPhotosResponse = { photos, remaining: totals?.remaining ?? 0, aiQuota: quota }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+/**
+ * Les photos d'une rafale encore à trier (ticket n°34) : pour les comparer et garder la
+ * meilleure. Dans l'ordre de prise de vue, pour suivre le mouvement de l'animal.
+ */
+photoRoutes.get('/burst/:burstId', async (c) => {
+  const secret = c.env.IMAGE_SIGNING_KEY
+  if (!secret) return c.json({ error: 'Images not configured' }, 503)
+
+  const burstId = c.req.param('burstId')
+  if (burstId.length > 64) return c.json({ error: 'Not found' }, 404)
+  const db = getDb(c.env.DB)
+  const rows = await db
+    .select({
+      id: photo.id,
+      rank: photo.shuffleRank,
+      folder: photo.folder,
+      takenAt: photo.takenAt,
+      width: photo.width,
+      height: photo.height,
+      burstId: photo.burstId,
+      thumbKey: photo.thumbKey,
+      displayKey: photo.displayKey,
+    })
+    .from(photo)
+    .where(and(eq(photo.status, 'to_sort'), eq(photo.burstId, burstId)))
+    .orderBy(asc(photo.takenAt), asc(photo.id))
+    .limit(50)
+
+  const photos: PhotoCard[] = await Promise.all(
+    rows.map(async ({ thumbKey, displayKey, ...row }) => ({
+      ...row,
+      burstSize: rows.length,
+      thumbUrl: await signImageUrl(thumbKey, secret),
+      displayUrl: await signImageUrl(displayKey, secret),
+      suggestions: [],
+    })),
+  )
+  const body: BurstPhotosResponse = { photos }
   return c.json(body, 200, { 'Cache-Control': 'no-store' })
 })
 
