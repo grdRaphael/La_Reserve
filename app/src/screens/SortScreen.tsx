@@ -18,6 +18,7 @@ import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
+import { digitOf, SHORTCUT_STRIP, sortCommand } from '../lib/shortcuts'
 import {
   type ChosenSubject,
   categoryOf,
@@ -49,6 +50,7 @@ import {
 import { DEFAULT_SPOTS, freeSpot, type Point, velocityOf } from '../lib/throw'
 import { useAiMode } from '../lib/useAiMode'
 import { useBubbleSize } from '../lib/useBubbleSize'
+import { useDesktop } from '../lib/useDesktop'
 import { useHistory } from '../lib/useHistory'
 import { usePageColor } from '../lib/usePageColor'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
@@ -84,8 +86,9 @@ import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
 import { CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
+import { KeysHelp } from './sort/KeysHelp'
 import { Loupe } from './sort/Loupe'
-import { AspectChips, PhotoDial } from './sort/PhotoDial'
+import { AspectChips, type DialControl, PhotoDial } from './sort/PhotoDial'
 import { PhotoTags } from './sort/PhotoTags'
 import { PileSheet } from './sort/PileSheet'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
@@ -155,6 +158,19 @@ type Gesture = {
   samples: { x: number; y: number; t: number }[]
 }
 
+/** Au clavier : passe à la case suivante (ou précédente) de l'éventail ouvert ; 0 = la première. */
+function moveWheelFocus(step: number) {
+  const buttons = [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '.fan-layer button:not(.fan-backdrop):not([tabindex="-1"]), .arc-layer .sr-only button',
+    ),
+  ]
+  if (buttons.length === 0) return
+  const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  const next = step === 0 || at < 0 ? 0 : (at + step + buttons.length) % buttons.length
+  buttons[next]?.focus()
+}
+
 /**
  * Écran de tri (ticket n°30, deuxième temps de la refonte). Tout se passe sur un seul
  * écran : on pose les sujets avec les cartes de la main (ou un appui long sur la photo),
@@ -216,6 +232,10 @@ export function SortScreen({
   const photoTools = usePhotoTools()
   const dialTools = ASPECT_TOOLS.filter((tool) => photoTools.tools.includes(tool.id))
   const [toolIndex, setToolIndex] = useState(0)
+  const dialControl = useRef<DialControl | null>(null)
+  /** La fenêtre des raccourcis clavier (touche « ? », ticket n°31). */
+  const [showKeys, setShowKeys] = useState(false)
+  const desktop = useDesktop()
   const aspectTool = dialTools[toolIndex % Math.max(1, dialTools.length)] ?? FOCUS_TOOL
   /** Tutoriel de la première ouverture, à la place de la ligne d'aide (retour du 07/12). */
   const [showTutorial, setShowTutorial] = useState(() => !tutorialDone())
@@ -664,6 +684,23 @@ export function SortScreen({
     setEdit({ grabbed: key })
   }
 
+  /** L'éventail s'ouvre à ce point de l'écran (toucher, clic, ou touche T au milieu de la photo). */
+  const openWheelAt = (clientX: number, clientY: number) => {
+    const area = stage.current
+    if (!area) return
+    const box = area.getBoundingClientRect()
+    const local = { x: clientX - box.left, y: clientY - box.top }
+    setWheel({
+      path: [],
+      page: 0,
+      thumb: local,
+      side: fanSide(local.x, box.width),
+      box: { left: box.left, top: box.top, width: box.width, height: box.height },
+      at: onPhoto(clientX, clientY),
+      openedAt: performance.now(),
+    })
+  }
+
   /**
    * Sur la photo (retour du 04/12) : toucher = la roue, là où on a touché ; glisser = une
    * décision ; appui long = la loupe, tant que le doigt reste posé.
@@ -719,17 +756,7 @@ export function SortScreen({
       }
       if (started.mode === 'pending') {
         // Un toucher : l'éventail s'ouvre là où on a touché (le sujet s'y collera).
-        const box = event.currentTarget.getBoundingClientRect()
-        const local = { x: started.x - box.left, y: started.y - box.top }
-        setWheel({
-          path: [],
-          page: 0,
-          thumb: local,
-          side: fanSide(local.x, box.width),
-          box: { left: box.left, top: box.top, width: box.width, height: box.height },
-          at: onPhoto(started.x, started.y),
-          openedAt: performance.now(),
-        })
+        openWheelAt(started.x, started.y)
         return
       }
       setDragging(false)
@@ -766,10 +793,42 @@ export function SortScreen({
     [metrics],
   )
 
+  /**
+   * Le clavier (ticket n°31, version ordinateur) : les touches viennent de lib/shortcuts, la
+   * même liste que la fenêtre d'aide. Une fenêtre ouverte par-dessus (réglages, recherche,
+   * fin de partie…) garde le clavier pour elle : on ne trie pas une photo cachée.
+   */
+  const overlayOpen =
+    showSettings ||
+    searching ||
+    creatingTag ||
+    showHistory ||
+    pileSheet !== null ||
+    sessionDialog !== null ||
+    demo !== null ||
+    celebrations.length > 0 ||
+    (showTutorial && current !== null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement) return
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      if (event.defaultPrevented || overlayOpen) return
+      const command = sortCommand(event)
+      if (showKeys) {
+        if (command?.type === 'help' || command?.type === 'close') {
+          event.preventDefault()
+          setShowKeys(false)
+        }
+        return
+      }
+      if (zooming) {
+        // Espace referme le zoom ; Échap, le zoom s'en occupe lui-même.
+        if (command?.type === 'zoom') {
+          event.preventDefault()
+          setZooming(false)
+        }
+        return
+      }
+      if (command?.type === 'undo') {
         event.preventDefault()
         undo()
         return
@@ -778,42 +837,81 @@ export function SortScreen({
         if (event.key === 'Escape') {
           if (edit) setEdit(null)
           else setWheel(null)
+          return
+        }
+        // Les flèches passent d'une case à l'autre de l'éventail ; Entrée la choisit. Les cases
+        // vont de bas en haut (grand arc) ou de gauche à droite (éventail).
+        const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
+        if (step && !edit) {
+          event.preventDefault()
+          moveWheelFocus(step)
         }
         return
       }
       if (awaitingCategory) {
-        const category = CATEGORIES[Number(event.key) - 1]
-        if (category && /^[1-9]$/.test(event.key)) commit(awaitingCategory, category.id)
+        const digit = digitOf(event)
+        const category = digit === null ? undefined : CATEGORIES[digit - 1]
+        if (category) commit(awaitingCategory, category.id)
         else if (event.key === 'Escape') setAwaitingCategory(null)
         return
       }
-      // Au clavier (ordinateur) : les flèches comme les glissements, 1 à 4 pour les cartes.
-      const keys: Record<string, SwipeAction> = {
-        ArrowLeft: 'reject',
-        Backspace: 'reject',
-        ArrowRight: 'keep',
-        Enter: 'keep',
-        ArrowUp: 'both',
-        e: 'expo',
-        i: 'insta',
-        ArrowDown: 'later',
-        w: 'love',
-      }
-      const action = keys[event.key]
-      const card = /^[1-9]$/.test(event.key) ? hand[Number(event.key) - 1] : undefined
-      if (action) {
-        event.preventDefault()
-        commit(action)
-      } else if (card) {
-        event.preventDefault()
-        toggle(card, 'suggestion', null)
-      } else if (event.key === 'Escape') {
-        onClose()
+      if (!command) return
+      // Entrée et Espace trient même si une carte cliquée a gardé le focus : preventDefault
+      // empêche alors le navigateur de « recliquer » la carte.
+      if (command.type !== 'close') event.preventDefault()
+      switch (command.type) {
+        case 'swipe':
+          commit(command.action)
+          break
+        case 'card': {
+          const card = hand[command.index]
+          if (!card) break
+          // Comme un clic : la carte se tasse et son étiquette file sur la photo.
+          const element = document.querySelector<HTMLButtonElement>(
+            `.hand-card[data-id="${CSS.escape(card.id)}"]`,
+          )
+          if (element) element.click()
+          else toggle(card, 'suggestion', null)
+          break
+        }
+        case 'help':
+          setShowKeys(true)
+          break
+        case 'search':
+          if (current) setSearching(true)
+          break
+        case 'wheel': {
+          const photo = document.querySelector('.sort-card.on-top')?.getBoundingClientRect()
+          if (!photo || !current) break
+          openWheelAt(photo.left + photo.width / 2, photo.top + photo.height / 2)
+          focusWheel.current = true
+          break
+        }
+        case 'dial':
+          dialControl.current?.step(command.direction)
+          break
+        case 'tool':
+          if (dialTools.length > 1) setToolIndex((index) => (index + 1) % dialTools.length)
+          break
+        case 'zoom':
+          if (current) setZooming(true)
+          break
+        case 'close':
+          onClose()
+          break
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [wheel, edit, awaitingCategory, commit, hand, toggle, undo, onClose])
+  })
+
+  /** Éventail ouvert au clavier : la première case prend le focus, les flèches la déplacent. */
+  const focusWheel = useRef(false)
+  useEffect(() => {
+    if (!wheel || !focusWheel.current) return
+    focusWheel.current = false
+    requestAnimationFrame(() => moveWheelFocus(0))
+  }, [wheel])
 
   const cards = [state.current, state.next].filter((photo): photo is PhotoCard => photo !== null)
   const done = !state.current && !state.loading && !state.error && state.remaining === 0
@@ -898,6 +996,14 @@ export function SortScreen({
           <DevMenu subjects={subjects} onPlay={playDemo} />
         </VersionTag>
         <div className="sort-tools">
+          {desktop && (
+            <span
+              className="sort-tokens"
+              title="Jetons gagnés aux paliers : ils serviront à décorer la Réserve"
+            >
+              <Emoji char="🪙" /> {tokens}
+            </span>
+          )}
           <button
             type="button"
             className="glass-round"
@@ -1030,6 +1136,7 @@ export function SortScreen({
                 tagId: draft.aspects?.[aspectTool.id] ?? null,
               })}
               onNextTool={() => setToolIndex((index) => (index + 1) % dialTools.length)}
+              control={dialControl}
               onChange={(stop) =>
                 setDraft((previous) => {
                   if (!previous) return previous
@@ -1135,9 +1242,24 @@ export function SortScreen({
           autoPlay={
             aiMode === 'auto' && current && ai?.confident ? { id: ai.confident, key: current.id } : null
           }
+          layout={desktop ? 'grid' : 'fan'}
           onToggle={toggle}
         />
       </footer>
+
+      {desktop && (
+        <nav className="keys-strip" aria-label="Raccourcis clavier">
+          {SHORTCUT_STRIP.map(({ keys, label }) => (
+            <span key={keys}>
+              <kbd>{keys}</kbd> {label}
+            </span>
+          ))}
+          <button type="button" className="keys-strip-help" onClick={() => setShowKeys(true)}>
+            Tous les raccourcis
+          </button>
+        </nav>
+      )}
+      {showKeys && <KeysHelp onClose={() => setShowKeys(false)} />}
 
       {wheel && edit && (
         <WheelEdit

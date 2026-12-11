@@ -9,8 +9,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { cardSize, isLightColor } from '../../lib/cardColor'
-import { cardPose, slotOf } from '../../lib/handLayout'
+import { CARD_MAX_WIDTH, CARD_RATIO, cardSize, isLightColor } from '../../lib/cardColor'
+import { cardPose, GRID_GAP, gridCardSize, gridPose, gridRows, slotOf } from '../../lib/handLayout'
 import type { ChosenSubject } from '../../lib/sortFlow'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
 import { capturePointer, TAP_DISTANCE } from '../../lib/swipe'
@@ -108,6 +108,7 @@ export function Hand({
   nextSpot,
   shinyId = null,
   autoPlay = null,
+  layout = 'fan',
   onToggle,
 }: {
   cards: SubjectOption[]
@@ -120,6 +121,11 @@ export function Hand({
   autoPlay?: { id: string; key: string } | null
   /** Où se colle une carte simplement touchée (place libre sur la photo, en %). */
   nextSpot: Point
+  /**
+   * « fan » : l'éventail du téléphone, en bas. « grid » : sur ordinateur (ticket n°31), une
+   * grille droite dans la colonne de droite, chaque carte avec son numéro de touche.
+   */
+  layout?: 'fan' | 'grid'
   onToggle: (
     subject: SubjectOption,
     via: ChosenSubject['via'],
@@ -134,7 +140,14 @@ export function Hand({
   /** Cartes qu'on vient de tirer : le « clic » qui suit ne compte pas. */
   const busy = useRef(new Set<string>())
   const [available, setAvailable] = useState(343)
-  const size = cardSize(available, cards.length)
+  const [availableHeight, setAvailableHeight] = useState(600)
+  const grid = layout === 'grid'
+  const size = grid
+    ? {
+        ...gridCardSize(available, availableHeight, cards.length, CARD_MAX_WIDTH, CARD_RATIO),
+        spacing: 0,
+      }
+    : cardSize(available, cards.length)
   const floating = useFloatingIcons()
   const cardsKey = cards.map((card) => card.id).join('|')
   const chosenKey = [...chosenIds].sort().join('|')
@@ -144,19 +157,27 @@ export function Hand({
     const element = container.current
     if (!element) return
     // Un peu de marge : les cartes des bords sont inclinées et ne doivent pas sortir de l'écran.
-    const measure = () => setAvailable(element.clientWidth - 34)
+    // En grille, la colonne entière (sa hauteur vient de la place que lui laisse l'écran).
+    const measure = () => {
+      const box = element.parentElement ?? element
+      const style = getComputedStyle(box)
+      setAvailable(element.clientWidth - (grid ? 8 : 34))
+      setAvailableHeight(
+        box.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - 8,
+      )
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    if (element.parentElement) observer.observe(element.parentElement)
     return () => observer.disconnect()
-  }, [])
+  }, [grid])
 
   const restingPose = (id: string) => {
-    const index = slotOf(
-      cards.findIndex((card) => card.id === id),
-      cards.length,
-    )
-    const pose = cardPose(index, cards.length, size.spacing)
+    const rank = cards.findIndex((card) => card.id === id)
+    const pose = grid
+      ? gridPose(rank, cards.length, size)
+      : cardPose(slotOf(rank, cards.length), cards.length, size.spacing)
     return chosenIds.has(id) ? { ...pose, y: pose.y - PLAYED_LIFT } : pose
   }
 
@@ -193,7 +214,7 @@ export function Hand({
       }
       for (const id of [...dealt.current]) if (!cards.some((card) => card.id === id)) dealt.current.delete(id)
     },
-    { dependencies: [cardsKey, chosenKey, size.spacing], scope: container },
+    { dependencies: [cardsKey, chosenKey, size.spacing, size.width, grid], scope: container },
   )
 
   /** La carte se tasse comme un tampon pressé, puis l'étiquette part se coller sur la photo. */
@@ -352,15 +373,21 @@ export function Hand({
     // Les gestes sur les cartes ne doivent jamais faire glisser la photo.
     <div
       ref={container}
-      className={floating ? 'hand floating' : 'hand'}
-      style={{ '--card-w': `${size.width}px`, '--card-h': `${size.height}px` } as CSSProperties}
+      className={['hand', floating && 'floating', grid && 'grid'].filter(Boolean).join(' ')}
+      style={
+        {
+          '--card-w': `${size.width}px`,
+          '--card-h': `${size.height}px`,
+          '--hand-h': grid ? `${gridRows(cards.length) * (size.height + GRID_GAP) - GRID_GAP}px` : undefined,
+        } as CSSProperties
+      }
       onPointerDown={(event) => event.stopPropagation()}
     >
       {cards.map((subject, rank) => {
         const chosen = chosenIds.has(subject.id)
         const shiny = subject.id === shinyId
         // Le milieu passe devant ; sur les côtés, le nom s'écrit vers le bord qui reste visible.
-        const offset = slotOf(rank, cards.length) - (cards.length - 1) / 2
+        const offset = grid ? 0 : slotOf(rank, cards.length) - (cards.length - 1) / 2
         const side = offset < -0.25 ? 'left' : offset > 0.25 ? 'right' : 'middle'
         return (
           <button
@@ -370,6 +397,7 @@ export function Hand({
               else elements.current.delete(subject.id)
             }}
             type="button"
+            data-id={subject.id}
             className={[
               'hand-card',
               chosen && 'chosen',
@@ -408,6 +436,11 @@ export function Hand({
                   <Emoji char="✨" />
                 </span>
               </>
+            )}
+            {grid && rank < 9 && (
+              <span className="hand-key" aria-hidden="true">
+                {rank + 1}
+              </span>
             )}
             {chosen && (
               <span className="hand-check" aria-hidden="true">

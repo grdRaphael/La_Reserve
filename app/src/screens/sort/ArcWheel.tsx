@@ -123,7 +123,9 @@ export function ArcWheel({
   )
 
   const pointOf = (event: ReactPointerEvent) => ({ x: event.clientX, y: event.clientY })
-  const aimed = finger ? aimAt(finger) : null
+  // Au clavier (ticket n°31), la case qui a le focus grossit comme sous le doigt.
+  const [keyed, setKeyed] = useState<number | null>(null)
+  const aimed = finger ? aimAt(finger) : keyed
 
   const handlers = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -213,7 +215,11 @@ export function ArcWheel({
           )}
           {shown.map(({ item }, slot) => {
             const center = layout.centers[slot]
-            const scale = finger ? magnify(Math.abs(center.y - finger.y), layout.size) : 1
+            const scale = finger
+              ? magnify(Math.abs(center.y - finger.y), layout.size)
+              : slot === keyed
+                ? 1.28
+                : 1
             const applied = item.kind === 'quick' && (appliedIds?.has(item.tag.id) ?? false)
             const key = `${item.kind}-${item.kind === 'subject' ? item.subject.id : 'id' in item ? item.id : slot}`
             const style = {
@@ -255,9 +261,14 @@ export function ArcWheel({
         </div>
         {/* Pour les lecteurs d'écran et le clavier : les mêmes cases, en boutons. */}
         <ul className="sr-only">
-          {shown.map(({ item, index }) => (
+          {shown.map(({ item, index }, slot) => (
             <li key={`a11y-${index}`}>
-              <button type="button" onClick={() => onPick(index)}>
+              <button
+                type="button"
+                onClick={() => onPick(index)}
+                onFocus={() => setKeyed(slot)}
+                onBlur={() => setKeyed(null)}
+              >
                 {wheelLabel(item)}
               </button>
             </li>

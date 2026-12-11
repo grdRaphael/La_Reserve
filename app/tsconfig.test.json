@@ -43,6 +43,7 @@
     "src/lib/editLayout.ts",
     "src/lib/fluentEmoji.ts",
     "src/lib/handLayout.ts",
-    "src/lib/home.ts"
+    "src/lib/home.ts",
+    "src/lib/shortcuts.ts"
   ]
 }

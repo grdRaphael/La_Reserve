@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cardSize, isLightColor } from '../src/lib/cardColor'
-import { cardPose, slotOf } from '../src/lib/handLayout'
+import { cardPose, gridCardSize, gridPose, gridRows, slotOf } from '../src/lib/handLayout'
 import { loupeOffset } from '../src/lib/loupe'
 import { DEFAULT_SPOTS, freeSpot, isThrow, landing, toPercent, velocityOf } from '../src/lib/throw'
 
@@ -93,5 +93,23 @@ describe('place des cartes dans la main (retour du 07/12)', () => {
   it('sort la carte du milieu un peu plus haut que les autres', () => {
     expect(cardPose(2, 5, 60).y).toBeLessThan(cardPose(1, 5, 60).y)
     expect(cardPose(2, 5, 60).x).toBe(0)
+  })
+})
+
+describe('cartes en grille sur ordinateur (ticket n°31)', () => {
+  it('range les cartes deux par deux, dans l’ordre du clavier', () => {
+    const size = { width: 100, height: 150 }
+    // 5 cartes : 3 rangées ; la 1 en haut à gauche, la 5 seule et centrée en bas.
+    expect(gridRows(5)).toBe(3)
+    expect(gridPose(0, 5, size)).toEqual({ x: -57, y: -328, rotation: 0 })
+    expect(gridPose(1, 5, size)).toEqual({ x: 57, y: -328, rotation: 0 })
+    expect(gridPose(4, 5, size)).toEqual({ x: 0, y: 0, rotation: 0 })
+  })
+
+  it('tient dans la colonne, en largeur comme en hauteur', () => {
+    const wide = gridCardSize(300, 2000, 5, 132, 1.5)
+    expect(wide.width).toBe(132)
+    const short = gridCardSize(300, 500, 5, 132, 1.5)
+    expect(3 * short.height + 2 * 14).toBeLessThanOrEqual(500)
   })
 })

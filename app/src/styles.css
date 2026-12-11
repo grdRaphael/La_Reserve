@@ -5316,3 +5316,280 @@ body:has(.library) .wheel-edit-toast {
   width: 42px;
   height: 42px;
 }
+
+/* ── Raccourcis clavier : la fenêtre d'aide (ticket n°31) ───────────── */
+
+.keys-help-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.keys-help-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgb(10 8 18 / 0.66);
+  cursor: pointer;
+}
+
+.keys-help {
+  position: relative;
+  width: min(100%, 780px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 22px 28px 20px;
+  border-radius: 28px;
+  background: rgb(30 27 40 / 0.97);
+  box-shadow:
+    0 24px 60px rgb(0 0 0 / 0.45),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.1);
+  color: #fff;
+  animation: keys-help-in 220ms ease-out;
+}
+
+@keyframes keys-help-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+.keys-help header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.keys-help h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.keys-help-close {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.keys-help-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 6px 36px;
+}
+
+.keys-help h3 {
+  margin: 10px 0 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.keys-help dl {
+  margin: 0;
+}
+
+.keys-help dl > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.keys-help dt {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 104px;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.keys-help dd {
+  margin: 0;
+  font-size: 15px;
+  color: rgb(255 255 255 / 0.9);
+}
+
+.keys-help-note {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.5);
+}
+
+.keys-help kbd,
+.keys-strip kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 -2px 0 rgb(0 0 0 / 0.3),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+  color: #fff;
+  font:
+    700 13px / 1 system-ui,
+    sans-serif;
+}
+
+/*
+ * ── Version ordinateur (ticket n°31) ───────────────────────────────────
+ * Grand écran ET souris (même requête que lib/useDesktop.ts) : un iPad en paysage, qu'on
+ * touche du doigt, garde la mise en page du téléphone. La photo prend la place à gauche,
+ * les cartes se rangent en grille dans une colonne à droite, les raccourcis courent en bas.
+ */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .sort {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: 32px;
+    padding-inline: max(20px, (100vw - 1500px) / 2);
+  }
+
+  .sort-top {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-inline: 4px;
+  }
+
+  .sort-stage {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 4px 0 8px;
+  }
+
+  .sort-controls {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+    padding: 12px 0 20px;
+  }
+
+  .sort-metrics {
+    grid-column: 1 / -1;
+  }
+
+  .keys-strip {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  /* Les cartes en grille : posées droites, ancrées en bas de la colonne (Hand.tsx). */
+  .hand.grid {
+    height: var(--hand-h, 420px);
+    flex: none;
+  }
+
+  .hand.grid .hand-card {
+    bottom: 0;
+    border-radius: 16px;
+    cursor: pointer;
+    transform-origin: 50% 50%;
+    transition: filter 160ms ease;
+  }
+
+  .hand.grid .hand-card:hover {
+    filter: brightness(1.1) saturate(1.05);
+  }
+
+  .hand-key {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 0.34);
+    color: #fff;
+    font:
+      800 12px / 1 system-ui,
+      sans-serif;
+    pointer-events: none;
+  }
+
+  .sort-tools .sort-tokens {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: 6px;
+    padding: 0 12px;
+    height: 36px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.22);
+    font-size: 15px;
+    cursor: default;
+  }
+
+  /* À la souris, les boutons montrent qu'on peut cliquer. */
+  .glass-round:hover:not(:disabled),
+  .play-button:hover {
+    filter: brightness(1.12);
+  }
+
+  .zoom-button,
+  .sort-card.on-top {
+    cursor: pointer;
+  }
+
+  /* Réglages, Dossiers et tags, Corbeille : une colonne lisible au milieu, pas une page étirée. */
+  .settings-bar,
+  .settings-scroll {
+    padding-inline: max(18px, (100% - 760px) / 2);
+  }
+
+  .trash-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+}
+
+/* La bande des raccourcis, en bas de l'écran de tri sur ordinateur. */
+.keys-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+  padding: 4px 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.72);
+}
+
+.keys-strip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.keys-strip-help {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

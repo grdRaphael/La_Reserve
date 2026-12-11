@@ -3,10 +3,13 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
+  type WheelEvent,
 } from 'react'
 import { ASPECT_TOOLS, type AspectTool } from '../../../shared/aspects'
 import { releaseStop } from '../../lib/dial'
@@ -47,6 +50,12 @@ function rubber(position: number, last: number): number {
  * un de ses bords pour avancer d'un cran (ce toucher-là vibre aussi sur iPhone).
  * Le repère passe au jaune dès qu'un réglage s'écarte du premier cran, comme dans Photos.
  */
+/** Ce que l'écran de tri peut demander à la bague. */
+export type DialControl = { step: (direction: number) => void }
+
+/** Défilement (px) qui fait un cran de bague : un coup de molette en donne une centaine. */
+const WHEEL_STEP = 40
+
 export function PhotoDial({
   tool,
   tools,
@@ -54,6 +63,7 @@ export function PhotoDial({
   sound,
   onChange,
   onNextTool,
+  control,
 }: {
   tool: AspectTool
   /** Les outils choisis dans les réglages, dans l'ordre du bouton. */
@@ -63,6 +73,8 @@ export function PhotoDial({
   sound: boolean
   onChange: (index: number) => void
   onNextTool: () => void
+  /** Pour tourner la bague au clavier (touches [ et ], ticket n°31). */
+  control?: RefObject<DialControl | null>
 }) {
   const ruler = useRef<HTMLDivElement>(null)
   const band = useRef<HTMLDivElement>(null)
@@ -112,6 +124,22 @@ export function PhotoDial({
     const target = Math.min(last, Math.max(0, Math.round(position.current) + direction))
     if (target !== Math.round(position.current)) tick({ strong: true, sound: latest.current.sound })
     settle(target)
+  }
+
+  useImperativeHandle(control, () => ({ step }))
+
+  // La molette de la souris tourne la bague (ticket n°31) : un cran par coup de molette, quel
+  // que soit le sens où on la roule ; un pavé tactile envoie beaucoup de petits pas, cumulés.
+  const wheel = useRef({ sum: 0, at: 0 })
+  const roll = (event: WheelEvent<HTMLDivElement>) => {
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+    const now = event.timeStamp
+    if (now - wheel.current.at > 250) wheel.current.sum = 0
+    wheel.current.at = now
+    wheel.current.sum += delta
+    if (Math.abs(wheel.current.sum) < WHEEL_STEP) return
+    step(wheel.current.sum > 0 ? 1 : -1)
+    wheel.current.sum = 0
   }
 
   const down = (event: PointerEvent<HTMLDivElement>) => {
@@ -218,6 +246,7 @@ export function PhotoDial({
         }}
         onPointerCancel={up}
         onKeyDown={key}
+        onWheel={roll}
       >
         <div ref={band} className="dial-band">
           {teeth}
