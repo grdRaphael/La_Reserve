@@ -1041,7 +1041,7 @@ export function SortScreen({
             ) : (
               <Emoji char={look.emoji} className="swipe-hint-emoji" />
             )}
-            <span className="swipe-hint-label">{look.label}</span>
+            <span>{look.label}</span>
           </p>
         )}
         {/* La règle photo juste sous la photo : le paquet lui garde sa place (retour du 07/12). */}
