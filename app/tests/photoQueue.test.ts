@@ -246,4 +246,18 @@ describe('file des photos', () => {
     queue.forget(['p1', 'p3'])
     expect(queue.getState().remaining).toBe(2)
   })
+
+  it('rafale : les photos gardées en plus passent juste après, l’une derrière l’autre', async () => {
+    const { fetchBatch } = fakeServer(10)
+    const queue = new PhotoQueue({ fetchBatch, preload: async () => {} })
+    await queue.start()
+    await flush()
+    const burst = [card(7), card(8), card(9)].map((photo) => ({ ...photo, burstId: 'b' }))
+    queue.replaceCurrent(burst[0] as PhotoCard)
+    queue.putNext([burst[1] as PhotoCard, burst[2] as PhotoCard])
+    expect(queue.getState().next?.id).toBe('p8')
+    expect(queue.complete()?.id).toBe('p8')
+    expect(queue.complete()?.id).toBe('p9')
+    expect(queue.complete()?.id).toBe('p1')
+  })
 })

@@ -58,6 +58,8 @@ export class PhotoQueue {
   private shown = new Set<string>()
   /** Photos triées ou écartées pendant cette session : elles ne reviennent jamais. */
   private handled = new Set<string>()
+  /** Photos d'une rafale gardées exprès : elles se suivent sans être écartées l'une de l'autre. */
+  private together = new Set<string>()
   private ready = new Set<string>()
   private preloading = new Set<string>()
   private cursor: number | undefined
@@ -157,6 +159,23 @@ export class PhotoQueue {
     this.buffer.unshift(current)
     this.arrange(photo)
     this.update({ current: photo, next: this.buffer[0] ?? null })
+    this.preloadAheadOfTime()
+  }
+
+  /**
+   * Les photos d'une rafale gardées en plus de la meilleure (retour du 11/12) : elles passent
+   * juste après la photo affichée, l'une derrière l'autre, pour être triées chacune.
+   */
+  putNext(photos: PhotoCard[]): void {
+    const ids = new Set(photos.map((photo) => photo.id))
+    const fresh = photos.filter((photo) => !this.handled.has(photo.id) && photo.id !== this.state.current?.id)
+    if (fresh.length === 0) return
+    for (const photo of fresh) {
+      this.shown.add(photo.id)
+      this.together.add(photo.id)
+    }
+    this.buffer = [...fresh, ...this.buffer.filter((queued) => !ids.has(queued.id))]
+    this.update({ next: this.buffer[0] ?? null })
     this.preloadAheadOfTime()
   }
 
@@ -284,7 +303,7 @@ export class PhotoQueue {
     for (let i = 0; i < this.buffer.length; i++) {
       const before = i === 0 ? previous : this.buffer[i - 1]
       const photo = this.buffer[i]
-      if (!before?.burstId || photo?.burstId !== before.burstId) continue
+      if (!before?.burstId || photo?.burstId !== before.burstId || this.together.has(photo.id)) continue
       const swap = this.buffer.findIndex((other, j) => j > i && other.burstId !== before.burstId)
       if (swap === -1) return
       const other = this.buffer[swap]

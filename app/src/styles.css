@@ -5740,10 +5740,30 @@ body:has(.library) .wheel-edit-toast {
 
 .burst-bar {
   display: grid;
-  grid-template-columns: 48px 1fr 48px;
+  grid-template-columns: 84px 1fr 84px;
   align-items: center;
   gap: 8px;
   padding: max(env(safe-area-inset-top), 10px) 14px 8px;
+}
+
+/* « Valider » : en haut à droite dès qu'une photo est gardée ou choisie comme la meilleure. */
+.burst-done {
+  justify-self: end;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: #f2a93b;
+  color: #2a1a00;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  animation: burst-in 200ms ease-out;
+}
+
+.burst-done:active {
+  transform: scale(0.95);
 }
 
 .burst-bar .glass-round {
@@ -5835,6 +5855,76 @@ body:has(.library) .wheel-edit-toast {
   color: #2a1a00;
 }
 
+.burst-badge.keep {
+  background: #2fbf71;
+  color: #04210f;
+}
+
+.burst-badge.trash {
+  background: rgb(230 57 70 / 0.9);
+}
+
+/* Les photos qui partiront à la corbeille s'effacent un peu dans la grille. */
+.burst-grid li.binned .burst-tile img {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+/* Le choix pour la photo affichée : écarter, garder, la meilleure. */
+.burst-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 420px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.burst-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 62px;
+  padding: 0 6px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.08);
+  color: rgb(255 255 255 / 0.85);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.burst-pick:active {
+  transform: scale(0.96);
+}
+
+.burst-pick.trash[aria-pressed="true"] {
+  border-color: transparent;
+  background: #e63946;
+  color: #fff;
+}
+
+.burst-pick.keep[aria-pressed="true"] {
+  border-color: transparent;
+  background: #2fbf71;
+  color: #04210f;
+}
+
+.burst-pick.best[aria-pressed="true"] {
+  border-color: transparent;
+  background: #f2a93b;
+  color: #2a1a00;
+}
+
 /* La case à cocher, comme dans Photos : un rond vide, puis numéroté dans l'ordre choisi. */
 .burst-check {
   position: absolute;
@@ -5903,7 +5993,7 @@ body:has(.library) .wheel-edit-toast {
   color: #2a1a00;
 }
 
-/* Le visionneur et le comparateur (Embla Carousel). */
+/* Le visionneur (Embla Carousel). */
 .burst-carousel {
   --gap: 10px;
   flex: 1;
@@ -5941,21 +6031,166 @@ body:has(.library) .wheel-edit-toast {
   background: #1c1a24;
 }
 
-.burst-layer {
-  position: absolute;
-  inset: 0;
-}
-
-/* Comparateur : l'image reste en place, seule la coupure avance (voir BurstCarousel). */
-.burst-carousel.still .burst-layer {
-  transform: translateX(var(--shift, 0px));
-}
-
-.burst-layer img {
+.burst-frame img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Le comparateur (BurstCompare) : la coupure sous le doigt, la bande de miniatures dessous. */
+.burst-compare {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 12px;
+}
+
+.burst-stage {
+  position: relative;
+  width: min(100%, (100dvh - 330px) * var(--ratio, 1.5));
+  aspect-ratio: var(--ratio, 1.5);
+  overflow: hidden;
+  border-radius: 18px;
+  background: #1c1a24;
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.burst-stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* La photo suivante, à gauche de la coupure. */
+.burst-stage-next {
+  clip-path: inset(0 calc(100% - var(--cut, 0%)) 0 0);
+}
+
+.burst-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--cut, 0%);
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 6px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+.burst-cut-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  transform: translate(-50%, -50%);
+}
+
+/* ‹ › dessinés dans la poignée. */
+.burst-cut-knob::before,
+.burst-cut-knob::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border: solid #2b1a5c;
+  border-width: 0 0 2.5px 2.5px;
+}
+
+.burst-cut-knob::before {
+  left: 8px;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.burst-cut-knob::after {
+  right: 8px;
+  transform: translateY(-50%) rotate(-135deg);
+}
+
+.burst-stage-tag {
+  position: absolute;
+  top: 10px;
+  min-width: 26px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+.burst-stage-tag.left {
+  left: 10px;
+}
+
+.burst-stage-tag.right {
+  right: 10px;
+}
+
+/* La bande : une miniature par photo, le repère blanc glisse dessus. */
+.burst-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--count, 2), minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, var(--count, 2) * 92px);
+  height: 58px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.burst-strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.burst-strip img.on {
+  opacity: 1;
+}
+
+.burst-strip-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(4px + (100% - 8px) * var(--at, 0));
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 8px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+
+.burst-strip:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
 }
 
 .burst-dots {
@@ -5990,6 +6225,10 @@ body:has(.library) .wheel-edit-toast {
 
   .burst-viewport {
     width: min(100%, 1100px, (100dvh - 240px) * var(--ratio, 1.5));
+  }
+
+  .burst-stage {
+    width: min(100%, 1100px, (100dvh - 310px) * var(--ratio, 1.5));
   }
 
   .burst-tile:hover img {

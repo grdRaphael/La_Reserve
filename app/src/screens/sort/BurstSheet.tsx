@@ -1,38 +1,49 @@
-import type { EmblaCarouselType } from 'embla-carousel'
 import useEmblaCarousel from 'embla-carousel-react'
 import { type CSSProperties, useCallback, useEffect, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
 import { fetchBurst } from '../../lib/api'
-import { ChevronLeftIcon, CloseIcon, StarIcon } from './Icons'
+import { BurstCompare } from './BurstCompare'
+import { CheckIcon, ChevronLeftIcon, CloseIcon, StarIcon, TrashIcon } from './Icons'
 
 type View = { mode: 'grid' } | { mode: 'viewer' | 'compare'; ids: string[]; index: number }
 
+/** Le choix fait pour une photo de la rafale (retour du 11/12). Sans choix : corbeille. */
+export type Pick = 'best' | 'keep' | 'trash'
+export type BurstPicks = Record<string, Pick>
+
+const PICKS: { pick: Pick; label: string }[] = [
+  { pick: 'trash', label: 'Écarter' },
+  { pick: 'keep', label: 'Garder' },
+  { pick: 'best', label: 'La meilleure' },
+]
+
 /**
- * Les photos d'une rafale (ticket n°34, retour du 11/12). D'abord une vue éclatée : toutes
+ * Les photos d'une rafale (ticket n°34, retours du 11/12). D'abord une vue éclatée : toutes
  * les photos en grille ; un tap en ouvre une dans un visionneur, et on peut en cocher
- * plusieurs pour les comparer. Le comparateur reprend le geste de l'app Picnic : les photos
- * restent immobiles, seule la séparation avance sous le doigt, et les différences sautent
- * aux yeux. On y choisit la meilleure : elle devient la photo à trier, et les autres partent
- * à la corbeille avec la décision.
+ * plusieurs pour les comparer (BurstCompare : les photos restent immobiles, seule la coupure
+ * bouge sous le doigt). Pour chaque photo, on choisit : la meilleure, à garder, ou à écarter.
+ * « Valider » : la meilleure devient la photo à trier, les autres gardées suivent pour être
+ * triées chacune (Insta, Expo…), et le reste partira à la corbeille avec la décision.
  */
 export function BurstSheet({
   burstId,
   currentId,
-  bestId,
-  onChoose,
+  initial,
+  onDone,
   onClose,
 }: {
   burstId: string
   /** La photo affichée sur l'écran de tri. */
   currentId: string
-  /** La meilleure déjà choisie, s'il y en a une. */
-  bestId: string | null
-  onChoose: (best: PhotoCard, all: PhotoCard[]) => void
+  /** Les choix déjà faits, si on rouvre la rafale avant d'avoir trié la meilleure. */
+  initial: BurstPicks | null
+  onDone: (picks: BurstPicks, all: PhotoCard[]) => void
   onClose: () => void
 }) {
   const [photos, setPhotos] = useState<PhotoCard[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
+  const [picks, setPicks] = useState<BurstPicks>(initial ?? {})
   const [view, setView] = useState<View>({ mode: 'grid' })
 
   useEffect(() => {
@@ -64,14 +75,42 @@ export function BurstSheet({
   const toggle = (id: string) =>
     setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
 
+  /** Un seul choix par photo (le même une deuxième fois l'enlève), une seule meilleure. */
+  const pickFor = (id: string, pick: Pick) =>
+    setPicks((current) => {
+      const next: BurstPicks = {}
+      for (const [other, value] of Object.entries(current)) {
+        if (other !== id) next[other] = pick === 'best' && value === 'best' ? 'keep' : value
+      }
+      if (current[id] !== pick) next[id] = pick
+      return next
+    })
+
   const all = photos ?? []
   const shown = view.mode === 'grid' ? [] : view.ids.flatMap((id) => all.filter((photo) => photo.id === id))
   const index = view.mode === 'grid' ? 0 : view.index
   const focused = shown[index] ?? null
   const span = timeSpan(all)
   const columns = Math.min(4, Math.ceil(Math.sqrt(all.length)))
+  const count = (pick: Pick) => all.filter((photo) => picks[photo.id] === pick).length
+  const kept = count('best') + count('keep')
+  const trashed = all.length - kept
+  const canValidate = kept > 0
 
-  const choose = (photo: PhotoCard) => onChoose(photo, all)
+  const moveTo = useCallback(
+    (next: number) => setView((current) => (current.mode === 'grid' ? current : { ...current, index: next })),
+    [],
+  )
+
+  const summary = canValidate
+    ? [
+        count('best') > 0 ? '⭐ la meilleure' : '',
+        count('keep') > 0 ? `${count('keep')} gardée${count('keep') > 1 ? 's' : ''}` : '',
+        trashed > 0 ? `${trashed} à la corbeille` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
 
   return (
     <div className="burst-sheet" role="dialog" aria-modal="true" aria-labelledby="burst-title">
@@ -100,7 +139,13 @@ export function BurstSheet({
               : `${index + 1} / ${shown.length}`}
           </p>
         </div>
-        <span className="burst-bar-side" />
+        {canValidate ? (
+          <button type="button" className="burst-done" onClick={() => onDone(picks, all)}>
+            Valider
+          </button>
+        ) : (
+          <span className="burst-bar-side" />
+        )}
       </header>
 
       {failed && <p className="burst-empty">Impossible de charger les photos. Vérifie la connexion.</p>}
@@ -122,8 +167,14 @@ export function BurstSheet({
           >
             {photos.map((photo, position) => {
               const checked = selected.includes(photo.id)
+              const pick = picks[photo.id]
+              const binned = pick === 'trash' || (canValidate && !pick)
               return (
-                <li key={photo.id} style={{ '--ratio': ratioOf(photo) } as CSSProperties}>
+                <li
+                  key={photo.id}
+                  className={binned ? 'binned' : undefined}
+                  style={{ '--ratio': ratioOf(photo) } as CSSProperties}
+                >
                   <button
                     type="button"
                     className="burst-tile"
@@ -132,13 +183,7 @@ export function BurstSheet({
                   >
                     <img src={photo.thumbUrl} alt="" draggable={false} />
                   </button>
-                  {photo.id === bestId ? (
-                    <span className="burst-badge best">
-                      <StarIcon size={13} /> La meilleure
-                    </span>
-                  ) : (
-                    photo.id === currentId && <span className="burst-badge">Affichée</span>
-                  )}
+                  <PickBadge pick={pick} binned={binned} current={photo.id === currentId} />
                   <button
                     type="button"
                     className={checked ? 'burst-check checked' : 'burst-check'}
@@ -154,9 +199,10 @@ export function BurstSheet({
           </ul>
           <footer className="burst-actions">
             <p>
-              {selected.length >= 2
-                ? 'Glisse d’une photo à l’autre : elles restent immobiles, les différences sautent aux yeux.'
-                : 'Coche les photos à comparer, ou compare-les toutes.'}
+              {summary ??
+                (selected.length >= 2
+                  ? 'Glisse le doigt sur la photo : la coupure le suit, les différences sautent aux yeux.'
+                  : 'Ouvre une photo pour la garder, l’écarter ou en faire la meilleure. Coche-en plusieurs pour les comparer.')}
             </p>
             <button
               type="button"
@@ -177,27 +223,45 @@ export function BurstSheet({
 
       {view.mode !== 'grid' && shown.length > 0 && (
         <>
-          <BurstCarousel
-            key={`${view.mode}-${view.ids.join()}`}
-            photos={shown}
-            startIndex={view.index}
-            current={view.index}
-            still={view.mode === 'compare'}
-            onIndex={(next) =>
-              setView((current) => (current.mode === 'grid' ? current : { ...current, index: next }))
-            }
-          />
+          {view.mode === 'compare' ? (
+            <BurstCompare key={view.ids.join()} photos={shown} onFocus={moveTo} />
+          ) : (
+            <BurstCarousel
+              key={view.ids.join()}
+              photos={shown}
+              startIndex={view.index}
+              current={view.index}
+              onIndex={moveTo}
+            />
+          )}
           <footer className="burst-actions">
             {focused && (
-              <button
-                type="button"
-                className={focused.id === bestId ? 'burst-primary chosen' : 'burst-primary'}
-                onClick={() => choose(focused)}
-              >
-                <StarIcon size={18} /> {focused.id === bestId ? 'C’est la meilleure' : 'Choisir celle-ci'}
-              </button>
+              <fieldset className="burst-picks" aria-label={`Photo ${index + 1}`}>
+                {PICKS.map(({ pick, label }) => (
+                  <button
+                    key={pick}
+                    type="button"
+                    className={`burst-pick ${pick}`}
+                    aria-pressed={picks[focused.id] === pick}
+                    onClick={() => pickFor(focused.id, pick)}
+                  >
+                    {pick === 'trash' ? (
+                      <TrashIcon size={18} />
+                    ) : pick === 'keep' ? (
+                      <CheckIcon size={18} />
+                    ) : (
+                      <StarIcon size={18} />
+                    )}
+                    {label}
+                  </button>
+                ))}
+              </fieldset>
             )}
-            <p>Les autres partiront à la corbeille quand tu trieras la meilleure.</p>
+            <p>
+              {summary
+                ? `${summary}. Les photos sans choix iront aussi à la corbeille.`
+                : 'Garde-en autant que tu veux : chacune sera triée ensuite (Insta, Expo…).'}
+            </p>
           </footer>
         </>
       )}
@@ -205,51 +269,51 @@ export function BurstSheet({
   )
 }
 
-/**
- * Le carrousel du visionneur et du comparateur (Embla Carousel). En comparaison (`still`),
- * chaque image est décalée à l'inverse de sa diapositive : elle ne bouge pas à l'écran, et
- * seule la coupure entre deux photos se déplace (l'exemple « parallax » d'Embla, poussé à
- * fond).
- */
+/** Le badge d'une miniature : le choix fait, sinon « Affichée » pour la photo de l'écran de tri. */
+function PickBadge({ pick, binned, current }: { pick: Pick | undefined; binned: boolean; current: boolean }) {
+  if (pick === 'best')
+    return (
+      <span className="burst-badge best">
+        <StarIcon size={13} /> La meilleure
+      </span>
+    )
+  if (pick === 'keep')
+    return (
+      <span className="burst-badge keep">
+        <CheckIcon size={13} /> Gardée
+      </span>
+    )
+  if (binned)
+    return (
+      <span className="burst-badge trash">
+        <TrashIcon size={13} /> Corbeille
+      </span>
+    )
+  return current ? <span className="burst-badge">Affichée</span> : null
+}
+
+/** Le carrousel du visionneur (Embla Carousel) : on glisse d'une photo à l'autre. */
 function BurstCarousel({
   photos,
   startIndex,
   current,
-  still,
   onIndex,
 }: {
   photos: PhotoCard[]
   startIndex: number
   current: number
-  still: boolean
   onIndex: (index: number) => void
 }) {
   const [viewportRef, embla] = useEmblaCarousel({ startIndex, skipSnaps: false, containScroll: false })
-
-  const holdStill = useCallback((api: EmblaCarouselType) => {
-    const viewport = api.rootNode().getBoundingClientRect()
-    for (const slide of api.slideNodes()) {
-      const frame = slide.querySelector<HTMLElement>('.burst-frame')
-      const layer = slide.querySelector<HTMLElement>('.burst-layer')
-      if (!frame || !layer) continue
-      // Le cadre suit sa diapositive ; l'image, décalée d'autant à l'inverse, reste en place.
-      layer.style.setProperty('--shift', `${viewport.left - frame.getBoundingClientRect().left}px`)
-    }
-  }, [])
 
   useEffect(() => {
     if (!embla) return
     const select = () => onIndex(embla.selectedScrollSnap())
     embla.on('select', select)
-    if (still) {
-      holdStill(embla)
-      embla.on('scroll', holdStill).on('reInit', holdStill).on('resize', holdStill)
-    }
     return () => {
       embla.off('select', select)
-      embla.off('scroll', holdStill).off('reInit', holdStill).off('resize', holdStill)
     }
-  }, [embla, still, holdStill, onIndex])
+  }, [embla, onIndex])
 
   // Sur ordinateur : les flèches passent d'une photo à l'autre.
   useEffect(() => {
@@ -263,18 +327,13 @@ function BurstCarousel({
   }, [embla])
 
   return (
-    <div
-      className={still ? 'burst-carousel still' : 'burst-carousel'}
-      style={{ '--ratio': ratioOf(photos[0]) } as CSSProperties}
-    >
+    <div className="burst-carousel" style={{ '--ratio': ratioOf(photos[0]) } as CSSProperties}>
       <div className="burst-viewport" ref={viewportRef}>
         <div className="burst-track">
           {photos.map((photo) => (
             <div className="burst-slide" key={photo.id}>
               <div className="burst-frame">
-                <div className="burst-layer">
-                  <img src={photo.displayUrl} alt="" draggable={false} />
-                </div>
+                <img src={photo.displayUrl} alt="" draggable={false} />
               </div>
             </div>
           ))}

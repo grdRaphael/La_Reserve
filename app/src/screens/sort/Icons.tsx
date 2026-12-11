@@ -47,6 +47,14 @@ export function ChevronLeftIcon(props: IconProps) {
 }
 
 /** Étoile : la meilleure photo d'une rafale (ticket n°34). */
+export function CheckIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </Svg>
+  )
+}
+
 export function StarIcon(props: IconProps) {
   return (
     <Svg {...props}>

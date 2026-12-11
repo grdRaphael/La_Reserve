@@ -79,7 +79,7 @@ import { VersionTag } from '../ui/VersionTag'
 import { GearIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
-import { BurstSheet } from './sort/BurstSheet'
+import { type BurstPicks, BurstSheet } from './sort/BurstSheet'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { DEMO_TOKENS, type Demo, DevMenu, demoSession } from './sort/DevMenu'
@@ -237,7 +237,9 @@ export function SortScreen({
   /** Les photos de la rafale, en grille et en comparaison (ticket n°34). */
   const [burstOpen, setBurstOpen] = useState(false)
   /** La meilleure photo choisie dans sa rafale : les autres partiront avec sa décision. */
-  const [burstPick, setBurstPick] = useState<{ keepId: string; others: string[] } | null>(null)
+  const [burstPick, setBurstPick] = useState<{ keepId: string; others: string[]; picks: BurstPicks } | null>(
+    null,
+  )
   const dialControl = useRef<DialControl | null>(null)
   /** La fenêtre des raccourcis clavier (touche « ? », ticket n°31). */
   const [showKeys, setShowKeys] = useState(false)
@@ -374,14 +376,16 @@ export function SortScreen({
   const [demo, setDemo] = useState<'start' | 'end' | null>(null)
 
   /** Mode test : une rafale passe sur la carte, et la comparaison s'ouvre aussitôt. */
+  const lastTestBurst = useRef<string | undefined>(undefined)
   const showSomeBurst = async () => {
     try {
-      const { photos } = await fetchSomeBurst()
+      const { photos } = await fetchSomeBurst(lastTestBurst.current)
       const first = photos[0]
       if (!first || photos.length < 2) {
         setFeedback({ emoji: '📸', text: 'Plus aucune rafale à trier', color: '#8E8AA3', key: Date.now() })
         return
       }
+      lastTestBurst.current = first.burstId ?? undefined
       queue.forget(photos.map((photo) => photo.id))
       if (!photos.some((photo) => photo.id === queue.getState().current?.id)) queue.replaceCurrent(first)
       setBurstPick(null)
@@ -423,23 +427,39 @@ export function SortScreen({
   )
 
   /** La meilleure de la rafale devient la photo à trier, avec ce qui était déjà posé. */
-  const chooseBest = useCallback(
-    (best: PhotoCard, all: PhotoCard[]) => {
+  /**
+   * Les choix faits dans une rafale (retour du 11/12) : la meilleure (ou, sans elle, la
+   * première gardée) devient la photo à trier, les autres gardées passent juste après pour être
+   * triées chacune (Insta, Expo…), et les autres partiront à la corbeille avec la décision
+   * sur la meilleure.
+   */
+  const applyBurstPicks = useCallback(
+    (picks: BurstPicks, all: PhotoCard[]) => {
       const shown = queue.getState().current
-      if (!shown) return
-      if (best.id !== shown.id && draft) {
-        setDraft({ ...draft, photoId: best.id, width: best.width, height: best.height })
-        queue.replaceCurrent(best)
-      }
-      const others = all.filter((photo) => photo.id !== best.id).map((photo) => photo.id)
-      setBurstPick({ keepId: best.id, others })
+      const lead =
+        all.find((photo) => picks[photo.id] === 'best') ?? all.find((photo) => picks[photo.id] === 'keep')
       setBurstOpen(false)
+      if (!shown || !lead) return
+      // Une fois la meilleure triée, seules les gardées restent de la rafale.
+      const kept = all
+        .filter((photo) => photo.id !== lead.id && picks[photo.id] === 'keep')
+        .map((photo, _, keptOnes) => ({ ...photo, burstSize: keptOnes.length }))
+      const others = all
+        .filter((photo) => photo.id !== lead.id && picks[photo.id] !== 'keep')
+        .map((photo) => photo.id)
+      if (lead.id !== shown.id && draft) {
+        setDraft({ ...draft, photoId: lead.id, width: lead.width, height: lead.height })
+        queue.replaceCurrent(lead)
+      }
+      queue.putNext(kept)
+      setBurstPick({ keepId: lead.id, others, picks })
+      const parts = [
+        kept.length === 1 ? '1 autre gardée' : kept.length > 1 ? `${kept.length} autres gardées` : '',
+        others.length > 0 ? `${others.length} à la corbeille` : '',
+      ].filter(Boolean)
       setFeedback({
-        emoji: '⭐',
-        text:
-          others.length === 1
-            ? 'La meilleure ! L’autre ira à la corbeille'
-            : `La meilleure ! Les ${others.length} autres iront à la corbeille`,
+        emoji: picks[lead.id] === 'best' ? '⭐' : '✓',
+        text: `${picks[lead.id] === 'best' ? 'La meilleure' : 'Gardée'}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
         color: '#F2A93B',
         key: Date.now(),
       })
@@ -1386,8 +1406,8 @@ export function SortScreen({
         <BurstSheet
           burstId={current.burstId}
           currentId={current.id}
-          bestId={burstPick?.keepId ?? null}
-          onChoose={chooseBest}
+          initial={burstPick?.picks ?? null}
+          onDone={applyBurstPicks}
           onClose={() => setBurstOpen(false)}
         />
       )}
