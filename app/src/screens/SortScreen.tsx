@@ -79,13 +79,14 @@ import { VersionTag } from '../ui/VersionTag'
 import { GearIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
+import { BurstSheet } from './sort/BurstSheet'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { DEMO_MS, DEMO_TOKENS, type Demo, DevMenu, demoSession } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
-import { CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
+import { ChevronRightIcon, CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
 import { KeysHelp } from './sort/KeysHelp'
 import { Loupe } from './sort/Loupe'
 import { AspectChips, type DialControl, PhotoDial } from './sort/PhotoDial'
@@ -233,6 +234,10 @@ export function SortScreen({
   const photoTools = usePhotoTools()
   const dialTools = ASPECT_TOOLS.filter((tool) => photoTools.tools.includes(tool.id))
   const [toolIndex, setToolIndex] = useState(0)
+  /** Les photos de la rafale, en grille et en comparaison (ticket n°34). */
+  const [burstOpen, setBurstOpen] = useState(false)
+  /** La meilleure photo choisie dans sa rafale : les autres partiront avec sa décision. */
+  const [burstPick, setBurstPick] = useState<{ keepId: string; others: string[] } | null>(null)
   const dialControl = useRef<DialControl | null>(null)
   /** La fenêtre des raccourcis clavier (touche « ? », ticket n°31). */
   const [showKeys, setShowKeys] = useState(false)
@@ -400,11 +405,52 @@ export function SortScreen({
     queue.complete()
   }, [queue])
 
+  /**
+   * Rafale (ticket n°34) : la meilleure est décidée, les autres photos de sa rafale partent à
+   * la corbeille (on peut les y restaurer, ou annuler). Renvoie celles qui sont parties.
+   */
+  const dropBurstMates = useCallback(
+    (photo: PhotoCard | null): string[] | undefined => {
+      if (!photo || burstPick?.keepId !== photo.id) return undefined
+      for (const photoId of burstPick.others) record({ type: 'photo.reject', photoId })
+      queue.discard(burstPick.others)
+      setBurstPick(null)
+      return burstPick.others
+    },
+    [burstPick, queue],
+  )
+
+  /** La meilleure de la rafale devient la photo à trier, avec ce qui était déjà posé. */
+  const chooseBest = useCallback(
+    (best: PhotoCard, all: PhotoCard[]) => {
+      const shown = queue.getState().current
+      if (!shown) return
+      if (best.id !== shown.id && draft) {
+        setDraft({ ...draft, photoId: best.id, width: best.width, height: best.height })
+        queue.replaceCurrent(best)
+      }
+      const others = all.filter((photo) => photo.id !== best.id).map((photo) => photo.id)
+      setBurstPick({ keepId: best.id, others })
+      setBurstOpen(false)
+      setFeedback({
+        emoji: '⭐',
+        text:
+          others.length === 1
+            ? 'La meilleure ! L’autre ira à la corbeille'
+            : `La meilleure ! Les ${others.length} autres iront à la corbeille`,
+        color: '#F2A93B',
+        key: Date.now(),
+      })
+    },
+    [queue, draft],
+  )
+
   /** La photo est décidée : on enregistre tout, puis on passe à la suivante. */
   const finish = useCallback(
     (finished: Draft) => {
       for (const item of gesturesForDraft(finished)) record(item)
       const photo = queue.getState().current
+      const burstRejected = dropBurstMates(photo)
       remember(
         finished.subjects.map((subject) => subject.id),
         photo?.burstId ?? null,
@@ -429,23 +475,32 @@ export function SortScreen({
             .join(' · '),
           at: Date.now(),
           session: sessionPhoto,
+          burstRejected,
         })
         countInSession(sessionPhoto)
       }
       moveOn()
     },
-    [queue, remember, rememberQuick, moveOn, subjects, addToHistory, countInSession],
+    [queue, remember, rememberQuick, moveOn, subjects, addToHistory, countInSession, dropBurstMates],
   )
 
   const reject = useCallback(() => {
     const photo = queue.getState().current
     if (!photo) return
     for (const item of rejectGestures(photo.id)) record(item)
+    const burstRejected = dropBurstMates(photo)
     const sessionPhoto = { rejected: true, love: null, subjectIds: [] }
-    addToHistory({ photo, emoji: '🗑️', summary: 'Écartée', at: Date.now(), session: sessionPhoto })
+    addToHistory({
+      photo,
+      emoji: '🗑️',
+      summary: 'Écartée',
+      at: Date.now(),
+      session: sessionPhoto,
+      burstRejected,
+    })
     countInSession(sessionPhoto)
     moveOn()
-  }, [queue, moveOn, addToHistory, countInSession])
+  }, [queue, moveOn, addToHistory, countInSession, dropBurstMates])
 
   /** ↓ Plus tard : rien n'est décidé, la photo reviendra après les autres. */
   const putOff = useCallback(() => {
@@ -587,6 +642,9 @@ export function SortScreen({
   const reopen = useCallback(
     (entry: HistoryEntry) => {
       record({ type: 'photo.reset', photoId: entry.photo.id })
+      // Les autres photos de sa rafale sortent aussi de la corbeille (ticket n°34).
+      for (const photoId of entry.burstRejected ?? []) record({ type: 'photo.restore', photoId })
+      if (entry.burstRejected) queue.forget(entry.burstRejected)
       removeFromHistory(entry.photo.id)
       if (entry.session) uncount(entry.session)
       queue.reopen(entry.photo)
@@ -800,6 +858,7 @@ export function SortScreen({
    * fin de partie…) garde le clavier pour elle : on ne trie pas une photo cachée.
    */
   const overlayOpen =
+    burstOpen ||
     showSettings ||
     searching ||
     creatingTag ||
@@ -1116,6 +1175,19 @@ export function SortScreen({
                 {onTop && appliedTags.length > 0 && (
                   <PhotoTags tags={appliedTags} onRemove={(tag) => toggleQuick(tag)} />
                 )}
+                {onTop && !wheel && photo.burstId && (photo.burstSize ?? 1) >= 2 && (
+                  // Des photos similaires attendent (ticket n°34) : en bas au milieu de la photo.
+                  <button
+                    type="button"
+                    className="burst-button glass"
+                    aria-label={`Comparer avec ${(photo.burstSize ?? 1) - 1} photos similaires`}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => setBurstOpen(true)}
+                  >
+                    Comparer avec <span className="burst-button-count">{(photo.burstSize ?? 1) - 1}</span>
+                    <ChevronRightIcon size={16} />
+                  </button>
+                )}
                 {onTop && !wheel && (
                   // Dans le coin de la photo, comme le plein écran d'une vidéo (retour du 07/12).
                   <button
@@ -1316,6 +1388,15 @@ export function SortScreen({
         />
       )}
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}
+      {burstOpen && current?.burstId && (
+        <BurstSheet
+          burstId={current.burstId}
+          currentId={current.id}
+          bestId={burstPick?.keepId ?? null}
+          onChoose={chooseBest}
+          onClose={() => setBurstOpen(false)}
+        />
+      )}
       {loupe && current && <Loupe photo={current} finger={loupe} />}
       {showHistory && (
         <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />

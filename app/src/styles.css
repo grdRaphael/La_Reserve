@@ -5646,3 +5646,333 @@ body:has(.library) .wheel-edit-toast {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* ── Rafales : comparer les photos similaires (ticket n°34) ─────────── */
+
+/* En bas au milieu de la photo, en verre comme les autres boutons de l'app. */
+.burst-button {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px 0 16px;
+  border-radius: 999px;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+.burst-button:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+/* Verre un peu teinté : le texte blanc reste lisible même sur une photo claire. */
+.burst-button.glass {
+  background: rgb(20 16 30 / 0.32);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.burst-button-count {
+  color: rgb(255 255 255 / 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.sort.swiping .burst-button {
+  opacity: 0;
+}
+
+/* L'écran de la rafale : sur fond noir, pour que seules les photos comptent. */
+.burst-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: #0b0a10;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: burst-in 260ms ease-out;
+}
+
+@keyframes burst-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.burst-bar {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  padding: max(env(safe-area-inset-top), 10px) 14px 8px;
+}
+
+.burst-bar .glass-round {
+  width: 44px;
+  height: 44px;
+}
+
+.burst-title {
+  text-align: center;
+}
+
+.burst-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.burst-title p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.burst-empty {
+  margin: 40px 24px;
+  text-align: center;
+  color: rgb(255 255 255 / 0.7);
+}
+
+/* La vue éclatée : toutes les photos en grille. */
+.burst-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 14px 16px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.burst-grid li {
+  position: relative;
+}
+
+.burst-tile {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1c1a24;
+  aspect-ratio: var(--ratio, 1.5);
+  cursor: pointer;
+}
+
+.burst-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 200ms ease;
+}
+
+.burst-tile:active img {
+  transform: scale(0.97);
+}
+
+.burst-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.burst-badge.best {
+  background: #f2a93b;
+  color: #2a1a00;
+}
+
+/* La case à cocher, comme dans Photos : un rond vide, puis numéroté dans l'ordre choisi. */
+.burst-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  color: #fff;
+  font:
+    800 14px / 1 system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.burst-check.checked {
+  border-color: #fff;
+  background: #2f80ed;
+}
+
+.burst-actions {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 10px 18px max(env(safe-area-inset-bottom), 18px);
+}
+
+.burst-actions p {
+  margin: 0;
+  max-width: 340px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.35;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.burst-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(100%, 340px);
+  height: 54px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0a10;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.burst-primary:active {
+  transform: scale(0.97);
+}
+
+.burst-primary.chosen {
+  background: #f2a93b;
+  color: #2a1a00;
+}
+
+/* Le visionneur et le comparateur (Embla Carousel). */
+.burst-carousel {
+  --gap: 10px;
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  min-height: 0;
+  padding: 0 12px;
+}
+
+.burst-viewport {
+  width: min(100%, (100dvh - 260px) * var(--ratio, 1.5));
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.burst-track {
+  display: flex;
+  margin-left: calc(var(--gap) * -1);
+  touch-action: pan-y pinch-zoom;
+}
+
+.burst-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-left: var(--gap);
+}
+
+.burst-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  aspect-ratio: var(--ratio, 1.5);
+  background: #1c1a24;
+}
+
+.burst-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* Comparateur : l'image reste en place, seule la coupure avance (voir BurstCarousel). */
+.burst-carousel.still .burst-layer {
+  transform: translateX(var(--shift, 0px));
+}
+
+.burst-layer img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.burst-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.burst-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.3);
+  transition:
+    background-color 200ms ease,
+    transform 200ms ease;
+}
+
+.burst-dots span.on {
+  background: #fff;
+  transform: scale(1.3);
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  /* Sur grand écran, autant de colonnes que de rangées (2 pour 4 photos, 3 pour 9…), au milieu. */
+  .burst-grid {
+    grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
+    align-content: center;
+    gap: 14px;
+    width: min(100%, 1100px, (100dvh - 230px) * var(--grid-ratio, 1.5));
+    margin: 0 auto;
+  }
+
+  .burst-viewport {
+    width: min(100%, 1100px, (100dvh - 240px) * var(--ratio, 1.5));
+  }
+
+  .burst-tile:hover img {
+    transform: scale(1.03);
+  }
+
+  .burst-button:hover {
+    filter: brightness(1.12);
+  }
+}

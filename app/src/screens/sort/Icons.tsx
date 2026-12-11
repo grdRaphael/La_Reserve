@@ -28,6 +28,37 @@ export function PlayIcon(props: IconProps) {
   )
 }
 
+/** Chevron vers la droite : « on peut ouvrir » (ticket n°34). */
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m9.5 6 6 6-6 6" />
+    </Svg>
+  )
+}
+
+/** Retour en arrière, dans un écran à plusieurs étapes. */
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m14.5 6-6 6 6 6" />
+    </Svg>
+  )
+}
+
+/** Étoile : la meilleure photo d'une rafale (ticket n°34). */
+export function StarIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"
+        fill="currentColor"
+        strokeWidth="1.6"
+      />
+    </Svg>
+  )
+}
+
 export function CloseIcon(props: IconProps) {
   return (
     <Svg {...props}>
