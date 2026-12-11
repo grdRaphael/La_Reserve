@@ -7,6 +7,7 @@ import { homeCards, progressText } from '../lib/home'
 import { isActive } from '../lib/session'
 import { usePageColor } from '../lib/usePageColor'
 import { useSortSession } from '../lib/useSortSession'
+import { Emoji } from '../ui/Emoji'
 import { GearIcon, TagIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { CardFan } from './sort/CardFan'
@@ -38,6 +39,7 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
   }, [])
 
   const known = progress === 'offline' ? null : progress
+  const [aboutTokens, setAboutTokens] = useState(false)
   const done = known ? known.total - known.toSort : 0
 
   return (
@@ -83,6 +85,22 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
         <p>
           {progress === 'offline' ? 'Pas de connexion pour l’instant' : known ? progressText(known) : ' '}
         </p>
+        {/* Les jetons des paliers (retour du 07/12 : ils n'ont plus de place pendant le tri). */}
+        {known && known.tokens > 0 && (
+          <button
+            type="button"
+            className="home-tokens"
+            aria-expanded={aboutTokens}
+            onClick={() => setAboutTokens((open) => !open)}
+          >
+            <Emoji char="🪙" /> {known.tokens.toLocaleString('fr-FR')} jeton{known.tokens > 1 ? 's' : ''}
+          </button>
+        )}
+        {aboutTokens && (
+          <p className="home-tokens-about">
+            Gagnés à chaque palier de photos triées. Bientôt, ils serviront à décorer la Réserve.
+          </p>
+        )}
       </div>
 
       <button
