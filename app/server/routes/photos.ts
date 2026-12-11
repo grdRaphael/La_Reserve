@@ -135,7 +135,7 @@ photoRoutes.get('/burst', async (c) => {
 })
 
 /** Les photos d'une rafale encore à trier, images signées. */
-async function burstPhotos(
+export async function burstPhotos(
   db: ReturnType<typeof getDb>,
   burstId: string,
   secret: string,

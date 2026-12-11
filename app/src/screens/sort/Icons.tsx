@@ -20,10 +20,10 @@ function Svg({ size = 22, children }: IconProps & { children: React.ReactNode })
   )
 }
 
-export function PlayIcon(props: IconProps) {
+export function ChevronDownIcon(props: IconProps) {
   return (
     <Svg {...props}>
-      <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+      <path d="m6 9.5 6 6 6-6" />
     </Svg>
   )
 }

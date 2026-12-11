@@ -4,14 +4,15 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 /**
- * Le numéro de version montré pendant le développement : le nombre de commits, qui monte à
- * chaque mise en ligne (« + » s'il reste des changements non enregistrés). Rien en production.
+ * Le numéro de version montré pendant le développement : « v0. » puis le nombre de commits sur
+ * 4 chiffres (v0.0107), qui monte à chaque mise en ligne (demande du 11/12) ; « + » s'il reste
+ * des changements non enregistrés. Rien en production.
  */
 function version(): string {
   if (process.env.HIDE_VERSION) return ''
   try {
     const git = (args: string) => execSync(`git ${args}`, { encoding: 'utf8' }).trim()
-    return `v${git('rev-list --count HEAD')}${git('status --porcelain --untracked-files=no') ? '+' : ''}`
+    return `v0.${git('rev-list --count HEAD').padStart(4, '0')}${git('status --porcelain --untracked-files=no') ? '+' : ''}`
   } catch {
     return 'v?'
   }

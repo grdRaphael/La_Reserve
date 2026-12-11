@@ -373,7 +373,7 @@ export function SortScreen({
   /** Mode test : une animation de partie rejouée (bouton à côté du numéro de version). */
   const [demo, setDemo] = useState<'start' | 'end' | null>(null)
 
-  /** Mode test : la plus grande rafale encore à trier passe sur la carte, prête à comparer. */
+  /** Mode test : une rafale passe sur la carte, et la comparaison s'ouvre aussitôt. */
   const showSomeBurst = async () => {
     try {
       const { photos } = await fetchSomeBurst()
@@ -382,8 +382,10 @@ export function SortScreen({
         setFeedback({ emoji: '📸', text: 'Plus aucune rafale à trier', color: '#8E8AA3', key: Date.now() })
         return
       }
-      if (photos.some((photo) => photo.id === queue.getState().current?.id)) return
-      queue.replaceCurrent(first)
+      queue.forget(photos.map((photo) => photo.id))
+      if (!photos.some((photo) => photo.id === queue.getState().current?.id)) queue.replaceCurrent(first)
+      setBurstPick(null)
+      setBurstOpen(true)
     } catch {
       setFeedback({ emoji: '📡', text: 'Rafale introuvable, réessaie', color: '#8E8AA3', key: Date.now() })
     }

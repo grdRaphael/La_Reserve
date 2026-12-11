@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SortEvent } from '../shared/api'
+import type { BurstPhotosResponse, SortEvent } from '../shared/api'
 import { createTestApi } from './fake-cloudflare'
 
 let counter = 0
@@ -66,5 +66,26 @@ describe('tri infini pour les tests (demande du 04/12)', () => {
     const response = await api.request('/api/dev/recycle', { method: 'POST' })
     expect(response.status).toBe(404)
     expect(count(api, "select count(*) as n from photo where status = 'to_sort'")).toBe(1)
+  })
+})
+
+describe('mode test, « Photos similaires » (demande du 11/12)', () => {
+  it('remet la plus grande rafale à trier, même déjà triée, et la renvoie', async () => {
+    const api = createTestApi({ ENDLESS_SORT: 'true' })
+    await sortedSample(api)
+    api.sqlite.prepare("update photo set burst_id = 'b1' where id in ('photo-0001', 'photo-0002')").run()
+    const response = await api.request('/api/dev/burst', { method: 'POST' })
+    expect(response.status).toBe(200)
+    const { photos } = (await response.json()) as BurstPhotosResponse
+    expect(photos.map((p) => p.id)).toEqual(['photo-0001', 'photo-0002'])
+    expect(photos[0]?.burstSize).toBe(2)
+    expect(count(api, "select count(*) as n from photo where status = 'to_sort'")).toBe(3)
+    expect(count(api, 'select count(*) as n from photo_tag')).toBe(0)
+  })
+
+  it("n'existe pas sans le réglage", async () => {
+    const api = createTestApi()
+    await sortedSample(api)
+    expect((await api.request('/api/dev/burst', { method: 'POST' })).status).toBe(404)
   })
 })

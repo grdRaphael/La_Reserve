@@ -9,8 +9,9 @@ import {
 } from '../../../shared/constants'
 import { type SortSession, startSession } from '../../lib/session'
 import type { SubjectOption } from '../../lib/subjectSuggestions'
+import { VERSION } from '../../lib/version'
 import { Emoji } from '../../ui/Emoji'
-import { PlayIcon } from './Icons'
+import { ChevronDownIcon } from './Icons'
 
 /** Ce qu'on rejoue ou ce qu'on essaie : rien n'est enregistré, sauf le tri d'une rafale. */
 export type Demo =
@@ -88,8 +89,16 @@ export function DevMenu({ subjects, onPlay }: { subjects: SubjectOption[]; onPla
   )
   return (
     <>
-      <button type="button" className="dev-button" onClick={() => setOpen(true)} aria-label="Mode test">
-        <PlayIcon />
+      <button
+        type="button"
+        className="dev-button glass"
+        onClick={() => setOpen(true)}
+        aria-label={`Version ${VERSION}, mode test`}
+        aria-expanded={open}
+      >
+        <strong>{VERSION}</strong>
+        <span>Test</span>
+        <ChevronDownIcon />
       </button>
       {open &&
         createPortal(
