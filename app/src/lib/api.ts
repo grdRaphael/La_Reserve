@@ -44,11 +44,12 @@ export function fetchBurst(burstId: string): Promise<BurstPhotosResponse> {
 }
 
 /**
- * Mode test : la plus grande rafale, remise à trier là où le tri infini existe (préversion,
- * ordinateur) ; ailleurs, la plus grande encore à trier. Liste vide s'il n'y en a pas.
+ * Mode test : la rafale qui suit `after`, remise à trier là où le tri infini existe
+ * (préversion, ordinateur) ; ailleurs, la plus grande encore à trier. Liste vide sinon.
  */
-export async function fetchSomeBurst(): Promise<BurstPhotosResponse> {
-  const res = await fetch('/api/dev/burst', { method: 'POST', cache: 'no-store' })
+export async function fetchSomeBurst(after?: string): Promise<BurstPhotosResponse> {
+  const query = after ? `?after=${encodeURIComponent(after)}` : ''
+  const res = await fetch(`/api/dev/burst${query}`, { method: 'POST', cache: 'no-store' })
   if (res.ok) return (await res.json()) as BurstPhotosResponse
   return apiGet<BurstPhotosResponse>('/api/photos/burst')
 }
