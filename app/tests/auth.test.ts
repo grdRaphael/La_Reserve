@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SESSION_COOKIE, SESSION_MS, sha256 } from '../server/auth'
 import { hashPassword } from '../server/password'
 import { lockDuration, MAX_FAILED_LOGINS } from '../server/routes/auth'
-import type { LoginError, MeResponse } from '../shared/me'
+import type { AuthStatusResponse, InviteResponse, LoginError, MeResponse } from '../shared/me'
 import { createTestApi } from './fake-cloudflare'
 
 const PASSWORD = 'un-long-mot-de-passe'
@@ -49,7 +49,12 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
     expect(header).toContain('SameSite=Lax')
 
     const me = await api.request('/api/me', { headers: { Cookie: sessionCookie(res) } })
-    expect((await me.json()) as MeResponse).toEqual({ username: 'julie', canImport: true, demo: false })
+    expect((await me.json()) as MeResponse).toEqual({
+      username: 'julie',
+      canImport: true,
+      isAdmin: false,
+      demo: false,
+    })
 
     const [row] = api.sqlite.prepare('SELECT token_hash, expires_at FROM session').all() as {
       token_hash: string
@@ -131,7 +136,12 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
   it('ouvre la démonstration sur la préversion, sans import', async () => {
     const api = createTestApi({ APP_ENV: 'preview', PUBLIC_DEMO: 'true' })
     const me = await api.request('/api/me')
-    expect((await me.json()) as MeResponse).toEqual({ username: null, canImport: false, demo: true })
+    expect((await me.json()) as MeResponse).toEqual({
+      username: null,
+      canImport: false,
+      isAdmin: false,
+      demo: true,
+    })
     expect((await api.request('/api/import/photos')).status).toBe(401)
   })
 
@@ -146,6 +156,122 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('connecte d’office sur l’ordinateur', async () => {
     const res = await createTestApi({ APP_ENV: 'local' }).request('/api/me')
-    expect((await res.json()) as MeResponse).toEqual({ username: 'dev', canImport: true, demo: false })
+    expect((await res.json()) as MeResponse).toEqual({
+      username: 'dev',
+      canImport: true,
+      isAdmin: true,
+      demo: false,
+    })
+  })
+})
+
+describe('création de compte avec invitation (ticket n°11)', () => {
+  const signup = (api: ReturnType<typeof createTestApi>, body: Record<string, string>) =>
+    api.json('POST', '/api/auth/signup', body)
+
+  it('crée le premier compte sans invitation, administrateur et connecté', async () => {
+    const api = createTestApi({ APP_ENV: 'production' })
+    const status = (await (await api.request('/api/auth/status')).json()) as AuthStatusResponse
+    expect(status.firstAccount).toBe(true)
+
+    const res = await signup(api, { username: 'Raphael', password: 'mot-de-passe-long' })
+    expect(res.status).toBe(201)
+    const me = await api.request('/api/me', { headers: { Cookie: sessionCookie(res) } })
+    expect((await me.json()) as MeResponse).toEqual({
+      username: 'raphael',
+      canImport: true,
+      isAdmin: true,
+      demo: false,
+    })
+    const after = (await (await api.request('/api/auth/status')).json()) as AuthStatusResponse
+    expect(after.firstAccount).toBe(false)
+  })
+
+  it('refuse un deuxième compte sans invitation, ou avec un code inventé', async () => {
+    const api = createTestApi({ APP_ENV: 'production' })
+    await signup(api, { username: 'raphael', password: 'mot-de-passe-long' })
+    expect((await signup(api, { username: 'autre', password: 'mot-de-passe-long' })).status).toBe(403)
+    const fake = await signup(api, {
+      username: 'autre',
+      password: 'mot-de-passe-long',
+      inviteCode: 'AAAAA-BBBBB',
+    })
+    expect(fake.status).toBe(403)
+    const total = api.sqlite.prepare('SELECT count(*) AS n FROM account').get() as { n: number }
+    expect(total.n).toBe(1)
+  })
+
+  it('laisse l’administrateur inviter, une seule fois par code', async () => {
+    const api = createTestApi({ APP_ENV: 'production' })
+    const admin = sessionCookie(await signup(api, { username: 'raphael', password: 'mot-de-passe-long' }))
+    const res = await api.request('/api/invites', { method: 'POST', headers: { Cookie: admin } })
+    expect(res.status).toBe(201)
+    const { code } = (await res.json()) as InviteResponse
+    expect(code).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/)
+
+    // Le code tapé en minuscules et sans tiret marche aussi.
+    const typed = code.toLowerCase().replace('-', ' ')
+    const friend = await signup(api, { username: 'amie', password: 'autre-mot-de-passe', inviteCode: typed })
+    expect(friend.status).toBe(201)
+    const me = await api.request('/api/me', { headers: { Cookie: sessionCookie(friend) } })
+    expect(((await me.json()) as MeResponse).isAdmin).toBe(false)
+
+    const again = await signup(api, {
+      username: 'troisieme',
+      password: 'mot-de-passe-long',
+      inviteCode: code,
+    })
+    expect(again.status).toBe(403)
+  })
+
+  it('refuse une invitation expirée', async () => {
+    const api = createTestApi({ APP_ENV: 'production' })
+    const admin = sessionCookie(await signup(api, { username: 'raphael', password: 'mot-de-passe-long' }))
+    const { code } = (await (
+      await api.request('/api/invites', { method: 'POST', headers: { Cookie: admin } })
+    ).json()) as InviteResponse
+    api.sqlite.prepare('UPDATE invite SET expires_at = ?').run(Date.now() - 1000)
+    const res = await signup(api, { username: 'amie', password: 'autre-mot-de-passe', inviteCode: code })
+    expect(res.status).toBe(403)
+  })
+
+  it('ne laisse inviter que l’administrateur connecté', async () => {
+    const api = createTestApi({ APP_ENV: 'production' })
+    const admin = sessionCookie(await signup(api, { username: 'raphael', password: 'mot-de-passe-long' }))
+    expect((await api.request('/api/invites', { method: 'POST' })).status).toBe(401)
+    const { code } = (await (
+      await api.request('/api/invites', { method: 'POST', headers: { Cookie: admin } })
+    ).json()) as InviteResponse
+    const member = sessionCookie(
+      await signup(api, { username: 'amie', password: 'autre-mot-de-passe', inviteCode: code }),
+    )
+    expect((await api.request('/api/invites', { method: 'POST', headers: { Cookie: member } })).status).toBe(
+      403,
+    )
+  })
+
+  it('refuse un identifiant déjà pris, un mot de passe trop court ou un identifiant bizarre', async () => {
+    const api = createTestApi({ APP_ENV: 'production' })
+    const admin = sessionCookie(await signup(api, { username: 'raphael', password: 'mot-de-passe-long' }))
+    const { code } = (await (
+      await api.request('/api/invites', { method: 'POST', headers: { Cookie: admin } })
+    ).json()) as InviteResponse
+    expect(
+      (await signup(api, { username: 'raphael', password: 'mot-de-passe-long', inviteCode: code })).status,
+    ).toBe(409)
+    expect((await signup(api, { username: 'amie', password: 'court', inviteCode: code })).status).toBe(400)
+    expect(
+      (await signup(api, { username: "a'; --", password: 'mot-de-passe-long', inviteCode: code })).status,
+    ).toBe(400)
+    // Les refus n'ont pas consommé l'invitation.
+    expect(
+      (await signup(api, { username: 'amie', password: 'mot-de-passe-long', inviteCode: code })).status,
+    ).toBe(201)
+  })
+
+  it('n’a ni connexion ni inscription sur la démo', async () => {
+    const api = createTestApi({ APP_ENV: 'preview', PUBLIC_DEMO: 'true' })
+    expect((await signup(api, { username: 'visiteur', password: 'mot-de-passe-long' })).status).toBe(404)
+    expect((await api.json('POST', '/api/auth/login', { username: 'x', password: 'y' })).status).toBe(404)
   })
 })

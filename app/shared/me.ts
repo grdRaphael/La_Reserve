@@ -4,9 +4,20 @@ export type MeResponse = {
   username: string | null
   /** Seuls les comptes (l'utilisateur et le développeur) pourront importer des photos. */
   canImport: boolean
+  /** Le premier compte créé : il peut inviter quelqu'un à créer un compte. */
+  isAdmin: boolean
   /** Version de démonstration, ouverte aux visiteurs du portfolio, avec des photos d'exemple. */
   demo: boolean
 }
 
 /** Réponse d'erreur de POST /api/auth/login. */
 export type LoginError = { error: string; retryAfter?: number }
+
+/** Réponse de GET /api/auth/status. */
+export type AuthStatusResponse = {
+  /** Aucun compte encore : le premier se crée sans invitation et devient administrateur. */
+  firstAccount: boolean
+}
+
+/** Réponse de POST /api/invites : le code, à donner à la personne invitée. */
+export type InviteResponse = { code: string; expiresAt: number }

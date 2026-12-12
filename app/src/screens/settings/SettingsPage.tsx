@@ -6,7 +6,7 @@ import type { MeResponse } from '../../../shared/me'
 import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
-import { signOut } from '../../lib/signIn'
+import { createInvite, signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
@@ -38,10 +38,12 @@ import {
   LogoutIcon,
   PaletteIcon,
   ServerIcon,
+  ShareIcon,
   SparklesIcon,
   SpeakerIcon,
   TableIcon,
   UserIcon,
+  UserPlusIcon,
   WheelIcon,
 } from './SettingsIcons'
 
@@ -506,9 +508,79 @@ function AccountGroup() {
       </Group>
     )
   return (
-    <Group title="Compte" footer="Sur iPhone, le mot de passe se remplit avec Face ID.">
-      <Row icon={<UserIcon />} tone="blue" label="Connecté" value={me.username ?? ''} />
-      <Row icon={<LogoutIcon />} tone="red" label="Se déconnecter" onClick={() => void signOut()} />
+    <>
+      <Group title="Compte" footer="Sur iPhone, le mot de passe se remplit avec Face ID.">
+        <Row icon={<UserIcon />} tone="blue" label="Connecté" value={me.username ?? ''} />
+        <Row icon={<LogoutIcon />} tone="red" label="Se déconnecter" onClick={() => void signOut()} />
+      </Group>
+      {me.isAdmin && <InviteGroup />}
+    </>
+  )
+}
+
+type Invitation = { code: string; link: string; expiresAt: number }
+
+/** Inviter quelqu'un à créer son compte (administrateur) : un code à usage unique, et son lien. */
+function InviteGroup() {
+  const [invitation, setInvitation] = useState<Invitation | null>(null)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'copied'>('idle')
+
+  const create = async () => {
+    setState('busy')
+    try {
+      setInvitation(await createInvite())
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+
+  const share = async (current: Invitation) => {
+    const text = `Ton invitation pour La Réserve : ouvre ce lien et crée ton compte (code ${current.code}).`
+    if (navigator.share) {
+      // Annuler le partage n'est pas une erreur.
+      await navigator.share({ title: 'La Réserve', text, url: current.link }).catch(() => undefined)
+      return
+    }
+    await navigator.clipboard.writeText(`${text}\n${current.link}`)
+    setState('copied')
+  }
+
+  const until = invitation
+    ? new Date(invitation.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+    : ''
+  const footer =
+    state === 'failed'
+      ? 'L’invitation n’a pas pu être créée. Vérifie la connexion et réessaie.'
+      : state === 'copied'
+        ? 'Lien copié : colle-le dans un message.'
+        : invitation
+          ? `Valable une seule fois, jusqu’au ${until}.`
+          : 'Seules les personnes invitées peuvent créer un compte.'
+
+  return (
+    <Group title="Invitations" footer={footer}>
+      {invitation ? (
+        <>
+          <Row icon={<UserPlusIcon />} tone="green" label="Code" value={invitation.code} />
+          <Row
+            icon={<ShareIcon />}
+            tone="blue"
+            label="Partager l’invitation"
+            detail="Le lien ouvre l’app avec le code déjà rempli"
+            onClick={() => void share(invitation)}
+          />
+        </>
+      ) : (
+        <Row
+          icon={<UserPlusIcon />}
+          tone="green"
+          label={state === 'busy' ? 'Création…' : 'Inviter quelqu’un'}
+          detail="Un code à usage unique, valable 7 jours"
+          disabled={state === 'busy'}
+          onClick={() => void create()}
+        />
+      )}
     </Group>
   )
 }

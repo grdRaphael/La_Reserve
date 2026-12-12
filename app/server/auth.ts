@@ -12,7 +12,8 @@ import type { AppEnv } from './env'
  * - `demo` : la version de démonstration (préversion, PUBLIC_DEMO), ouverte aux visiteurs du
  *   portfolio, avec des photos d'exemple et sans import.
  */
-export type Viewer = { kind: 'member'; username: string } | { kind: 'demo' }
+export type Role = 'admin' | 'member'
+export type Viewer = { kind: 'member'; username: string; role: Role } | { kind: 'demo' }
 export type AuthVariables = { viewer: Viewer }
 
 export const SESSION_COOKIE = 'reserve_session'
@@ -31,7 +32,7 @@ export async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function randomToken(): string {
+export function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
@@ -72,14 +73,14 @@ export async function closeSession(c: Context<AppEnv>) {
 }
 
 /** Le compte de ce cookie, si la session est valable ; la prolonge au passage (une fois par jour au plus). */
-async function memberFromCookie(c: Context<AppEnv>): Promise<string | null> {
+async function memberFromCookie(c: Context<AppEnv>): Promise<{ username: string; role: Role } | null> {
   const token = getCookie(c, SESSION_COOKIE)
   if (!token) return null
   const db = getDb(c.env.DB)
   const tokenHash = await sha256(token)
   const now = Date.now()
   const [row] = await db
-    .select({ username: account.username, expiresAt: session.expiresAt })
+    .select({ username: account.username, role: account.role, expiresAt: session.expiresAt })
     .from(session)
     .innerJoin(account, eq(account.id, session.accountId))
     .where(and(eq(session.tokenHash, tokenHash), gt(session.expiresAt, new Date(now))))
@@ -93,7 +94,7 @@ async function memberFromCookie(c: Context<AppEnv>): Promise<string | null> {
       .where(eq(session.tokenHash, tokenHash))
     writeCookie(c, token, expiresAt)
   }
-  return row.username
+  return { username: row.username, role: row.role }
 }
 
 /**
@@ -106,7 +107,7 @@ export function requireLogin() {
   return createMiddleware<AppEnv>(async (c, next) => {
     const { APP_ENV, PUBLIC_DEMO } = c.env
     if (APP_ENV === 'local' || APP_ENV === 'test') {
-      c.set('viewer', { kind: 'member', username: 'dev' })
+      c.set('viewer', { kind: 'member', username: 'dev', role: 'admin' })
       return next()
     }
     if (PUBLIC_DEMO === 'true' && APP_ENV !== 'production') {
@@ -114,9 +115,9 @@ export function requireLogin() {
       return next()
     }
 
-    const username = await memberFromCookie(c)
-    if (username) {
-      c.set('viewer', { kind: 'member', username })
+    const member = await memberFromCookie(c)
+    if (member) {
+      c.set('viewer', { kind: 'member', ...member })
       return next()
     }
     if (isPublic(c.req.path)) return next()

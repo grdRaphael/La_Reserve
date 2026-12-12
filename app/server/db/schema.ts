@@ -265,8 +265,8 @@ export const aiUsage = sqliteTable('ai_usage', {
 })
 
 /**
- * Comptes de la connexion privée (ticket n°11) : l'utilisateur, et le développeur pour les
- * tests. Pas d'inscription : les comptes sont créés avec `npm run account` (scripts/account.ts).
+ * Comptes de la connexion privée (ticket n°11). Le premier compte créé devient administrateur ;
+ * les suivants ne peuvent s'inscrire qu'avec une invitation de l'administrateur.
  */
 export const account = sqliteTable('account', {
   id: text('id').primaryKey(),
@@ -281,6 +281,24 @@ export const account = sqliteTable('account', {
   failedLogins: integer('failed_logins').notNull().default(0),
   /** Après trop d'erreurs, plus aucun essai n'est accepté avant ce moment. */
   lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+  /** « admin » (le premier compte, qui invite) ou « member ». */
+  role: text('role', { enum: ['admin', 'member'] })
+    .notNull()
+    .default('member'),
+  createdAt: createdAt(),
+})
+
+/** Invitation à créer un compte : un code à usage unique, valable quelques jours. */
+export const invite = sqliteTable('invite', {
+  /** Empreinte SHA-256 du code, en hexadécimal : la base ne garde jamais le code lui-même. */
+  codeHash: text('code_hash').primaryKey(),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => account.id, { onDelete: 'cascade' }),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  /** Le compte créé avec ce code (vide tant qu'il n'a pas servi). */
+  usedBy: text('used_by').references(() => account.id, { onDelete: 'set null' }),
+  usedAt: integer('used_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
 })
 

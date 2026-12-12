@@ -335,3 +335,23 @@ export function LogoutIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** Inviter quelqu'un : une silhouette et un « + ». */
+export function UserPlusIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="10" cy="8" r="4" />
+      <path d="M2.5 20a7.5 7.5 0 0 1 15 0M19 8v6M16 11h6" />
+    </Svg>
+  )
+}
+
+/** Partager : une boîte et une flèche qui monte, comme sur iPhone. */
+export function ShareIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3v12M8 7l4-4 4 4" />
+      <path d="M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2" />
+    </Svg>
+  )
+}

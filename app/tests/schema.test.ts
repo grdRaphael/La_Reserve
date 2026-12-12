@@ -43,6 +43,7 @@ describe('migrations', () => {
       '0003_global_level.sql',
       '0004_ai_suggestions.sql',
       '0005_accounts.sql',
+      '0006_invites.sql',
     ])
     const tables = sqlite
       .prepare(
@@ -56,6 +57,7 @@ describe('migrations', () => {
       'ai_usage',
       'event',
       'game_state',
+      'invite',
       'photo',
       'photo_ai',
       'photo_suggestion',

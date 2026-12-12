@@ -33,11 +33,13 @@ En local, `.dev.vars` (non versionné) contient `APP_ENV=local`.
 
 ## Connexion privée (ticket n°11)
 
-La production est réservée aux comptes créés à la main : identifiant et mot de passe, sans
-inscription. Le mot de passe n'est jamais stocké (empreinte PBKDF2-SHA256 avec sel, `server/password.ts`).
+La production est réservée aux comptes : identifiant et mot de passe. Le tout premier compte
+créé dans l'app devient administrateur ; ensuite, on ne peut créer un compte qu'avec un code
+d'invitation (Réglages → Invitations : à usage unique, valable 7 jours, partagé en lien).
+Le mot de passe n'est jamais stocké (empreinte PBKDF2-SHA256 avec sel, `server/password.ts`).
 Après 5 erreurs d'affilée, le compte attend 15 min, puis le double à chaque nouvelle erreur.
 La session (cookie `HttpOnly`, `Secure`, `SameSite=Lax`) dure 6 mois et se prolonge à l'usage ;
-la base n'en garde que l'empreinte (`server/auth.ts`).
+la base n'en garde que l'empreinte, comme pour les codes d'invitation (`server/auth.ts`).
 
 | Qui                    | Comment                                    | Droits                             |
 | ---------------------- | ------------------------------------------ | ---------------------------------- |
@@ -45,8 +47,8 @@ la base n'en garde que l'empreinte (`server/auth.ts`).
 | Le script d'import     | `IMPORT_TOKEN`                             | `/api/import/*` seulement          |
 | Visiteurs du portfolio | Préversion, sans connexion (`PUBLIC_DEMO`) | Démo : photos de test, sans import |
 
-Créer un compte ou changer son mot de passe (le mot de passe se tape sans s'afficher, et
-ferme les sessions ouvertes du compte) :
+En secours, changer un mot de passe oublié ou débloquer un compte (le mot de passe se tape sans
+s'afficher, et ferme les sessions ouvertes du compte) :
 
 ```bash
 npm run account -- <identifiant> --prod

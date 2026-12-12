@@ -4,7 +4,7 @@ import type { MeResponse } from '../shared/me'
 import { requireLogin } from './auth'
 import type { AppEnv } from './env'
 import { aiRoutes } from './routes/ai'
-import { authRoutes } from './routes/auth'
+import { authRoutes, inviteRoutes } from './routes/auth'
 import { backupRoutes } from './routes/backup'
 import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
@@ -23,6 +23,7 @@ export function createApp() {
 
   app.use('*', requireLogin())
   app.route('/auth', authRoutes)
+  app.route('/invites', inviteRoutes)
 
   /** Vérifie que l'API, la base de données et l'espace photos répondent. */
   app.get('/health', async (c) => {
@@ -55,8 +56,8 @@ export function createApp() {
     const viewer = c.get('viewer')
     const body: MeResponse =
       viewer.kind === 'member'
-        ? { username: viewer.username, canImport: true, demo: false }
-        : { username: null, canImport: false, demo: true }
+        ? { username: viewer.username, canImport: true, isAdmin: viewer.role === 'admin', demo: false }
+        : { username: null, canImport: false, isAdmin: false, demo: true }
     return c.json(body, 200, { 'Cache-Control': 'no-store' })
   })
 

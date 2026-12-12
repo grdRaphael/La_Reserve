@@ -6471,3 +6471,22 @@ body:has(.library) .wheel-edit-toast {
 .login-submit:disabled {
   opacity: 0.6;
 }
+
+.login-field small {
+  font-size: 13px;
+}
+
+.login-field input::placeholder {
+  color: #5a5a60;
+}
+
+.login-switch {
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

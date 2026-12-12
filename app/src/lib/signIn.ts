@@ -1,4 +1,4 @@
-import type { LoginError } from '../../shared/me'
+import type { AuthStatusResponse, InviteResponse, LoginError } from '../../shared/me'
 
 /** Événement lancé quand l'API répond « pas connecté » : l'app affiche alors l'écran de connexion. */
 export const SIGNED_OUT_EVENT = 'reserve:signed-out'
@@ -49,6 +49,57 @@ export async function signIn(username: string, password: string): Promise<SignIn
     return { ok: false, message: 'Identifiant ou mot de passe incorrect.' }
   }
   return { ok: false, message: 'Le serveur ne répond pas. Réessaie dans un instant.' }
+}
+
+/** Aucun compte encore ? Le premier se crée sans invitation. Null si le serveur ne répond pas. */
+export async function fetchAuthStatus(): Promise<AuthStatusResponse | null> {
+  try {
+    const res = await fetch('/api/auth/status', { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as AuthStatusResponse) : null
+  } catch {
+    return null
+  }
+}
+
+/** Création de compte (avec le code d'invitation, sauf pour le tout premier compte). */
+export async function signUp(username: string, password: string, inviteCode: string): Promise<SignInResult> {
+  let res: Response
+  try {
+    res = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, ...(inviteCode.trim() ? { inviteCode } : {}) }),
+    })
+  } catch {
+    return { ok: false, message: 'Pas de réseau. Vérifie la connexion et réessaie.' }
+  }
+  if (res.ok) return { ok: true }
+  if (res.status === 409) return { ok: false, message: 'Cet identifiant est déjà pris. Choisis-en un autre.' }
+  if (res.status === 403) {
+    return {
+      ok: false,
+      message: inviteCode.trim()
+        ? 'Ce code d’invitation n’est plus valable.'
+        : 'Il faut un code d’invitation.',
+    }
+  }
+  if (res.status === 400) {
+    return {
+      ok: false,
+      message:
+        'Identifiant : 2 à 32 lettres ou chiffres, sans espace. Mot de passe : 10 caractères au moins.',
+    }
+  }
+  return { ok: false, message: 'Le serveur ne répond pas. Réessaie dans un instant.' }
+}
+
+/** Nouvelle invitation (administrateur) : le code, et le lien qui l'ouvre directement. */
+export async function createInvite(): Promise<InviteResponse & { link: string }> {
+  const res = await fetch('/api/invites', { method: 'POST' })
+  if (!res.ok) throw new Error(`invite ${res.status}`)
+  const invite = (await res.json()) as InviteResponse
+  const link = `${window.location.origin}/?invitation=${encodeURIComponent(invite.code)}`
+  return { ...invite, link }
 }
 
 /** Déconnexion de cet appareil, puis retour à l'écran de connexion. */
