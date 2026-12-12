@@ -1,4 +1,4 @@
-import { type CSSProperties, type PointerEvent, useCallback, useEffect, useState } from 'react'
+import { type CSSProperties, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
 import type { BurstPicks } from './BurstSheet'
 
@@ -11,6 +11,11 @@ const EDGE_SNAP_PX = 14
  * Les deux photos se choisissent librement (la 1 et la 4, pas seulement des voisines) : une
  * miniature touchée prend la place de la photo la moins visible, puis on fait glisser la
  * coupure. Toucher une des deux photos comparées l'affiche en entier.
+ *
+ * La bande (retour du 12/12) : des miniatures de taille fixe (assez grandes pour le doigt,
+ * 44 points au moins) qui défilent, avec un seul sens par signal : le contour de couleur
+ * est le choix fait, l'anneau blanc marque les deux photos comparées, et la pastille
+ * blanche celle à laquelle s'appliquent les boutons du bas.
  *
  * `left` / `right` : les photos à gauche et à droite de la coupure ; `cut` : la coupure, de 0
  * (bord gauche, la photo de droite en entier) à 1 (bord droit, celle de gauche en entier).
@@ -32,6 +37,20 @@ export function BurstCompare({
   const rightPhoto = photos[right]
 
   useEffect(() => onFocus(focused), [focused, onFocus])
+
+  // La miniature regardée reste visible dans la bande, même avec beaucoup de photos.
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = strip.current
+    const button = box?.children[focused] as HTMLElement | undefined
+    if (!box || !button || box.scrollWidth <= box.clientWidth) return
+    // On centre la miniature dans la bande (sans faire bouger le reste de la page).
+    const offset = button.getBoundingClientRect().left - box.getBoundingClientRect().left
+    box.scrollTo({
+      left: box.scrollLeft + offset - (box.clientWidth - button.offsetWidth) / 2,
+      behavior: 'smooth',
+    })
+  }, [focused])
 
   /** Une miniature touchée : en entier si elle est déjà comparée, sinon à la place de l'autre. */
   const choose = useCallback((index: number) => {
@@ -84,26 +103,24 @@ export function BurstCompare({
         </span>
       </div>
 
-      <div className="burst-strip still" style={{ '--count': photos.length } as CSSProperties}>
+      <div className="burst-strip" ref={strip}>
         {photos.map((photo, position) => {
           const compared = position === left || position === right
           return (
             <button
               key={photo.id}
               type="button"
-              className={position === focused ? 'focus' : undefined}
+              className={
+                [compared ? 'compared' : '', position === focused ? 'focus' : ''].filter(Boolean).join(' ') ||
+                undefined
+              }
               aria-label={
                 compared ? `Voir la photo ${position + 1} en entier` : `Comparer la photo ${position + 1}`
               }
               aria-pressed={compared}
               onClick={() => choose(position)}
             >
-              <img
-                src={photo.thumbUrl}
-                alt=""
-                draggable={false}
-                className={thumbClass(compared, picks[photo.id])}
-              />
+              <img src={photo.thumbUrl} alt="" draggable={false} className={picks[photo.id]} />
               <span className="burst-strip-number">{position + 1}</span>
             </button>
           )
@@ -112,11 +129,6 @@ export function BurstCompare({
       <p className="burst-compare-hint">Touche une miniature pour la comparer à la photo affichée.</p>
     </div>
   )
-}
-
-/** Une miniature : allumée si c'est la photo vue, entourée de la couleur de son choix. */
-export function thumbClass(on: boolean, pick: string | undefined): string | undefined {
-  return [on ? 'on' : '', pick ?? ''].filter(Boolean).join(' ') || undefined
 }
 
 /** Le doigt reste attaché à la zone même s'il en sort (sans effet s'il n'est plus posé). */

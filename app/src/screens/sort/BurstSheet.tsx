@@ -1,11 +1,10 @@
-import useEmblaCarousel from 'embla-carousel-react'
 import { type CSSProperties, useCallback, useEffect, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
 import { fetchBurst } from '../../lib/api'
-import { BurstCompare, thumbClass } from './BurstCompare'
+import { BurstCompare } from './BurstCompare'
 import { CheckIcon, ChevronLeftIcon, CloseIcon, StarIcon, TrashIcon } from './Icons'
 
-type View = { mode: 'grid' } | { mode: 'viewer' | 'compare'; ids: string[]; index: number }
+type View = { mode: 'grid' } | { mode: 'compare'; ids: string[]; index: number }
 
 /** Le choix fait pour une photo de la rafale (retour du 11/12). Sans choix : corbeille. */
 export type Pick = 'best' | 'keep' | 'trash'
@@ -18,10 +17,11 @@ const PICKS: { pick: Pick; label: string }[] = [
 ]
 
 /**
- * Les photos d'une rafale (ticket n°34, retours du 11/12). D'abord une vue éclatée : toutes
- * les photos en grille ; un tap en ouvre une dans un visionneur, et on peut en cocher
- * plusieurs pour les comparer (BurstCompare : les photos restent immobiles, seule la coupure
- * bouge sous le doigt). Pour chaque photo, on choisit : la meilleure, à garder, ou à écarter.
+ * Les photos d'une rafale (ticket n°34, retours du 11 et du 12/12). D'abord une vue
+ * éclatée : toutes les photos en grille, un tap coche celles à comparer (comme dans Photos).
+ * Puis le comparateur (BurstCompare : les photos restent immobiles, seule la coupure bouge
+ * sous le doigt), le seul écran pour voir en grand : pour chaque photo, on choisit la
+ * meilleure, à garder, ou à écarter.
  * « Valider » : la meilleure devient la photo à trier, les autres gardées suivent pour être
  * triées chacune (Insta, Expo…), et le reste partira à la corbeille avec la décision.
  */
@@ -185,21 +185,16 @@ export function BurstSheet({
                   <button
                     type="button"
                     className="burst-tile"
-                    onClick={() => setView({ mode: 'viewer', ids: photos.map((p) => p.id), index: position })}
-                    aria-label={`Voir la photo ${position + 1}`}
+                    onClick={() => toggle(photo.id)}
+                    aria-pressed={checked}
+                    aria-label={`Photo ${position + 1}, ${checked ? 'cochée pour comparer' : 'à cocher pour comparer'}`}
                   >
                     <img src={photo.thumbUrl} alt="" draggable={false} />
                   </button>
                   <PickBadge pick={pick} binned={binned} current={photo.id === currentId} />
-                  <button
-                    type="button"
-                    className={checked ? 'burst-check checked' : 'burst-check'}
-                    aria-pressed={checked}
-                    aria-label={checked ? 'Ne plus comparer cette photo' : 'Comparer cette photo'}
-                    onClick={() => toggle(photo.id)}
-                  >
+                  <span className={checked ? 'burst-check checked' : 'burst-check'} aria-hidden="true">
                     {checked ? selected.indexOf(photo.id) + 1 : ''}
-                  </button>
+                  </span>
                 </li>
               )
             })}
@@ -207,13 +202,14 @@ export function BurstSheet({
           <footer className="burst-actions">
             <p>
               {summary ??
-                (selected.length >= 2
-                  ? 'Glisse le doigt sur la photo : la coupure le suit, les différences sautent aux yeux.'
-                  : 'Ouvre une photo pour la garder, l’écarter ou en faire la meilleure. Coche-en plusieurs pour les comparer.')}
+                (selected.length > 0
+                  ? 'Touche d’autres photos pour les ajouter, ou retouche-en une pour l’enlever.'
+                  : 'Touche les photos à comparer, ou compare-les toutes. C’est là que tu choisis la meilleure.')}
             </p>
             <button
               type="button"
               className="burst-primary"
+              disabled={selected.length === 1}
               onClick={() =>
                 setView({
                   mode: 'compare',
@@ -222,7 +218,11 @@ export function BurstSheet({
                 })
               }
             >
-              {selected.length >= 2 ? `Comparer ces ${selected.length} photos` : 'Tout comparer'}
+              {selected.length >= 2
+                ? `Comparer ces ${selected.length} photos`
+                : selected.length === 1
+                  ? 'Choisis-en au moins une autre'
+                  : 'Tout comparer'}
             </button>
           </footer>
         </>
@@ -230,19 +230,9 @@ export function BurstSheet({
 
       {view.mode !== 'grid' && shown.length > 0 && (
         <>
-          {view.mode === 'compare' ? (
-            <BurstCompare key={view.ids.join()} photos={shown} picks={picks} onFocus={moveTo} />
-          ) : (
-            <BurstCarousel
-              key={view.ids.join()}
-              photos={shown}
-              startIndex={view.index}
-              current={view.index}
-              picks={picks}
-              onIndex={moveTo}
-            />
-          )}
+          <BurstCompare key={view.ids.join()} photos={shown} picks={picks} onFocus={moveTo} />
           <footer className="burst-actions">
+            {focused && <p className="burst-picks-for">Photo {index + 1}</p>}
             {focused && (
               <fieldset className="burst-picks" aria-label={`Photo ${index + 1}`}>
                 {PICKS.map(({ pick, label }) => (
@@ -356,79 +346,6 @@ function PickBadge({ pick, binned, current }: { pick: Pick | undefined; binned: 
       </span>
     )
   return current ? <span className="burst-badge">Affichée</span> : null
-}
-
-/** Le carrousel du visionneur (Embla Carousel) : on glisse d'une photo à l'autre. */
-function BurstCarousel({
-  photos,
-  startIndex,
-  current,
-  picks,
-  onIndex,
-}: {
-  photos: PhotoCard[]
-  startIndex: number
-  current: number
-  picks: BurstPicks
-  onIndex: (index: number) => void
-}) {
-  const [viewportRef, embla] = useEmblaCarousel({ startIndex, skipSnaps: false, containScroll: false })
-
-  useEffect(() => {
-    if (!embla) return
-    const select = () => onIndex(embla.selectedScrollSnap())
-    embla.on('select', select)
-    return () => {
-      embla.off('select', select)
-    }
-  }, [embla, onIndex])
-
-  // Sur ordinateur : les flèches passent d'une photo à l'autre.
-  useEffect(() => {
-    if (!embla) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight') embla.scrollNext()
-      else if (event.key === 'ArrowLeft') embla.scrollPrev()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [embla])
-
-  return (
-    <div className="burst-carousel" style={{ '--ratio': ratioOf(photos[0]) } as CSSProperties}>
-      <div className="burst-viewport" ref={viewportRef}>
-        <div className="burst-track">
-          {photos.map((photo) => (
-            <div className="burst-slide" key={photo.id}>
-              <div className="burst-frame">
-                <img src={photo.displayUrl} alt="" draggable={false} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      {photos.length > 1 && (
-        <div className="burst-strip still" style={{ '--count': photos.length } as CSSProperties}>
-          {photos.map((photo, position) => (
-            <button
-              key={photo.id}
-              type="button"
-              aria-label={`Voir la photo ${position + 1}`}
-              aria-current={position === current}
-              onClick={() => embla?.scrollTo(position)}
-            >
-              <img
-                src={photo.thumbUrl}
-                alt=""
-                draggable={false}
-                className={thumbClass(position === current, picks[photo.id])}
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
 }
 
 function ratioOf(photo: { width: number; height: number } | undefined): number {

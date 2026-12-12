@@ -5943,7 +5943,7 @@ body:has(.library) .wheel-edit-toast {
   font:
     800 14px / 1 system-ui,
     sans-serif;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .burst-check.checked {
@@ -5988,54 +5988,16 @@ body:has(.library) .wheel-edit-toast {
   transform: scale(0.97);
 }
 
+.burst-primary:disabled {
+  background: rgb(255 255 255 / 0.18);
+  color: rgb(255 255 255 / 0.6);
+  cursor: default;
+  transform: none;
+}
+
 .burst-primary.chosen {
   background: #f2a93b;
   color: #2a1a00;
-}
-
-/* Le visionneur (Embla Carousel). */
-.burst-carousel {
-  --gap: 10px;
-  flex: 1;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 14px;
-  min-height: 0;
-  padding: 0 12px;
-}
-
-.burst-viewport {
-  width: min(100%, (100dvh - 260px) * var(--ratio, 1.5));
-  overflow: hidden;
-  border-radius: 18px;
-}
-
-.burst-track {
-  display: flex;
-  margin-left: calc(var(--gap) * -1);
-  touch-action: pan-y pinch-zoom;
-}
-
-.burst-slide {
-  flex: 0 0 100%;
-  min-width: 0;
-  padding-left: var(--gap);
-}
-
-.burst-frame {
-  position: relative;
-  overflow: hidden;
-  border-radius: 18px;
-  aspect-ratio: var(--ratio, 1.5);
-  background: #1c1a24;
-}
-
-.burst-frame img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 /* Le comparateur (BurstCompare) : la coupure sous le doigt, la bande de miniatures dessous. */
@@ -6144,35 +6106,31 @@ body:has(.library) .wheel-edit-toast {
   right: 10px;
 }
 
-/* La bande : une miniature par photo, le repère blanc glisse dessus. */
+/* La bande (retour du 12/12) : des miniatures de taille fixe qui défilent si elles débordent. */
 .burst-strip {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--count, 2), minmax(0, 1fr));
-  gap: 4px;
-  width: min(100%, var(--count, 2) * 92px);
-  height: 58px;
-  padding: 4px;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 0.08);
-  touch-action: none;
-  cursor: ew-resize;
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 4px 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
   user-select: none;
   -webkit-user-select: none;
 }
 
+.burst-strip::-webkit-scrollbar {
+  display: none;
+}
+
 .burst-strip img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 10px;
-  opacity: 0.55;
   pointer-events: none;
-  transition: opacity 150ms ease;
-}
-
-.burst-strip img.on {
-  opacity: 1;
 }
 
 /* La couleur du choix fait (les mêmes que les boutons Écarter, Garder, La meilleure). */
@@ -6197,20 +6155,6 @@ body:has(.library) .wheel-edit-toast {
 .burst-strip img.best,
 .burst-confirm-list img.best {
   --pick: #f2a93b;
-}
-
-/* Dans le visionneur, la bande ne glisse pas : chaque miniature est un bouton. */
-.burst-strip.still {
-  cursor: default;
-}
-
-.burst-strip.still button {
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
 }
 
 /* Le récapitulatif avant de valider : ce qui part à la corbeille, ce qui reste. */
@@ -6321,9 +6265,37 @@ body:has(.library) .wheel-edit-toast {
   color: #fff;
 }
 
-/* Les numéros des photos sur la bande, et un trait sous celle à qui s'appliquent les choix. */
+/* Une miniature : 64 × 48, assez grande pour le doigt (44 points au moins, règle d'Apple).
+   Les marges automatiques la centrent tant que la bande ne déborde pas. */
 .burst-strip button {
   position: relative;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #1c1a24;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.burst-strip button:first-child {
+  margin-left: auto;
+}
+
+.burst-strip button:last-child {
+  margin-right: auto;
+}
+
+/* Les deux photos comparées : un anneau blanc autour. */
+.burst-strip button.compared {
+  opacity: 1;
+  box-shadow:
+    0 0 0 2px #0e0d12,
+    0 0 0 4px #fff;
 }
 
 .burst-strip-number {
@@ -6338,18 +6310,21 @@ body:has(.library) .wheel-edit-toast {
   font-size: 11px;
   font-weight: 800;
   line-height: 16px;
+  text-align: center;
   pointer-events: none;
 }
 
-.burst-strip button.focus::after {
-  content: "";
-  position: absolute;
-  right: 20%;
-  bottom: -8px;
-  left: 20%;
-  height: 3px;
-  border-radius: 2px;
+/* Celle à qui s'appliquent les boutons du bas : sa pastille passe en blanc. */
+.burst-strip button.focus .burst-strip-number {
   background: #fff;
+  color: #0e0d12;
+}
+
+.burst-picks-for {
+  margin: 0;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .burst-compare-hint {
@@ -6372,10 +6347,6 @@ body:has(.library) .wheel-edit-toast {
     gap: 14px;
     width: min(100%, 1100px, (100dvh - 230px) * var(--grid-ratio, 1.5));
     margin: 0 auto;
-  }
-
-  .burst-viewport {
-    width: min(100%, 1100px, (100dvh - 240px) * var(--ratio, 1.5));
   }
 
   .burst-stage {
