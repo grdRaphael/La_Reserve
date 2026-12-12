@@ -501,48 +501,83 @@ h1 {
   margin-top: 0;
 }
 
-.dev-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.dev-note {
+  margin: 0 4px 12px;
+  color: rgb(255 255 255 / 0.6);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
-.dev-choice,
-.dev-subjects button {
-  min-height: 46px;
-  padding: 0 12px;
+/* Mode test : les rafales à essayer, une par ligne (demande du 12/12). */
+.dev-bursts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-bursts li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.07);
+}
+
+.dev-bursts img {
+  grid-row: span 2;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.dev-burst-text {
+  display: grid;
+  min-width: 0;
+}
+
+.dev-burst-text strong {
+  font-size: 15px;
+}
+
+.dev-burst-text span {
+  overflow: hidden;
+  color: rgb(255 255 255 / 0.6);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-burst-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.dev-burst-actions button {
+  min-height: 40px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
   color: inherit;
   font: inherit;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.dev-choice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  text-align: left;
+.dev-burst-actions button.primary {
+  background: #fff;
+  color: #0b0a10;
 }
 
-.dev-subjects {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
-}
-
-.dev-subjects button {
-  padding: 0;
-  font-size: 26px;
-  line-height: 1;
-}
-
-.dev-choice:active,
-.dev-subjects button:active {
-  background: rgb(255 255 255 / 0.22);
+.dev-burst-actions button:active {
+  transform: scale(0.97);
 }
 
 .sort-pill {

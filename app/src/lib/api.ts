@@ -5,6 +5,8 @@ import type {
   NextPhotosResponse,
   TagDto,
   TagsResponse,
+  TestBurst,
+  TestBurstsResponse,
   UpdateTagBody,
 } from '../../shared/api'
 import { noteAiQuota } from './aiStore'
@@ -44,14 +46,23 @@ export function fetchBurst(burstId: string): Promise<BurstPhotosResponse> {
 }
 
 /**
- * Mode test : la rafale qui suit `after`, remise à trier là où le tri infini existe
- * (préversion, ordinateur) ; ailleurs, la plus grande encore à trier. Liste vide sinon.
+ * Mode test : la rafale choisie (`burstId`), remise à trier là où le tri infini existe
+ * (préversion, ordinateur) ; sans elle, la plus grande encore à trier. Liste vide sinon.
  */
-export async function fetchSomeBurst(after?: string): Promise<BurstPhotosResponse> {
-  const query = after ? `?after=${encodeURIComponent(after)}` : ''
-  const res = await fetch(`/api/dev/burst${query}`, { method: 'POST', cache: 'no-store' })
-  if (res.ok) return (await res.json()) as BurstPhotosResponse
-  return apiGet<BurstPhotosResponse>('/api/photos/burst')
+export async function fetchSomeBurst(burstId?: string | null): Promise<BurstPhotosResponse> {
+  if (!burstId) return apiGet<BurstPhotosResponse>('/api/photos/burst')
+  const res = await fetch(`/api/dev/burst?id=${encodeURIComponent(burstId)}`, {
+    method: 'POST',
+    cache: 'no-store',
+  })
+  if (!res.ok) throw new ApiError(res.status)
+  return (await res.json()) as BurstPhotosResponse
+}
+
+/** Mode test : toutes les rafales à essayer, avec leur nombre de photos (demande du 12/12). */
+export async function fetchTestBursts(): Promise<TestBurst[]> {
+  const { bursts } = await apiGet<TestBurstsResponse>('/api/dev/bursts')
+  return bursts
 }
 
 /** Envoie des gestes du tri (pour la boîte d'envoi, voir outbox.ts). */

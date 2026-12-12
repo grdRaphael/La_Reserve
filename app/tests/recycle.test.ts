@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BurstPhotosResponse, SortEvent } from '../shared/api'
+import type { BurstPhotosResponse, SortEvent, TestBurstsResponse } from '../shared/api'
 import { createTestApi } from './fake-cloudflare'
 
 let counter = 0
@@ -116,9 +116,30 @@ describe('mode test, « Photos similaires » (demande du 11/12)', () => {
     expect(await next('photo-0003')).toEqual(['photo-0001', 'photo-0002'])
   })
 
+  it('liste les rafales à essayer avec leur nombre de photos, et amène celle choisie', async () => {
+    const api = createTestApi({ ENDLESS_SORT: 'true' })
+    await sortedSample(api)
+    api.sqlite.prepare("update photo set burst_id = 'b1' where id in ('photo-0001', 'photo-0002')").run()
+    const late = { ...importPhotoLike(4), takenAt: '2024-10-15T07:13:01' }
+    const later = { ...importPhotoLike(5), takenAt: '2024-10-15T07:13:02' }
+    await api.json('POST', '/api/import/photos', { photos: [late, later] }, api.asImporter)
+    const listed = await api.request('/api/dev/bursts')
+    expect(listed.status).toBe(200)
+    const { bursts } = (await listed.json()) as TestBurstsResponse
+    expect(bursts.map((b) => [b.burstId, b.count])).toEqual([
+      ['b1', 2],
+      ['photo-0003', 3],
+    ])
+    expect(bursts[0]?.thumbUrl).toContain('/img/')
+    const chosen = await api.request('/api/dev/burst?id=photo-0003', { method: 'POST' })
+    const { photos } = (await chosen.json()) as BurstPhotosResponse
+    expect(photos.map((p) => p.id)).toEqual(['photo-0003', 'photo-0004', 'photo-0005'])
+  })
+
   it("n'existe pas sans le réglage", async () => {
     const api = createTestApi()
     await sortedSample(api)
     expect((await api.request('/api/dev/burst', { method: 'POST' })).status).toBe(404)
+    expect((await api.request('/api/dev/bursts')).status).toBe(404)
   })
 })

@@ -1,92 +1,42 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Milestone } from '../../../shared/api'
-import {
-  PHOTOS_PER_GLOBAL_MILESTONE,
-  PHOTOS_PER_MILESTONE,
-  TOKENS_PER_GLOBAL_MILESTONE,
-  TOKENS_PER_MILESTONE,
-} from '../../../shared/constants'
-import { type SortSession, startSession } from '../../lib/session'
-import type { SubjectOption } from '../../lib/subjectSuggestions'
+import type { TestBurst } from '../../../shared/api'
+import { fetchTestBursts } from '../../lib/api'
 import { VERSION } from '../../lib/version'
-import { Emoji } from '../../ui/Emoji'
 import { ChevronDownIcon } from './Icons'
 
-/** Ce qu'on rejoue ou ce qu'on essaie : rien n'est enregistré, sauf le tri d'une rafale. */
-export type Demo =
-  | { kind: 'milestone'; milestone: Milestone }
-  | { kind: 'start' | 'end' | 'tutorial' | 'burst' }
-
-/** Une partie inventée, pour revoir son bilan. */
-export const DEMO_TOKENS = TOKENS_PER_MILESTONE
-export function demoSession(): SortSession {
-  return {
-    ...startSession(20, 0),
-    done: 20,
-    rejected: 6,
-    waouh: 3,
-    subjects: { lion: 6, girafe: 4, zebre: 3 },
-  }
-}
-
-type Choice = { emoji: string; label: string; demo: Demo }
-
-/** Les animations de la partie (celles d'une photo se voient assez en triant). */
-function gameChoices(animal: SubjectOption | undefined): Choice[] {
-  const choices: Choice[] = [
-    { emoji: '🦁', label: 'Début de partie', demo: { kind: 'start' } },
-    { emoji: '🎉', label: 'Fin de partie', demo: { kind: 'end' } },
-    {
-      emoji: '🏆',
-      label: `${PHOTOS_PER_GLOBAL_MILESTONE} photos triées`,
-      demo: {
-        kind: 'milestone',
-        milestone: {
-          kind: 'global',
-          level: 1,
-          photos: PHOTOS_PER_GLOBAL_MILESTONE,
-          tokens: TOKENS_PER_GLOBAL_MILESTONE,
-        },
-      },
-    },
-  ]
-  if (animal)
-    choices.push({
-      emoji: animal.emoji ?? '🏷️',
-      label: `${PHOTOS_PER_MILESTONE} photos de ${animal.label}`,
-      demo: {
-        kind: 'milestone',
-        milestone: { kind: 'subject', tagId: animal.id, level: 1, tokens: TOKENS_PER_MILESTONE },
-      },
-    })
-  choices.push({ emoji: '👆', label: 'Tutoriel', demo: { kind: 'tutorial' } })
-  return choices
-}
-
-/** Les fonctions à essayer sans attendre qu'elles se présentent. */
-const FEATURES: Choice[] = [{ emoji: '📸', label: 'Photos similaires', demo: { kind: 'burst' } }]
+/** Une rafale à essayer : sur la carte (avec « Comparer avec N »), ou la comparaison ouverte. */
+export type TestBurstChoice = { burstId: string | null; open: boolean }
 
 /**
- * Mode test (demandes du 07/12 et du 11/12) : un bouton à côté du numéro de version, qui
- * rejoue les animations de la partie et amène les fonctions à essayer (une rafale à comparer).
+ * Mode test (demandes du 07, du 11 et du 12/12) : un bouton à côté du numéro de version. Les
+ * animations sont validées et retirées ; il ne reste que les photos similaires : toutes les
+ * rafales qu'on peut essayer, avec leur nombre de photos (2, 3, 4…). Chacune peut passer sur la
+ * carte, pour essayer le bouton « Comparer avec N », ou ouvrir la comparaison directement.
+ * La rafale choisie repart à trier, même si elle l'était déjà.
  */
-export function DevMenu({ subjects, onPlay }: { subjects: SubjectOption[]; onPlay: (demo: Demo) => void }) {
+export function DevMenu({ onPick }: { onPick: (choice: TestBurstChoice) => void }) {
   const [open, setOpen] = useState(false)
-  const play = (demo: Demo) => {
+  /** null : en chargement ; 'unavailable' : pas de rafales de test ici (production). */
+  const [bursts, setBursts] = useState<TestBurst[] | 'unavailable' | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    setBursts(null)
+    fetchTestBursts()
+      .then((found) => live && setBursts(found))
+      .catch(() => live && setBursts('unavailable'))
+    return () => {
+      live = false
+    }
+  }, [open])
+
+  const pick = (choice: TestBurstChoice) => {
     setOpen(false)
-    onPlay(demo)
+    onPick(choice)
   }
-  const animal = subjects.find((subject) => subject.id === 'lion') ?? subjects[0]
-  const choices = (list: Choice[]) => (
-    <div className="dev-choices">
-      {list.map(({ emoji, label, demo }) => (
-        <button key={label} type="button" className="dev-choice" onClick={() => play(demo)}>
-          <Emoji char={emoji} /> {label}
-        </button>
-      ))}
-    </div>
-  )
+
   return (
     <>
       <button
@@ -105,14 +55,72 @@ export function DevMenu({ subjects, onPlay }: { subjects: SubjectOption[]; onPla
           <div className="dev-layer">
             <button type="button" className="plus-out" aria-label="Fermer" onClick={() => setOpen(false)} />
             <section className="dev-menu" role="dialog" aria-label="Mode test">
-              <h2>Animations</h2>
-              {choices(gameChoices(animal))}
-              <h2>À tester</h2>
-              {choices(FEATURES)}
+              <h2>Photos similaires</h2>
+              {bursts === null && <p className="dev-note">Chargement des rafales…</p>}
+              {bursts === 'unavailable' && (
+                <>
+                  <p className="dev-note">Pas de rafales de test ici.</p>
+                  <div className="dev-burst-actions">
+                    <button type="button" onClick={() => pick({ burstId: null, open: false })}>
+                      Sur la carte
+                    </button>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => pick({ burstId: null, open: true })}
+                    >
+                      Comparer
+                    </button>
+                  </div>
+                </>
+              )}
+              {Array.isArray(bursts) && bursts.length === 0 && (
+                <p className="dev-note">Aucune rafale trouvée dans les photos.</p>
+              )}
+              {Array.isArray(bursts) && bursts.length > 0 && (
+                <>
+                  <p className="dev-note">
+                    Choisis une rafale : elle repart à trier. « Sur la carte » montre le bouton « Comparer
+                    avec », « Comparer » ouvre la comparaison.
+                  </p>
+                  <ul className="dev-bursts">
+                    {bursts.map((burst) => (
+                      <li key={burst.burstId}>
+                        <img src={burst.thumbUrl} alt="" />
+                        <div className="dev-burst-text">
+                          <strong>{burst.count} photos</strong>
+                          <span>{describe(burst)}</span>
+                        </div>
+                        <div className="dev-burst-actions">
+                          <button type="button" onClick={() => pick({ burstId: burst.burstId, open: false })}>
+                            Sur la carte
+                          </button>
+                          <button
+                            type="button"
+                            className="primary"
+                            onClick={() => pick({ burstId: burst.burstId, open: true })}
+                          >
+                            Comparer
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </section>
           </div>,
           document.body,
         )}
     </>
   )
+}
+
+/** « Export Test App · 15/10 à 07:42:05 » : le dossier, puis le moment de la rafale. */
+function describe({ folder, takenAt }: TestBurst): string {
+  const time = takenAt ? new Date(takenAt) : null
+  if (!time || Number.isNaN(time.getTime())) return folder
+  const day = time.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
+  const hour = time.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return `${folder} · ${day} à ${hour}`
 }

@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
-import type { BurstPhotosResponse } from '../../shared/api'
+import type { BurstPhotosResponse, TestBurstsResponse } from '../../shared/api'
 import { getDb } from '../db/client'
 import type { AppEnv } from '../env'
+import { signImageUrl } from '../images'
 import { burstPhotos } from './photos'
 
 /**
@@ -39,9 +40,40 @@ devRoutes.post('/recycle', async (c) => {
 const TEST_BURST_GAP_MS = 3000
 
 /**
- * Mode test, « Photos similaires » (demandes du 11/12) : à chaque appui, la rafale suivante
- * (après `after`, dans l'ordre de prise de vue) repart à trier, pour pouvoir essayer la
- * comparaison sur des rafales différentes, même déjà triées.
+ * Mode test (demande du 12/12) : toutes les rafales qu'on peut essayer, avec leur nombre de
+ * photos (2, 3, 4…), pour choisir laquelle tester. Triées ou non : on les remet à trier au choix.
+ */
+devRoutes.get('/bursts', async (c) => {
+  if (c.env.ENDLESS_SORT !== 'true') return c.json({ error: 'Not available' }, 404)
+  const secret = c.env.IMAGE_SIGNING_KEY
+  if (!secret) return c.json({ error: 'Images not configured' }, 503)
+  const db = c.env.DB
+  await groupTestBursts(db)
+  const { results } = await db
+    .prepare(
+      `select p.burst_id as burstId, count(*) as count, min(p.folder) as folder,
+       min(p.taken_at) as takenAt,
+       (select thumb_key from photo f where f.burst_id = p.burst_id
+        order by f.taken_at, f.id limit 1) as thumbKey
+       from photo p where p.burst_id is not null
+       group by p.burst_id having count(*) >= 2 order by count(*), min(p.taken_at), p.burst_id`,
+    )
+    .all<{ burstId: string; count: number; folder: string; takenAt: string | null; thumbKey: string }>()
+  const body: TestBurstsResponse = {
+    bursts: await Promise.all(
+      results.map(async ({ thumbKey, ...burst }) => ({
+        ...burst,
+        thumbUrl: await signImageUrl(thumbKey, secret),
+      })),
+    ),
+  }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+/**
+ * Mode test, « Photos similaires » (demandes du 11 et du 12/12) : la rafale choisie (`id`),
+ * sinon la suivante après `after` dans l'ordre de prise de vue, repart à trier, pour pouvoir
+ * essayer la comparaison sur des rafales différentes, même déjà triées.
  *
  * La détection de l'import ne trouve pour l'instant que le guépard : ici, les photos d'un même
  * dossier prises à moins de 3 s d'écart forment aussi une rafale de test (coucher de soleil,
@@ -53,6 +85,7 @@ devRoutes.post('/burst', async (c) => {
   if (!secret) return c.json({ error: 'Images not configured' }, 503)
   const db = c.env.DB
   const after = c.req.query('after') ?? ''
+  const chosen = c.req.query('id')
 
   await groupTestBursts(db)
   const { results: bursts } = await db
@@ -62,7 +95,9 @@ devRoutes.post('/burst', async (c) => {
     )
     .all<{ burstId: string }>()
   const position = bursts.findIndex((burst) => burst.burstId === after)
-  const next = bursts[(position + 1) % Math.max(1, bursts.length)]
+  const next = chosen
+    ? bursts.find((burst) => burst.burstId === chosen)
+    : bursts[(position + 1) % Math.max(1, bursts.length)]
   if (!next) {
     const empty: BurstPhotosResponse = { photos: [] }
     return c.json(empty, 200, { 'Cache-Control': 'no-store' })

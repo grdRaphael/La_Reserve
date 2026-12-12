@@ -82,7 +82,7 @@ import { ArcWheel } from './sort/ArcWheel'
 import { type BurstPicks, BurstSheet } from './sort/BurstSheet'
 import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
-import { DEMO_TOKENS, type Demo, DevMenu, demoSession } from './sort/DevMenu'
+import { DevMenu, type TestBurstChoice } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
 import { HistorySheet } from './sort/HistorySheet'
@@ -372,34 +372,32 @@ export function SortScreen({
     })
   }, [])
 
-  /** Mode test : une animation de partie rejouée (bouton à côté du numéro de version). */
-  const [demo, setDemo] = useState<'start' | 'end' | null>(null)
-
-  /** Mode test : une rafale passe sur la carte, et la comparaison s'ouvre aussitôt. */
-  const lastTestBurst = useRef<string | undefined>(undefined)
-  const showSomeBurst = async () => {
+  /**
+   * Mode test (demande du 12/12) : la rafale choisie passe sur la carte, avec son bouton
+   * « Comparer avec N », ou la comparaison s'ouvre aussitôt.
+   */
+  const showTestBurst = async ({ burstId, open }: TestBurstChoice) => {
     try {
-      const { photos } = await fetchSomeBurst(lastTestBurst.current)
+      const { photos } = await fetchSomeBurst(burstId)
       const first = photos[0]
       if (!first || photos.length < 2) {
         setFeedback({ emoji: '📸', text: 'Plus aucune rafale à trier', color: '#8E8AA3', key: Date.now() })
         return
       }
-      lastTestBurst.current = first.burstId ?? undefined
       queue.forget(photos.map((photo) => photo.id))
       if (!photos.some((photo) => photo.id === queue.getState().current?.id)) queue.replaceCurrent(first)
       setBurstPick(null)
-      setBurstOpen(true)
+      if (open) setBurstOpen(true)
+      else
+        setFeedback({
+          emoji: '📸',
+          text: `Rafale de ${photos.length} photos sur la carte`,
+          color: '#8E8AA3',
+          key: Date.now(),
+        })
     } catch {
       setFeedback({ emoji: '📡', text: 'Rafale introuvable, réessaie', color: '#8E8AA3', key: Date.now() })
     }
-  }
-
-  const playDemo = (next: Demo) => {
-    if (next.kind === 'milestone') setCelebrations((queued) => [...queued, next.milestone])
-    else if (next.kind === 'tutorial') setShowTutorial(true)
-    else if (next.kind === 'burst') void showSomeBurst()
-    else setDemo(next.kind)
   }
 
   /** Photo suivante, en notant le temps d'affichage (avec « ?mesures »). */
@@ -909,7 +907,6 @@ export function SortScreen({
     showHistory ||
     pileSheet !== null ||
     sessionDialog !== null ||
-    demo !== null ||
     celebrations.length > 0 ||
     (showTutorial && current !== null)
   useEffect(() => {
@@ -1089,7 +1086,7 @@ export function SortScreen({
           <CloseIcon />
         </button>
         <VersionTag>
-          <DevMenu subjects={subjects} onPlay={playDemo} />
+          <DevMenu onPick={(choice) => void showTestBurst(choice)} />
         </VersionTag>
         <div className="sort-tools">
           {desktop && (
@@ -1477,23 +1474,6 @@ export function SortScreen({
           subjects={subjects}
           onAgain={() => setSessionDialog('start')}
           onHome={onClose}
-        />
-      )}
-      {demo === 'start' && (
-        <SessionStart
-          lastGoal={lastGoal}
-          remaining={state.remaining}
-          onStart={() => setDemo(null)}
-          onClose={() => setDemo(null)}
-        />
-      )}
-      {demo === 'end' && (
-        <SessionEnd
-          session={demoSession()}
-          tokens={DEMO_TOKENS}
-          subjects={subjects}
-          onAgain={() => setDemo(null)}
-          onHome={() => setDemo(null)}
         />
       )}
       {celebrations[0] && (

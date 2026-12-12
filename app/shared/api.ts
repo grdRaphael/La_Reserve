@@ -51,6 +51,16 @@ export type NextPhotosResponse = {
 /** Les photos d'une rafale encore à trier (ticket n°34), dans l'ordre de prise de vue. */
 export type BurstPhotosResponse = { photos: PhotoCard[] }
 
+/** Mode test (demande du 12/12) : une rafale à essayer, avec son nombre de photos. */
+export type TestBurst = {
+  burstId: string
+  count: number
+  folder: string
+  takenAt: string | null
+  thumbUrl: string
+}
+export type TestBurstsResponse = { bursts: TestBurst[] }
+
 // ── Suggestions IA (ticket n°43) ───────────────────────────────────────────────
 
 export type AiSuggestions = {
