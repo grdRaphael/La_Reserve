@@ -31,6 +31,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloudIcon,
+  DevelopIcon,
   DownloadIcon,
   FolderIcon,
   HandIcon,
@@ -42,16 +43,17 @@ import {
   SparklesIcon,
   SpeakerIcon,
   TableIcon,
+  UploadIcon,
   UserIcon,
   UserPlusIcon,
   WheelIcon,
 } from './SettingsIcons'
 
 /** Les écrans que la page Réglages ouvre (ils remplacent l'écran en cours). */
-export type SettingsTarget = 'wheel' | 'trash'
+export type SettingsTarget = 'wheel' | 'trash' | 'import' | 'lightroom'
 
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
-type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
+export type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
 
 type Page = 'root' | 'wheel-style' | 'ball-style' | 'folder-style' | 'bubble-size'
 
@@ -276,6 +278,8 @@ function RootPage({
         <Row icon={<BinIcon />} tone="red" label="Corbeille" chevron onClick={() => onOpen('trash')} />
       </Group>
 
+      <ComputerGroup onOpen={onOpen} />
+
       <BackupGroup />
 
       <Group
@@ -481,6 +485,46 @@ function BackupGroup() {
         action={<DownloadIcon />}
         disabled={busy !== null}
         onClick={() => run('json')}
+      />
+    </Group>
+  )
+}
+
+/**
+ * Sur l'ordinateur : importer les photos (ticket n°14), puis rapporter le tri dans Lightroom
+ * (tickets n°47 et 48). Seulement avec un compte : la démonstration n'a pas de vraies photos.
+ */
+function ComputerGroup({ onOpen }: { onOpen: (target: SettingsTarget) => void }) {
+  const [canImport, setCanImport] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    apiGet<MeResponse>('/api/me')
+      .then((me) => live && setCanImport(me.canImport))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  if (!canImport) return null
+  return (
+    <Group title="Sur l’ordinateur" footer="Le disque dur des photos branché, dans Chrome ou Edge.">
+      <Row
+        icon={<UploadIcon />}
+        tone="blue"
+        label="Importer des photos"
+        detail="Ajouter un dossier au tri"
+        chevron
+        onClick={() => onOpen('import')}
+      />
+      <Row
+        icon={<DevelopIcon />}
+        tone="violet"
+        label="Exporter pour Lightroom"
+        detail="Étoiles, drapeaux et mots-clés"
+        chevron
+        onClick={() => onOpen('lightroom')}
       />
     </Group>
   )
@@ -697,7 +741,7 @@ function AboutGroup() {
 
 // ── Les briques : un groupe arrondi et ses lignes ──────────────────────────
 
-function Group({
+export function Group({
   title,
   footer,
   radio,
@@ -741,7 +785,7 @@ type RowProps = {
   onClick?: () => void
 }
 
-function Row({
+export function Row({
   icon,
   tone,
   label,

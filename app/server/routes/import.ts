@@ -1,5 +1,5 @@
 import { inArray, isNotNull, sql } from 'drizzle-orm'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { type ImportKnownResponse, type ImportPhotosResponse, importPhotosBody } from '../../shared/api'
 import { SUBJECTS, subjectsFromFolder } from '../../shared/catalog'
@@ -27,13 +27,31 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
   return diff === 0
 }
 
-/** Seul le script d'import, qui connaît IMPORT_TOKEN, peut envoyer des photos. */
-const requireImportToken = createMiddleware<AppEnv>(async (c, next) => {
+/** Le script d'import, qui connaît IMPORT_TOKEN. */
+async function hasImportToken(c: Context<AppEnv>): Promise<boolean> {
   const token = c.env.IMPORT_TOKEN
-  if (!token) return c.json({ error: 'Import not configured' }, 503)
+  if (!token) return false
   const header = c.req.header('Authorization') ?? ''
   const given = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : ''
-  if (!given || !(await sameSecret(given, token))) return c.json({ error: 'Unauthorized' }, 401)
+  return Boolean(given) && (await sameSecret(given, token))
+}
+
+/**
+ * Envoyer des photos : le script avec sa clé, ou un compte connecté depuis l'app sur
+ * l'ordinateur (ticket n°14). Jamais la démonstration publique.
+ */
+const requireImporter = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.get('viewer')?.kind === 'member') return next()
+  if (await hasImportToken(c)) return next()
+  if (!c.env.IMPORT_TOKEN && c.req.header('Authorization'))
+    return c.json({ error: 'Import not configured' }, 503)
+  return c.json({ error: 'Unauthorized' }, 401)
+})
+
+/** Tout effacer puis restaurer une sauvegarde : seulement le script, avec sa clé. */
+const requireImportToken = createMiddleware<AppEnv>(async (c, next) => {
+  if (!c.env.IMPORT_TOKEN) return c.json({ error: 'Import not configured' }, 503)
+  if (!(await hasImportToken(c))) return c.json({ error: 'Unauthorized' }, 401)
   return next()
 })
 
@@ -43,10 +61,11 @@ function randomRank(): number {
 }
 
 export const importRoutes = new Hono<AppEnv>()
-importRoutes.use('*', requireImportToken)
 
 /** Restauration d'une sauvegarde (ticket n°27), réservée au script sur l'ordinateur. */
+importRoutes.use('/restore/*', requireImportToken)
 importRoutes.route('/restore', restoreRoutes)
+importRoutes.use('*', requireImporter)
 
 /** Met à jour les sujets de la liste de départ (à appeler au début de chaque import). */
 importRoutes.post('/catalog', async (c) => {

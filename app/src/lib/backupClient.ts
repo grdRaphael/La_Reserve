@@ -2,11 +2,11 @@ import type { BackupInfo, BackupTable, ExportPage } from '../../shared/backup'
 import { apiGet } from './api'
 import { backupDue, backupName, backupToCsv, collectBackup, gzipJson } from './exportData'
 
-const fetchPage = (table: BackupTable, after: number) =>
+export const fetchPage = (table: BackupTable, after: number) =>
   apiGet<ExportPage>(`/api/export/${table}?after=${after}&limit=500`)
 
 /** Propose un fichier au téléchargement (export manuel). */
-function download(blob: Blob, filename: string) {
+export function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

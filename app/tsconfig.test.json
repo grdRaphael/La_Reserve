@@ -44,6 +44,13 @@
     "src/lib/fluentEmoji.ts",
     "src/lib/handLayout.ts",
     "src/lib/home.ts",
-    "src/lib/shortcuts.ts"
+    "src/lib/shortcuts.ts",
+    "src/lib/import/scan.ts",
+    "src/lib/import/exif.ts",
+    "src/lib/import/measure.ts",
+    "src/lib/import/bursts.ts",
+    "src/lib/lightroom/xmp.ts",
+    "src/lib/lightroom/folder.ts",
+    "src/lib/lightroom/zip.ts"
   ]
 }

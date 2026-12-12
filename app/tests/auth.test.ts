@@ -140,6 +140,19 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
     expect((await api.request('/api/import/photos')).status).toBe(401)
   })
 
+  it('laisse un compte connecté importer depuis l’app, mais pas tout effacer (ticket n°14)', async () => {
+    const api = await productionApi()
+    const cookie = sessionCookie(await api.login('julie', PASSWORD))
+    expect((await api.request('/api/import/photos', { headers: { Cookie: cookie } })).status).toBe(200)
+    const catalog = await api.json('POST', '/api/import/catalog', {}, { Cookie: cookie })
+    expect(catalog.status).toBe(200)
+    const wipe = await api.request('/api/import/restore/wipe', {
+      method: 'POST',
+      headers: { Cookie: cookie },
+    })
+    expect(wipe.status).toBe(401)
+  })
+
   it('ouvre la démonstration sur la préversion, sans import', async () => {
     const api = createTestApi({ APP_ENV: 'preview', PUBLIC_DEMO: 'true' })
     const me = await api.request('/api/me')

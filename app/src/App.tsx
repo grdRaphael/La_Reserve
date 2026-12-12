@@ -4,23 +4,29 @@ import { ApiError, apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
 import { SIGNED_OUT_EVENT } from './lib/signIn'
 import { Home } from './screens/Home'
+import { ImportScreen } from './screens/ImportScreen'
+import { LightroomScreen } from './screens/LightroomScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { SortScreen } from './screens/SortScreen'
 import { TrashScreen } from './screens/TrashScreen'
 import { LibraryScreen } from './screens/wheel/Library'
 
-type Screen = 'home' | 'sort' | 'trash' | 'wheel'
+type Screen = 'home' | 'sort' | 'trash' | 'wheel' | 'import' | 'lightroom'
 
 const PATHS: Record<Screen, string> = {
   home: '/',
   sort: '/tri',
   trash: '/corbeille',
   wheel: '/roue',
+  import: '/import',
+  lightroom: '/lightroom',
 }
 
 function screenFromPath(path: string): Screen {
   // « /defile » : ancienne adresse de l'écran (ticket n°15), redirigée vers le tri.
   if (path === PATHS.trash) return 'trash'
+  if (path === PATHS.import) return 'import'
+  if (path === PATHS.lightroom) return 'lightroom'
   // Anciennes pages regroupées dans « Dossiers et tags » : la liste de « Ma roue », et « Tous les tags ».
   if (path === PATHS.wheel || path === '/roue/liste' || path === '/tags') return 'wheel'
   return path === PATHS.sort || path === '/defile' ? 'sort' : 'home'
@@ -85,5 +91,7 @@ export function App() {
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
   if (screen === 'trash') return <TrashScreen onClose={back} />
   if (screen === 'wheel') return <LibraryScreen onClose={back} />
+  if (screen === 'import') return <ImportScreen onClose={back} onStart={() => go('sort')} />
+  if (screen === 'lightroom') return <LightroomScreen onClose={back} />
   return <Home onStart={() => go('sort')} onOpen={go} />
 }

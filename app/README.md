@@ -44,7 +44,7 @@ la base n'en garde que l'empreinte, comme pour les codes d'invitation (`server/a
 | Qui                    | Comment                                    | Droits                             |
 | ---------------------- | ------------------------------------------ | ---------------------------------- |
 | Les comptes            | Identifiant et mot de passe                | Tout, import compris               |
-| Le script d'import     | `IMPORT_TOKEN`                             | `/api/import/*` seulement          |
+| Le script d'import     | `IMPORT_TOKEN`                             | `/api/import/*`, restauration      |
 | Visiteurs du portfolio | Préversion, sans connexion (`PUBLIC_DEMO`) | Démo : photos de test, sans import |
 
 Mot de passe oublié : l'administrateur envoie un lien (Réglages → Comptes, usage unique, 24 h),
@@ -82,6 +82,20 @@ Pour changer la base :
 
 La vérification GitHub (`npm run db:check`) échoue si le schéma a changé sans migration.
 
+## Import et export Lightroom depuis l'app (tickets n°14, 47 et 48)
+
+Sur l'ordinateur, dans Chrome ou Edge : Réglages → Sur l'ordinateur.
+
+- **Importer des photos** : on choisit le dossier des originaux ; l'app regroupe les paires
+  CR3 + JPG, lit les métadonnées, réduit les images dans le navigateur (fils séparés, WebP
+  2 560 px et 400 px), calcule netteté, empreinte et rafales comme le script Python (mêmes
+  identifiants, même réduction de Pillow), puis envoie les nouvelles photos seulement
+  (`src/lib/import/`). Les originaux ne sont ni modifiés ni envoyés.
+- **Exporter pour Lightroom** : un fichier `.xmp` par photo triée en RAW (étoiles, drapeau
+  retenue ou rejetée `xmpDM:pick`, mots-clés sous « La Réserve »), écrit à côté des originaux
+  après un aperçu, ou copié avec une sélection d'originaux, ou téléchargé en zip
+  (`src/lib/lightroom/`). Un `.xmp` où Lightroom a écrit des réglages n'est jamais remplacé.
+
 ## API
 
 Les formes des requêtes et des réponses sont partagées entre l'API et l'app dans
@@ -96,10 +110,13 @@ Les formes des requêtes et des réponses sont partagées entre l'API et l'app d
 | `POST /api/tags`           | Créer un tag pendant le tri (renvoie l'existant s'il existe déjà)        |
 | `POST /api/events`         | Gestes du tri ; un geste renvoyé deux fois n'est appliqué qu'une fois    |
 | `GET /api/progress`        | Photos par état, sujets, paliers, tokens                                 |
-| `POST /api/import/catalog` | Script d'import : met à jour la liste des sujets                         |
-| `GET /api/import/photos`   | Script d'import : photos déjà en ligne                                   |
-| `POST /api/import/photos`  | Script d'import : crée ou met à jour 100 fiches au plus                  |
-| `PUT /api/import/files/…`  | Script d'import : envoie une image dans R2                               |
+| `POST /api/import/catalog` | Import : met à jour la liste des sujets                                  |
+| `GET /api/import/photos`   | Import : photos déjà en ligne                                            |
+| `POST /api/import/photos`  | Import : crée ou met à jour 100 fiches au plus                           |
+| `PUT /api/import/files/…`  | Import : envoie une image dans R2                                        |
+
+Les routes `/api/import/*` acceptent un compte connecté (import depuis l'app) ou la clé du script.
+La restauration d'une sauvegarde (`/api/import/restore/*`) reste réservée à la clé du script.
 
 Secrets (dans `.dev.vars` en local, jamais dans le dépôt ; en ligne avec `wrangler secret put`) :
 

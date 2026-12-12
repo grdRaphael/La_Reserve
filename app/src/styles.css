@@ -6490,3 +6490,65 @@ body:has(.library) .wheel-edit-toast {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* ── Import et export Lightroom (tickets n°14, 47 et 48) ─────────────────── */
+.import-progress {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.import-numbers {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.import-numbers strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.import-progress progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.import-progress progress::-webkit-progress-bar {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.import-progress progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: #fff;
+  transition: width 0.3s ease;
+}
+
+.import-progress progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: #fff;
+}
+
+.import-current {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.45);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-warning {
+  margin: 0;
+  font-size: 13px;
+  color: #ff9f0a;
+}

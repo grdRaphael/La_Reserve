@@ -355,3 +355,46 @@ export function ShareIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** Importer : une flèche qui monte vers le nuage. */
+export function UploadIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 21V9M7 14l5-5 5 5" />
+      <path d="M5 17.5A4.5 4.5 0 0 1 6.3 8.7 6 6 0 0 1 17.7 9 4 4 0 0 1 19 17" />
+    </Svg>
+  )
+}
+
+/** Des photos : un cadre avec une montagne et un soleil. */
+export function PhotoIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m21 16-5-5-8 9" />
+    </Svg>
+  )
+}
+
+/** Lightroom : un réglage de retouche, trois curseurs. */
+export function DevelopIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h3M11 12h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </Svg>
+  )
+}
+
+/** Copier : deux feuilles décalées. */
+export function CopyIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="8" y="8" width="13" height="13" rx="2.5" />
+      <path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8" />
+    </Svg>
+  )
+}

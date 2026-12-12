@@ -63,7 +63,8 @@ beforeEach(() => {
 })
 
 describe('import (script sur l’ordinateur)', () => {
-  it('refuse tout appel sans le jeton du script', async () => {
+  it('refuse tout appel sans le jeton du script ni compte connecté', async () => {
+    api = createTestApi({ APP_ENV: 'preview' })
     const res = await api.json('POST', '/api/import/photos', { photos: [importPhoto(1)] })
     expect(res.status).toBe(401)
     const wrong = await api.json('POST', '/api/import/catalog', {}, { Authorization: 'Bearer faux' })
@@ -71,7 +72,7 @@ describe('import (script sur l’ordinateur)', () => {
   })
 
   it('reste fermé tant que le jeton n’est pas réglé sur le serveur', async () => {
-    api = createTestApi({ IMPORT_TOKEN: undefined })
+    api = createTestApi({ APP_ENV: 'preview', IMPORT_TOKEN: undefined })
     const res = await api.json('POST', '/api/import/catalog', {}, api.asImporter)
     expect(res.status).toBe(503)
   })
