@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { SESSION_COOKIE, SESSION_MS, sha256 } from '../server/auth'
 import { hashPassword } from '../server/password'
 import { lockDuration, MAX_FAILED_LOGINS } from '../server/routes/auth'
-import type { AuthStatusResponse, InviteResponse, LoginError, MeResponse } from '../shared/me'
+import type {
+  AccountsResponse,
+  AuthStatusResponse,
+  InviteResponse,
+  LoginError,
+  MeResponse,
+  ResetInfoResponse,
+} from '../shared/me'
 import { createTestApi } from './fake-cloudflare'
 
 const PASSWORD = 'un-long-mot-de-passe'
@@ -273,5 +280,101 @@ describe('création de compte avec invitation (ticket n°11)', () => {
     const api = createTestApi({ APP_ENV: 'preview', PUBLIC_DEMO: 'true' })
     expect((await signup(api, { username: 'visiteur', password: 'mot-de-passe-long' })).status).toBe(404)
     expect((await api.json('POST', '/api/auth/login', { username: 'x', password: 'y' })).status).toBe(404)
+  })
+})
+
+describe('réinitialisation du mot de passe par l’administrateur (ticket n°11)', () => {
+  /** Un administrateur et un membre invité, chacun connecté. */
+  async function twoAccounts() {
+    const api = createTestApi({ APP_ENV: 'production' })
+    const admin = sessionCookie(
+      await api.json('POST', '/api/auth/signup', { username: 'raphael', password: 'mot-de-passe-long' }),
+    )
+    const { code } = (await (
+      await api.request('/api/invites', { method: 'POST', headers: { Cookie: admin } })
+    ).json()) as InviteResponse
+    const member = sessionCookie(
+      await api.json('POST', '/api/auth/signup', {
+        username: 'amie',
+        password: 'ancien-mot-de-passe',
+        inviteCode: code,
+      }),
+    )
+    const resetFor = async (username: string, cookie = admin) =>
+      api.request(`/api/accounts/${username}/reset`, { method: 'POST', headers: { Cookie: cookie } })
+    return { api, admin, member, resetFor }
+  }
+
+  it('liste les comptes pour l’administrateur seulement', async () => {
+    const { api, admin, member } = await twoAccounts()
+    const res = await api.request('/api/accounts', { headers: { Cookie: admin } })
+    expect(((await res.json()) as AccountsResponse).accounts).toEqual([
+      { username: 'raphael', role: 'admin' },
+      { username: 'amie', role: 'member' },
+    ])
+    expect((await api.request('/api/accounts', { headers: { Cookie: member } })).status).toBe(403)
+    expect((await api.request('/api/accounts')).status).toBe(401)
+  })
+
+  it('change le mot de passe avec le lien, une seule fois, et déconnecte les autres appareils', async () => {
+    const { api, member, resetFor } = await twoAccounts()
+    const { code } = (await (await resetFor('amie')).json()) as InviteResponse
+
+    const info = await api.request(`/api/auth/reset?code=${encodeURIComponent(code)}`)
+    expect((await info.json()) as ResetInfoResponse).toEqual({ username: 'amie' })
+
+    const res = await api.json('POST', '/api/auth/reset', { code, password: 'nouveau-mot-de-passe' })
+    expect(res.status).toBe(200)
+    const me = await api.request('/api/me', { headers: { Cookie: sessionCookie(res) } })
+    expect(((await me.json()) as MeResponse).username).toBe('amie')
+
+    // L'ancienne session est fermée, l'ancien mot de passe ne marche plus, le nouveau oui.
+    expect((await api.request('/api/me', { headers: { Cookie: member } })).status).toBe(401)
+    expect(
+      (await api.json('POST', '/api/auth/login', { username: 'amie', password: 'ancien-mot-de-passe' }))
+        .status,
+    ).toBe(401)
+    expect(
+      (await api.json('POST', '/api/auth/login', { username: 'amie', password: 'nouveau-mot-de-passe' }))
+        .status,
+    ).toBe(200)
+
+    // Le lien a servi : il ne marche plus.
+    expect((await api.request(`/api/auth/reset?code=${code}`)).status).toBe(404)
+    expect((await api.json('POST', '/api/auth/reset', { code, password: 'encore-un-autre' })).status).toBe(
+      403,
+    )
+  })
+
+  it('débloque un compte bloqué après trop d’erreurs', async () => {
+    const { api, resetFor } = await twoAccounts()
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++)
+      await api.json('POST', '/api/auth/login', { username: 'amie', password: `faux-${i}` })
+    const { code } = (await (await resetFor('amie')).json()) as InviteResponse
+    await api.json('POST', '/api/auth/reset', { code, password: 'nouveau-mot-de-passe' })
+    expect(
+      (await api.json('POST', '/api/auth/login', { username: 'amie', password: 'nouveau-mot-de-passe' }))
+        .status,
+    ).toBe(200)
+  })
+
+  it('refuse un lien expiré, inventé, ou un mot de passe trop court', async () => {
+    const { api, resetFor } = await twoAccounts()
+    const { code } = (await (await resetFor('amie')).json()) as InviteResponse
+    expect((await api.json('POST', '/api/auth/reset', { code, password: 'court' })).status).toBe(400)
+    expect(
+      (await api.json('POST', '/api/auth/reset', { code: 'AAAAA-BBBBB', password: 'nouveau-mot-de-passe' }))
+        .status,
+    ).toBe(403)
+    api.sqlite.prepare('UPDATE password_reset SET expires_at = ?').run(Date.now() - 1000)
+    expect(
+      (await api.json('POST', '/api/auth/reset', { code, password: 'nouveau-mot-de-passe' })).status,
+    ).toBe(403)
+  })
+
+  it('ne laisse créer un lien qu’à l’administrateur, pour un compte qui existe', async () => {
+    const { member, resetFor } = await twoAccounts()
+    expect((await resetFor('raphael', member)).status).toBe(403)
+    expect((await resetFor('personne')).status).toBe(404)
   })
 })

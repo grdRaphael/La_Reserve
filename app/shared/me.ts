@@ -21,3 +21,9 @@ export type AuthStatusResponse = {
 
 /** Réponse de POST /api/invites : le code, à donner à la personne invitée. */
 export type InviteResponse = { code: string; expiresAt: number }
+
+/** Réponse de GET /api/accounts (administrateur). */
+export type AccountsResponse = { accounts: { username: string; role: 'admin' | 'member' }[] }
+
+/** Réponse de GET /api/auth/reset : le compte dont on choisit le nouveau mot de passe. */
+export type ResetInfoResponse = { username: string }

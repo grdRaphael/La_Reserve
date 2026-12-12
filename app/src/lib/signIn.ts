@@ -1,4 +1,10 @@
-import type { AuthStatusResponse, InviteResponse, LoginError } from '../../shared/me'
+import type {
+  AccountsResponse,
+  AuthStatusResponse,
+  InviteResponse,
+  LoginError,
+  ResetInfoResponse,
+} from '../../shared/me'
 
 /** Événement lancé quand l'API répond « pas connecté » : l'app affiche alors l'écran de connexion. */
 export const SIGNED_OUT_EVENT = 'reserve:signed-out'
@@ -100,6 +106,50 @@ export async function createInvite(): Promise<InviteResponse & { link: string }>
   const invite = (await res.json()) as InviteResponse
   const link = `${window.location.origin}/?invitation=${encodeURIComponent(invite.code)}`
   return { ...invite, link }
+}
+
+/** Le compte d'un lien de réinitialisation, ou null s'il n'est plus valable. */
+export async function fetchResetInfo(code: string): Promise<ResetInfoResponse | null> {
+  try {
+    const res = await fetch(`/api/auth/reset?code=${encodeURIComponent(code)}`, { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as ResetInfoResponse) : null
+  } catch {
+    return null
+  }
+}
+
+/** Nouveau mot de passe avec un lien de réinitialisation ; connecte cet appareil. */
+export async function resetPassword(code: string, password: string): Promise<SignInResult> {
+  let res: Response
+  try {
+    res = await fetch('/api/auth/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, password }),
+    })
+  } catch {
+    return { ok: false, message: 'Pas de réseau. Vérifie la connexion et réessaie.' }
+  }
+  if (res.ok) return { ok: true }
+  if (res.status === 400) return { ok: false, message: 'Mot de passe : 10 caractères au moins.' }
+  if (res.status === 403) return { ok: false, message: 'Ce lien n’est plus valable. Demande-en un nouveau.' }
+  return { ok: false, message: 'Le serveur ne répond pas. Réessaie dans un instant.' }
+}
+
+/** Les comptes (administrateur). */
+export async function fetchAccounts(): Promise<AccountsResponse['accounts']> {
+  const res = await fetch('/api/accounts', { cache: 'no-store' })
+  if (!res.ok) throw new Error(`accounts ${res.status}`)
+  return ((await res.json()) as AccountsResponse).accounts
+}
+
+/** Lien de réinitialisation du mot de passe d'un compte (administrateur), valable 24 h. */
+export async function createResetLink(username: string): Promise<InviteResponse & { link: string }> {
+  const res = await fetch(`/api/accounts/${encodeURIComponent(username)}/reset`, { method: 'POST' })
+  if (!res.ok) throw new Error(`reset ${res.status}`)
+  const reset = (await res.json()) as InviteResponse
+  const link = `${window.location.origin}/?reinitialisation=${encodeURIComponent(reset.code)}`
+  return { ...reset, link }
 }
 
 /** Déconnexion de cet appareil, puis retour à l'écran de connexion. */

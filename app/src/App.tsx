@@ -80,7 +80,8 @@ export function App() {
   }, [go])
 
   if (signedIn === null) return null
-  if (!signedIn) return <LoginScreen />
+  // Un lien de réinitialisation s'ouvre même si l'appareil est encore connecté.
+  if (!signedIn || new URLSearchParams(window.location.search).has('reinitialisation')) return <LoginScreen />
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
   if (screen === 'trash') return <TrashScreen onClose={back} />
   if (screen === 'wheel') return <LibraryScreen onClose={back} />

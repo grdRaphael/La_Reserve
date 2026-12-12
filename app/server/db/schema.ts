@@ -316,3 +316,20 @@ export const session = sqliteTable(
   },
   (table) => [index('session_account_idx').on(table.accountId)],
 )
+
+/**
+ * Lien de réinitialisation du mot de passe : l'administrateur le crée pour un compte, la personne
+ * l'ouvre et choisit un nouveau mot de passe. Usage unique, valable 24 h, empreinte seulement.
+ */
+export const passwordReset = sqliteTable('password_reset', {
+  codeHash: text('code_hash').primaryKey(),
+  accountId: text('account_id')
+    .notNull()
+    .references(() => account.id, { onDelete: 'cascade' }),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => account.id, { onDelete: 'cascade' }),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+  createdAt: createdAt(),
+})

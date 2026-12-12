@@ -47,7 +47,9 @@ la base n'en garde que l'empreinte, comme pour les codes d'invitation (`server/a
 | Le script d'import     | `IMPORT_TOKEN`                             | `/api/import/*` seulement          |
 | Visiteurs du portfolio | Préversion, sans connexion (`PUBLIC_DEMO`) | Démo : photos de test, sans import |
 
-En secours, changer un mot de passe oublié ou débloquer un compte (le mot de passe se tape sans
+Mot de passe oublié : l'administrateur envoie un lien (Réglages → Comptes, usage unique, 24 h),
+qui débloque le compte et ferme ses sessions. Pour le compte administrateur lui-même, en secours,
+changer le mot de passe ou débloquer le compte (le mot de passe se tape sans
 s'afficher, et ferme les sessions ouvertes du compte) :
 
 ```bash

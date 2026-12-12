@@ -6,7 +6,7 @@ import type { MeResponse } from '../../../shared/me'
 import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
-import { createInvite, signOut } from '../../lib/signIn'
+import { createInvite, createResetLink, fetchAccounts, signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
@@ -514,11 +514,95 @@ function AccountGroup() {
         <Row icon={<LogoutIcon />} tone="red" label="Se déconnecter" onClick={() => void signOut()} />
       </Group>
       {me.isAdmin && <InviteGroup />}
+      {me.isAdmin && <AccountsGroup self={me.username} />}
     </>
   )
 }
 
 type Invitation = { code: string; link: string; expiresAt: number }
+
+/** Partage un lien (feuille de partage de l'iPhone, sinon copie). Vrai si le lien a été copié. */
+async function shareLink(text: string, link: string): Promise<boolean> {
+  if (navigator.share) {
+    // Annuler le partage n'est pas une erreur.
+    await navigator.share({ title: 'La Réserve', text, url: link }).catch(() => undefined)
+    return false
+  }
+  await navigator.clipboard.writeText(`${text}\n${link}`)
+  return true
+}
+
+/**
+ * Les autres comptes (administrateur) : un mot de passe oublié se remplace par un lien à usage
+ * unique, valable 24 h, que la personne ouvre pour choisir elle-même un nouveau mot de passe.
+ */
+function AccountsGroup({ self }: { self: string | null }) {
+  const [accounts, setAccounts] = useState<{ username: string; role: string }[] | null>(null)
+  const [reset, setReset] = useState<(Invitation & { username: string }) | null>(null)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'copied'>('idle')
+
+  useEffect(() => {
+    let live = true
+    fetchAccounts()
+      .then((list) => live && setAccounts(list.filter((item) => item.username !== self)))
+      .catch(() => live && setAccounts([]))
+    return () => {
+      live = false
+    }
+  }, [self])
+
+  const create = async (username: string) => {
+    setState('busy')
+    try {
+      setReset({ ...(await createResetLink(username)), username })
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+
+  if (!accounts || accounts.length === 0) return null
+  const footer =
+    state === 'failed'
+      ? 'Le lien n’a pas pu être créé. Vérifie la connexion et réessaie.'
+      : state === 'copied'
+        ? 'Lien copié : colle-le dans un message.'
+        : reset
+          ? `Valable une seule fois, pendant 24 h. ${reset.username} choisira son nouveau mot de passe.`
+          : 'Mot de passe oublié ? Envoie un lien pour en choisir un nouveau.'
+
+  return (
+    <Group title="Comptes" footer={footer}>
+      {accounts.map((item) =>
+        reset?.username === item.username ? (
+          <Row
+            key={item.username}
+            icon={<ShareIcon />}
+            tone="blue"
+            label={`Envoyer le lien à ${item.username}`}
+            detail="Pour choisir un nouveau mot de passe"
+            onClick={() =>
+              void shareLink(
+                `Ton lien pour choisir un nouveau mot de passe sur La Réserve (valable 24 h) :`,
+                reset.link,
+              ).then((copied) => copied && setState('copied'))
+            }
+          />
+        ) : (
+          <Row
+            key={item.username}
+            icon={<UserIcon />}
+            tone="gray"
+            label={item.username}
+            detail="Réinitialiser le mot de passe"
+            disabled={state === 'busy'}
+            onClick={() => void create(item.username)}
+          />
+        ),
+      )}
+    </Group>
+  )
+}
 
 /** Inviter quelqu'un à créer son compte (administrateur) : un code à usage unique, et son lien. */
 function InviteGroup() {
@@ -537,13 +621,7 @@ function InviteGroup() {
 
   const share = async (current: Invitation) => {
     const text = `Ton invitation pour La Réserve : ouvre ce lien et crée ton compte (code ${current.code}).`
-    if (navigator.share) {
-      // Annuler le partage n'est pas une erreur.
-      await navigator.share({ title: 'La Réserve', text, url: current.link }).catch(() => undefined)
-      return
-    }
-    await navigator.clipboard.writeText(`${text}\n${current.link}`)
-    setState('copied')
+    if (await shareLink(text, current.link)) setState('copied')
   }
 
   const until = invitation

@@ -1,10 +1,11 @@
-import { and, count, eq, gt, isNull } from 'drizzle-orm'
+import { and, asc, count, eq, gt, isNull } from 'drizzle-orm'
+import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import type { AuthStatusResponse, InviteResponse } from '../../shared/me'
+import type { AccountsResponse, AuthStatusResponse, InviteResponse, ResetInfoResponse } from '../../shared/me'
 import { closeSession, openSession, sha256 } from '../auth'
 import { getDb } from '../db/client'
-import { account, invite } from '../db/schema'
+import { account, invite, passwordReset, session } from '../db/schema'
 import type { AppEnv } from '../env'
 import { INVITE_MS, newInviteCode, normalizeInviteCode } from '../invites'
 import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from '../password'
@@ -154,24 +155,129 @@ authRoutes.post('/signup', validate('json', signupBody), async (c) => {
   return c.json({ ok: true }, 201)
 })
 
+/** L'identifiant de l'administrateur connecté, ou null (la route répond alors 403). */
+async function adminId(c: Context<AppEnv>): Promise<string | null> {
+  const viewer = c.get('viewer')
+  if (viewer.kind !== 'member' || viewer.role !== 'admin') return null
+  const [row] = await getDb(c.env.DB)
+    .select({ id: account.id })
+    .from(account)
+    .where(eq(account.username, viewer.username))
+  return row?.id ?? null
+}
+
 /** Routes de l'administrateur (connecté) : inviter quelqu'un. */
 export const inviteRoutes = new Hono<AppEnv>()
 
 inviteRoutes.post('/', async (c) => {
-  const viewer = c.get('viewer')
-  if (viewer.kind !== 'member' || viewer.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
-  const db = getDb(c.env.DB)
-  const [creator] = await db
-    .select({ id: account.id })
-    .from(account)
-    .where(eq(account.username, viewer.username))
-  if (!creator) return c.json({ error: 'Forbidden' }, 403)
-
+  const creatorId = await adminId(c)
+  if (!creatorId) return c.json({ error: 'Forbidden' }, 403)
   const code = newInviteCode()
   const expiresAt = Date.now() + INVITE_MS
-  await db
+  await getDb(c.env.DB)
     .insert(invite)
-    .values({ codeHash: await sha256(code), createdBy: creator.id, expiresAt: new Date(expiresAt) })
+    .values({ codeHash: await sha256(code), createdBy: creatorId, expiresAt: new Date(expiresAt) })
   const body: InviteResponse = { code, expiresAt }
   return c.json(body, 201, { 'Cache-Control': 'no-store' })
+})
+
+/** Un lien de réinitialisation vaut 24 h : il se transmet le jour même. */
+export const RESET_MS = 24 * 60 * 60 * 1000
+
+/** Routes de l'administrateur : les comptes, et la réinitialisation de leur mot de passe. */
+export const accountRoutes = new Hono<AppEnv>()
+
+accountRoutes.get('/', async (c) => {
+  if (!(await adminId(c))) return c.json({ error: 'Forbidden' }, 403)
+  const rows = await getDb(c.env.DB)
+    .select({ username: account.username, role: account.role })
+    .from(account)
+    .orderBy(asc(account.role), asc(account.createdAt), asc(account.username))
+  const body: AccountsResponse = { accounts: rows }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+accountRoutes.post('/:username/reset', async (c) => {
+  const creatorId = await adminId(c)
+  if (!creatorId) return c.json({ error: 'Forbidden' }, 403)
+  const db = getDb(c.env.DB)
+  const [target] = await db
+    .select({ id: account.id })
+    .from(account)
+    .where(eq(account.username, c.req.param('username').toLowerCase()))
+  if (!target) return c.json({ error: 'Not found' }, 404)
+
+  const code = newInviteCode()
+  const expiresAt = Date.now() + RESET_MS
+  await db.insert(passwordReset).values({
+    codeHash: await sha256(code),
+    accountId: target.id,
+    createdBy: creatorId,
+    expiresAt: new Date(expiresAt),
+  })
+  const body: InviteResponse = { code, expiresAt }
+  return c.json(body, 201, { 'Cache-Control': 'no-store' })
+})
+
+/** Le lien de réinitialisation encore valable pour ce code, avec son compte. */
+async function validReset(c: Context<AppEnv>, code: string) {
+  const [row] = await getDb(c.env.DB)
+    .select({ codeHash: passwordReset.codeHash, accountId: account.id, username: account.username })
+    .from(passwordReset)
+    .innerJoin(account, eq(account.id, passwordReset.accountId))
+    .where(
+      and(
+        eq(passwordReset.codeHash, await sha256(normalizeInviteCode(code))),
+        isNull(passwordReset.usedAt),
+        gt(passwordReset.expiresAt, new Date()),
+      ),
+    )
+  return row ?? null
+}
+
+/** À l'ouverture du lien : pour quel compte ? (L'iPhone met ainsi à jour le bon mot de passe.) */
+authRoutes.get('/reset', async (c) => {
+  const found = await validReset(c, c.req.query('code') ?? '')
+  if (!found) return c.json({ error: 'Lien invalide ou expiré' }, 404)
+  const body: ResetInfoResponse = { username: found.username }
+  return c.json(body, 200, { 'Cache-Control': 'no-store' })
+})
+
+const resetBody = z.object({
+  code: z.string().min(1).max(32),
+  password: z.string().min(MIN_PASSWORD_LENGTH).max(256),
+})
+
+/**
+ * Nouveau mot de passe avec un lien de réinitialisation. Débloque le compte, ferme toutes ses
+ * sessions (un éventuel voleur est déconnecté), puis connecte cet appareil.
+ */
+authRoutes.post('/reset', validate('json', resetBody), async (c) => {
+  const { code, password } = c.req.valid('json')
+  const found = await validReset(c, code)
+  if (!found) return c.json({ error: 'Lien invalide ou expiré' }, 403)
+  const db = getDb(c.env.DB)
+
+  // Le lien ne sert qu'une fois, même s'il est ouvert deux fois au même instant.
+  const used = await db
+    .update(passwordReset)
+    .set({ usedAt: new Date() })
+    .where(and(eq(passwordReset.codeHash, found.codeHash), isNull(passwordReset.usedAt)))
+    .run()
+  if (used.meta.changes !== 1) return c.json({ error: 'Lien invalide ou expiré' }, 403)
+
+  const { hash, salt, iterations } = await hashPassword(password)
+  await db
+    .update(account)
+    .set({
+      passwordHash: hash,
+      passwordSalt: salt,
+      passwordIterations: iterations,
+      failedLogins: 0,
+      lockedUntil: null,
+    })
+    .where(eq(account.id, found.accountId))
+  await db.delete(session).where(eq(session.accountId, found.accountId))
+  await openSession(c, found.accountId)
+  return c.json({ ok: true })
 })

@@ -4,7 +4,7 @@ import type { MeResponse } from '../shared/me'
 import { requireLogin } from './auth'
 import type { AppEnv } from './env'
 import { aiRoutes } from './routes/ai'
-import { authRoutes, inviteRoutes } from './routes/auth'
+import { accountRoutes, authRoutes, inviteRoutes } from './routes/auth'
 import { backupRoutes } from './routes/backup'
 import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
@@ -24,6 +24,7 @@ export function createApp() {
   app.use('*', requireLogin())
   app.route('/auth', authRoutes)
   app.route('/invites', inviteRoutes)
+  app.route('/accounts', accountRoutes)
 
   /** Vérifie que l'API, la base de données et l'espace photos répondent. */
   app.get('/health', async (c) => {
