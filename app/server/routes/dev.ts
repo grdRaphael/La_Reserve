@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { BurstPhotosResponse, TestBurstsResponse } from '../../shared/api'
 import { getDb } from '../db/client'
 import type { AppEnv } from '../env'
+import { regroup } from '../groups'
 import { signImageUrl } from '../images'
 import { burstPhotos } from './photos'
 
@@ -36,9 +37,6 @@ devRoutes.post('/recycle', async (c) => {
   return c.json({ recycled: results[0]?.meta.changes ?? 0 }, 200, { 'Cache-Control': 'no-store' })
 })
 
-/** Deux photos du même dossier prises à moins de 3 s d'écart : une rafale pour le mode test. */
-const TEST_BURST_GAP_MS = 3000
-
 /**
  * Mode test (demande du 12/12) : toutes les rafales qu'on peut essayer, avec leur nombre de
  * photos (2, 3, 4…), pour choisir laquelle tester. Triées ou non : on les remet à trier au choix.
@@ -48,7 +46,7 @@ devRoutes.get('/bursts', async (c) => {
   const secret = c.env.IMAGE_SIGNING_KEY
   if (!secret) return c.json({ error: 'Images not configured' }, 503)
   const db = c.env.DB
-  await groupTestBursts(db)
+  await regroup(db)
   const { results } = await db
     .prepare(
       `select p.burst_id as burstId, count(*) as count, min(p.folder) as folder,
@@ -73,11 +71,8 @@ devRoutes.get('/bursts', async (c) => {
 /**
  * Mode test, « Photos similaires » (demandes du 11 et du 12/12) : la rafale choisie (`id`),
  * sinon la suivante après `after` dans l'ordre de prise de vue, repart à trier, pour pouvoir
- * essayer la comparaison sur des rafales différentes, même déjà triées.
- *
- * La détection de l'import ne trouve pour l'instant que le guépard : ici, les photos d'un même
- * dossier prises à moins de 3 s d'écart forment aussi une rafale de test (coucher de soleil,
- * lion qui marche…). Les rafales déjà trouvées par l'import ne sont pas touchées.
+ * essayer la comparaison sur des rafales différentes, même déjà triées. Les rafales et séries
+ * sont d'abord recalculées avec la règle de l'import (shared/groups.ts).
  */
 devRoutes.post('/burst', async (c) => {
   if (c.env.ENDLESS_SORT !== 'true') return c.json({ error: 'Not available' }, 404)
@@ -87,7 +82,7 @@ devRoutes.post('/burst', async (c) => {
   const after = c.req.query('after') ?? ''
   const chosen = c.req.query('id')
 
-  await groupTestBursts(db)
+  await regroup(db)
   const { results: bursts } = await db
     .prepare(
       `select burst_id as burstId from photo where burst_id is not null
@@ -117,32 +112,3 @@ devRoutes.post('/burst', async (c) => {
   const body: BurstPhotosResponse = { photos: await burstPhotos(getDb(db), next.burstId, secret) }
   return c.json(body, 200, { 'Cache-Control': 'no-store' })
 })
-
-/** Regroupe en rafales de test les photos sans rafale prises à moins de 3 s d'écart. */
-async function groupTestBursts(db: D1Database): Promise<void> {
-  const { results: rows } = await db
-    .prepare(
-      `select id, folder, taken_at as takenAt, burst_id as burstId from photo
-       where taken_at is not null order by folder, taken_at, id`,
-    )
-    .all<{ id: string; folder: string; takenAt: string; burstId: string | null }>()
-  const groups: (typeof rows)[] = []
-  let previous: (typeof rows)[number] | null = null
-  for (const row of rows) {
-    const close =
-      previous !== null &&
-      previous.folder === row.folder &&
-      Date.parse(row.takenAt) - Date.parse(previous.takenAt) <= TEST_BURST_GAP_MS
-    if (close) groups.at(-1)?.push(row)
-    else groups.push([row])
-    previous = row
-  }
-  const updates = groups
-    .filter((group) => group.length >= 2 && group.every((row) => row.burstId === null))
-    .flatMap((group) =>
-      group.map((row) =>
-        db.prepare('update photo set burst_id = ?1 where id = ?2').bind(group[0]?.id, row.id),
-      ),
-    )
-  if (updates.length > 0) await db.batch(updates)
-}

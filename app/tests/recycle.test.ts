@@ -88,7 +88,8 @@ describe('mode test, « Photos similaires » (demande du 11/12)', () => {
   it('remet la plus grande rafale à trier, même déjà triée, et la renvoie', async () => {
     const api = createTestApi({ ENDLESS_SORT: 'true' })
     await sortedSample(api)
-    api.sqlite.prepare("update photo set burst_id = 'b1' where id in ('photo-0001', 'photo-0002')").run()
+    // La photo 2 prise 5 s après la 1 : les deux forment une rafale.
+    api.sqlite.prepare("update photo set taken_at = '2024-10-15T07:11:05' where id = 'photo-0002'").run()
     const response = await api.request('/api/dev/burst', { method: 'POST' })
     expect(response.status).toBe(200)
     const { photos } = (await response.json()) as BurstPhotosResponse
@@ -98,42 +99,42 @@ describe('mode test, « Photos similaires » (demande du 11/12)', () => {
     expect(count(api, 'select count(*) as n from photo_tag')).toBe(0)
   })
 
-  it('passe à la rafale suivante à chaque appui, en regroupant les photos prises à moins de 3 s', async () => {
-    const api = createTestApi({ ENDLESS_SORT: 'true' })
+  /** Deux groupes de l'import : 1 et 4 (10 s d'écart), puis 3, 5 et 6 (1 s d'écart). */
+  async function twoGroups(api: ReturnType<typeof createTestApi>) {
     await sortedSample(api)
-    // Une rafale de l'import (1 et 2), et deux photos sans rafale prises à 1 s d'écart (3 et 4).
-    api.sqlite.prepare("update photo set burst_id = 'b1' where id in ('photo-0001', 'photo-0002')").run()
-    const late = { ...importPhotoLike(4), takenAt: '2024-10-15T07:13:01' }
-    await api.json('POST', '/api/import/photos', { photos: [late] }, api.asImporter)
+    const at = (n: number, takenAt: string) => ({ ...importPhotoLike(n), takenAt })
+    const photos = [at(4, '2024-10-15T07:11:10'), at(5, '2024-10-15T07:13:01'), at(6, '2024-10-15T07:13:02')]
+    await api.json('POST', '/api/import/photos', { photos }, api.asImporter)
+  }
+
+  it('passe à la rafale suivante à chaque appui, dans l’ordre de prise de vue', async () => {
+    const api = createTestApi({ ENDLESS_SORT: 'true' })
+    await twoGroups(api)
     const next = async (after?: string) => {
       const response = await api.request(`/api/dev/burst${after ? `?after=${after}` : ''}`, {
         method: 'POST',
       })
       return ((await response.json()) as BurstPhotosResponse).photos.map((p) => p.id)
     }
-    expect(await next()).toEqual(['photo-0001', 'photo-0002'])
-    expect(await next('b1')).toEqual(['photo-0003', 'photo-0004'])
-    expect(await next('photo-0003')).toEqual(['photo-0001', 'photo-0002'])
+    expect(await next()).toEqual(['photo-0001', 'photo-0004'])
+    expect(await next('photo-0001')).toEqual(['photo-0003', 'photo-0005', 'photo-0006'])
+    expect(await next('photo-0003')).toEqual(['photo-0001', 'photo-0004'])
   })
 
   it('liste les rafales à essayer avec leur nombre de photos, et amène celle choisie', async () => {
     const api = createTestApi({ ENDLESS_SORT: 'true' })
-    await sortedSample(api)
-    api.sqlite.prepare("update photo set burst_id = 'b1' where id in ('photo-0001', 'photo-0002')").run()
-    const late = { ...importPhotoLike(4), takenAt: '2024-10-15T07:13:01' }
-    const later = { ...importPhotoLike(5), takenAt: '2024-10-15T07:13:02' }
-    await api.json('POST', '/api/import/photos', { photos: [late, later] }, api.asImporter)
+    await twoGroups(api)
     const listed = await api.request('/api/dev/bursts')
     expect(listed.status).toBe(200)
     const { bursts } = (await listed.json()) as TestBurstsResponse
     expect(bursts.map((b) => [b.burstId, b.count])).toEqual([
-      ['b1', 2],
+      ['photo-0001', 2],
       ['photo-0003', 3],
     ])
     expect(bursts[0]?.thumbUrl).toContain('/img/')
     const chosen = await api.request('/api/dev/burst?id=photo-0003', { method: 'POST' })
     const { photos } = (await chosen.json()) as BurstPhotosResponse
-    expect(photos.map((p) => p.id)).toEqual(['photo-0003', 'photo-0004', 'photo-0005'])
+    expect(photos.map((p) => p.id)).toEqual(['photo-0003', 'photo-0005', 'photo-0006'])
   })
 
   it("n'existe pas sans le réglage", async () => {

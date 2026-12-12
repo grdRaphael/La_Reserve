@@ -166,14 +166,14 @@ describe('import (script sur l’ordinateur)', () => {
 })
 
 describe('rafales (ticket n°34)', () => {
-  /** Une rafale de 3 photos (prises à une seconde d'écart) et une photo seule. */
+  /** Une rafale de 3 photos (prises à une seconde d'écart) et une photo seule, bien plus tard. */
   async function seedBurst() {
     await api.json('POST', '/api/import/catalog', {}, api.asImporter)
     const photos = [
-      importPhoto(1, { burstId: 'b1', takenAt: '2024-10-15T07:12:02' }),
-      importPhoto(2, { burstId: 'b1', takenAt: '2024-10-15T07:12:00' }),
-      importPhoto(3, { burstId: 'b1', takenAt: '2024-10-15T07:12:01' }),
-      importPhoto(4),
+      importPhoto(1, { takenAt: '2024-10-15T07:12:02' }),
+      importPhoto(2, { takenAt: '2024-10-15T07:12:00' }),
+      importPhoto(3, { takenAt: '2024-10-15T07:12:01' }),
+      importPhoto(4, { takenAt: '2024-10-15T08:00:00' }),
     ]
     await api.json('POST', '/api/import/photos', { photos }, api.asImporter)
   }
@@ -185,10 +185,44 @@ describe('rafales (ticket n°34)', () => {
     expect(sizes).toEqual({ 'photo-0001': 3, 'photo-0002': 3, 'photo-0003': 3, 'photo-0004': 1 })
   })
 
+  it('regroupe les photos d’une même scène à l’import, même envoyées en plusieurs fois', async () => {
+    await api.json('POST', '/api/import/catalog', {}, api.asImporter)
+    const send = (photos: ImportPhoto[]) => api.json('POST', '/api/import/photos', { photos }, api.asImporter)
+    const groups = () =>
+      Object.fromEntries(
+        api.sqlite
+          .prepare('select id, burst_id as burstId from photo order by id')
+          .all()
+          .map((row) => [(row as { id: string }).id, (row as { burstId: string | null }).burstId]),
+      )
+    // Le groupe envoyé par l'import est ignoré : c'est le serveur qui décide.
+    await send([
+      importPhoto(1, { takenAt: '2024-10-15T07:12:00', burstId: 'faux' }),
+      importPhoto(2, { takenAt: '2024-10-15T07:12:25' }),
+    ])
+    // Plus tard, une photo du même moment arrive, et une autre 40 s après : seule la première rejoint.
+    await send([
+      importPhoto(3, { takenAt: '2024-10-15T07:12:50' }),
+      importPhoto(4, { takenAt: '2024-10-15T07:13:30' }),
+    ])
+    expect(groups()).toEqual({
+      'photo-0001': 'photo-0001',
+      'photo-0002': 'photo-0001',
+      'photo-0003': 'photo-0001',
+      'photo-0004': null,
+    })
+    // Recalcul de toute la réserve sans rien réimporter, par exemple après un changement de règle.
+    api.sqlite.prepare("update photo set burst_id = 'ancien'").run()
+    const res = await api.json('POST', '/api/import/regroup', {}, api.asImporter)
+    expect(await res.json()).toEqual({ grouped: 3 })
+    expect(groups()['photo-0004']).toBeNull()
+    expect(groups()['photo-0003']).toBe('photo-0001')
+  })
+
   it('donne les photos de la rafale encore à trier, dans l’ordre de prise de vue', async () => {
     await seedBurst()
     await send(sortEvent({ type: 'photo.reject', photoId: 'photo-0003' }))
-    const res = await api.request('/api/photos/burst/b1')
+    const res = await api.request('/api/photos/burst/photo-0002')
     expect(res.status).toBe(200)
     const { photos } = (await res.json()) as BurstPhotosResponse
     expect(photos.map((p) => p.id)).toEqual(['photo-0002', 'photo-0001'])

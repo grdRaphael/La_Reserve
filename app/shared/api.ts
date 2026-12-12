@@ -265,5 +265,7 @@ export type ImportPhoto = z.input<typeof importPhoto>
 export const importPhotosBody = z.object({ photos: z.array(importPhoto).min(1).max(100) })
 
 export type ImportPhotosResponse = { created: number; updated: number }
+/** Nombre de photos qui font partie d'une rafale ou d'une série. */
+export type ImportRegroupResponse = { grouped: number }
 
 export type ImportKnownResponse = { photos: { id: string; sourcePath: string; hasHd: boolean }[] }

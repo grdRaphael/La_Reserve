@@ -11,7 +11,8 @@ Prépare les photos du disque dur et les envoie dans l'app (ticket n°14).
 3. Crée une **version d'affichage** (2 560 px, WebP, ~0,4 Mo) et une **miniature** (400 px).
    Il part du JPG du boîtier ; un CR3 seul est décodé avec rawpy (LibRaw).
 4. Mesure la **netteté** de la zone la plus nette et calcule une **empreinte visuelle**,
-   qui sert à repérer les **rafales** (photos prises à moins de 2 s et presque identiques).
+   gardée pour plus tard. Les **rafales et séries** sont regroupées par le serveur à la
+   réception (même dossier, moins de 30 s d'écart) : le groupe calculé ici est ignoré.
 5. Envoie les images, puis la fiche de la photo. Les sujets cités dans le nom du dossier
    (« Lions Zebra ») deviennent des suggestions dans l'app.
 

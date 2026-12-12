@@ -88,9 +88,14 @@ Sur l'ordinateur, dans Chrome ou Edge : Réglages → Sur l'ordinateur.
 
 - **Importer des photos** : on choisit le dossier des originaux ; l'app regroupe les paires
   CR3 + JPG, lit les métadonnées, réduit les images dans le navigateur (fils séparés, WebP
-  2 560 px et 400 px), calcule netteté, empreinte et rafales comme le script Python (mêmes
+  2 560 px et 400 px), calcule netteté et empreinte comme le script Python (mêmes
   identifiants, même réduction de Pillow), puis envoie les nouvelles photos seulement
   (`src/lib/import/`). Les originaux ne sont ni modifiés ni envoyés.
+- **Rafales et séries** : c'est le serveur qui regroupe les photos d'une même scène
+  (`shared/groups.ts`) : même dossier, moins de 30 s entre deux photos, 2 minutes au plus par
+  groupe. L'empreinte visuelle n'y suffit pas (un recadrage la change autant qu'une autre
+  scène). Le regroupement se refait à chaque envoi, et sur toute la réserve à l'ouverture
+  d'un import (`POST /api/import/regroup`), sans rien réimporter.
 - **Exporter pour Lightroom** : un fichier `.xmp` par photo triée en RAW (étoiles, drapeau
   retenue ou rejetée `xmpDM:pick`, mots-clés sous « La Réserve »), écrit à côté des originaux
   après un aperçu, ou copié avec une sélection d'originaux, ou téléchargé en zip
@@ -113,6 +118,7 @@ Les formes des requêtes et des réponses sont partagées entre l'API et l'app d
 | `POST /api/import/catalog` | Import : met à jour la liste des sujets                                  |
 | `GET /api/import/photos`   | Import : photos déjà en ligne                                            |
 | `POST /api/import/photos`  | Import : crée ou met à jour 100 fiches au plus                           |
+| `POST /api/import/regroup` | Import : recalcule les rafales et séries de toute la réserve            |
 | `PUT /api/import/files/…`  | Import : envoie une image dans R2                                        |
 
 Les routes `/api/import/*` acceptent un compte connecté (import depuis l'app) ou la clé du script.

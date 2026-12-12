@@ -7,7 +7,6 @@
  * Les originaux ne sont jamais modifiés, ni envoyés.
  */
 import type { ImportKnownResponse, ImportPhoto, ImportPhotosResponse } from '../../../shared/api'
-import { assignBursts } from './bursts'
 import { EMPTY_METADATA, type Metadata, mergeMetadata, readCr3File, readJpegFile } from './exif'
 import type { PrepareRequest, PrepareResult } from './prepare.worker'
 import { mainFile, parentDir, photoId, type SourcePhoto, sourceFormat, splitExtension } from './scan'
@@ -79,6 +78,14 @@ export async function planImport(photos: SourcePhoto[]): Promise<{ todo: ImportI
   )
   const todo = items.filter((item) => !known.has(item.id))
   return { todo, online: items.length - todo.length }
+}
+
+/**
+ * Recalcule les rafales et séries de toute la réserve sur le serveur, sans rien réimporter :
+ * les photos déjà en ligne profitent aussi de la règle actuelle.
+ */
+export async function regroupOnline(): Promise<void> {
+  await request('POST', '/api/import/regroup')
 }
 
 /** Quelques fils qui préparent les images en parallèle. */
@@ -268,15 +275,7 @@ export async function runImport(
       await Promise.all(lanes)
       if (records.length === 0) continue
 
-      const bursts = assignBursts(
-        records.map((r) => ({
-          id: r.id,
-          folder: r.folder,
-          takenAt: r.takenAt ?? null,
-          visualHash: r.visualHash ?? null,
-        })),
-      )
-      for (const record of records) record.burstId = bursts.get(record.id) ?? null
+      // Les rafales et séries sont calculées par le serveur, avec les photos déjà en ligne.
       records.sort((a, b) => (a.sourcePath < b.sourcePath ? -1 : 1))
       for (let start = 0; start < records.length; start += 100) {
         const response = await request(

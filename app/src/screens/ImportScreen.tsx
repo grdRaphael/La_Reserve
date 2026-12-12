@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { type ImportItem, type ImportProgress, ImportStopped, planImport, runImport } from '../lib/import/run'
+import {
+  type ImportItem,
+  type ImportProgress,
+  ImportStopped,
+  planImport,
+  regroupOnline,
+  runImport,
+} from '../lib/import/run'
 import {
   entriesFromInput,
   groupPhotos,
@@ -97,6 +104,9 @@ export function ImportScreen({ onClose, onStart }: { onClose: () => void; onStar
     }
     try {
       const { todo, online } = await planImport(photos)
+      // Les photos déjà en ligne profitent de la règle actuelle des rafales et séries.
+      // Sans gravité si ça échoue : le prochain import s'en chargera.
+      if (online > 0) await regroupOnline().catch(() => undefined)
       setState({ step: 'ready', found: { rootName, photos, todo, online } })
     } catch (err) {
       setState({ step: 'choose', error: err instanceof Error ? err.message : 'Le serveur ne répond pas.' })

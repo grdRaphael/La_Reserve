@@ -1,11 +1,17 @@
 import { inArray, isNotNull, sql } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { type ImportKnownResponse, type ImportPhotosResponse, importPhotosBody } from '../../shared/api'
+import {
+  type ImportKnownResponse,
+  type ImportPhotosResponse,
+  type ImportRegroupResponse,
+  importPhotosBody,
+} from '../../shared/api'
 import { SUBJECTS, subjectsFromFolder } from '../../shared/catalog'
 import { asBatch, getDb, type Statement } from '../db/client'
 import { photo, photoSuggestion, tag } from '../db/schema'
 import type { AppEnv } from '../env'
+import { regroup } from '../groups'
 import { isImageKey } from '../images'
 import { validate } from '../validate'
 import { restoreRoutes } from './backup'
@@ -116,7 +122,8 @@ importRoutes.post('/photos', validate('json', importPhotosBody), async (c) => {
   const tagIds = new Set(knownTags.map((row) => row.id))
 
   const statements: Statement[] = []
-  for (const p of photos) {
+  for (const { burstId: _burstId, ...p } of photos) {
+    // Le groupe (rafale ou série) est décidé ici, plus bas, et plus par l'import.
     const { id: _id, sourcePath: _sourcePath, ...fileInfo } = p
     statements.push(
       db
@@ -135,9 +142,19 @@ importRoutes.post('/photos', validate('json', importPhotosBody), async (c) => {
     }
   }
   await db.batch(asBatch(statements))
+  await regroup(c.env.DB, [...new Set(photos.map((p) => p.folder))])
 
   const created = photos.filter((p) => !existingIds.has(p.id)).length
   const body: ImportPhotosResponse = { created, updated: photos.length - created }
+  return c.json(body, 200)
+})
+
+/**
+ * Recalcule les rafales et séries de toute la réserve, sans rien réimporter
+ * (appelé par l'import depuis l'app, même quand tout est déjà en ligne).
+ */
+importRoutes.post('/regroup', async (c) => {
+  const body: ImportRegroupResponse = { grouped: await regroup(c.env.DB) }
   return c.json(body, 200)
 })
 

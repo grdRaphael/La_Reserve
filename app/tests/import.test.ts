@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { assignBursts } from '../src/lib/import/bursts'
 import { cr3Metadata, jpegMetadata, mergeMetadata, readCr3 } from '../src/lib/import/exif'
 import { fitInside, hashDistance, sharpnessScore, visualHash } from '../src/lib/import/measure'
 import { entriesFromInput, groupPhotos, photoId, sourceFormat } from '../src/lib/import/scan'
@@ -262,17 +261,5 @@ describe('import depuis l’app : netteté, empreinte et rafales', () => {
   it('réduit sans jamais agrandir', () => {
     expect(fitInside(6000, 4000, 3000)).toEqual([3000, 2000])
     expect(fitInside(200, 100, 400)).toEqual([200, 100])
-  })
-
-  it('regroupe les photos d’une rafale : même dossier, moins de 2 s, presque identiques', () => {
-    const at = (s: string) => `2024-10-15T07:12:${s}`
-    const bursts = assignBursts([
-      { id: 'a', folder: 'Lions', takenAt: at('03.26'), visualHash: '0000000000000000' },
-      { id: 'b', folder: 'Lions', takenAt: at('04.90'), visualHash: '0000000000000003' },
-      { id: 'c', folder: 'Lions', takenAt: at('09.00'), visualHash: '0000000000000003' },
-      { id: 'd', folder: 'Zèbres', takenAt: at('04.00'), visualHash: '0000000000000000' },
-      { id: 'e', folder: 'Lions', takenAt: null, visualHash: '0000000000000000' },
-    ])
-    expect(Object.fromEntries(bursts)).toEqual({ a: 'a', b: 'a' })
   })
 })
