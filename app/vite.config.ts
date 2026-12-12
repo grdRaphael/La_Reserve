@@ -41,7 +41,7 @@ export default defineConfig({
       },
       workbox: {
         // Les données de l'API ne sont jamais servies depuis le cache de l'app.
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
         runtimeCaching: [
           {
             // Icônes Fluent 3D (retour du 06/12) : téléchargées une fois, puis gardées.

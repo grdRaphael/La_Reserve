@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import type { HealthResponse } from '../shared/health'
+import type { MeResponse } from '../shared/me'
+import { type KeyProvider, remoteKeys, requireAccess } from './access'
 import type { AppEnv } from './env'
 import { aiRoutes } from './routes/ai'
 import { backupRoutes } from './routes/backup'
@@ -12,11 +14,14 @@ import { settingsRoutes } from './routes/settings'
 import { tagRoutes } from './routes/tags'
 
 /**
- * API de La Réserve. Toutes les routes vivent sous /api. Servie par le Worker (voir worker.ts).
- * La connexion privée (Cloudflare Access, ticket n°11) protégera toutes ces routes.
+ * API de La Réserve. Toutes les routes vivent sous /api et passent par la connexion privée
+ * (Cloudflare Access, ticket n°11, voir access.ts). Servie par le Worker (voir worker.ts).
+ * `getKeys` : les clés qui vérifient les jetons Access (de fausses clés dans les tests).
  */
-export function createApp() {
+export function createApp({ getKeys = remoteKeys }: { getKeys?: KeyProvider } = {}) {
   const app = new Hono<AppEnv>().basePath('/api')
+
+  app.use('*', requireAccess(getKeys))
 
   /** Vérifie que l'API, la base de données et l'espace photos répondent. */
   app.get('/health', async (c) => {
@@ -43,6 +48,23 @@ export function createApp() {
     }
     return c.json(body, body.ok ? 200 : 503, { 'Cache-Control': 'no-store' })
   })
+
+  /** Qui est connecté, et ce qu'il peut faire (seuls les comptes importeront depuis l'app). */
+  app.get('/me', (c) => {
+    const viewer = c.get('viewer')
+    const body: MeResponse =
+      viewer.kind === 'member'
+        ? { email: viewer.email, canImport: true, demo: false }
+        : { email: null, canImport: false, demo: viewer.kind === 'demo' }
+    return c.json(body, 200, { 'Cache-Control': 'no-store' })
+  })
+
+  /**
+   * Point d'entrée de la connexion. L'app y envoie le navigateur quand la session Access a
+   * expiré : la page passe par l'écran du code reçu par e-mail (le service worker ne sert jamais
+   * /api depuis son cache), puis revient ici, et on renvoie vers l'accueil.
+   */
+  app.get('/login', (c) => c.redirect('/', 302))
 
   app.route('/photos', photoRoutes)
   app.route('/img', imageRoutes)

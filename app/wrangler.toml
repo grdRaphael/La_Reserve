@@ -39,6 +39,9 @@ name = "la-reserve-preview"
 
 [env.preview.vars]
 APP_ENV = "preview"
+# Version de démonstration ouverte sans connexion, pour les visiteurs du portfolio (ticket n°11) :
+# photos d'exemple, pas d'import depuis l'app. Jamais en production (voir server/access.ts).
+PUBLIC_DEMO = "true"
 # Tri infini pendant les tests : à retirer avant la vraie utilisation (jamais en production).
 ENDLESS_SORT = "true"
 

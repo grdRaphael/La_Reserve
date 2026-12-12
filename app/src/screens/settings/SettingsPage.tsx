@@ -2,8 +2,9 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { ASPECT_TOOLS, FOCUS_TOOL } from '../../../shared/aspects'
 import type { BackupInfo } from '../../../shared/backup'
 import type { HealthResponse } from '../../../shared/health'
+import type { MeResponse } from '../../../shared/me'
 import { useAiStore } from '../../lib/aiStore'
-import { apiGet } from '../../lib/api'
+import { apiGet, LOGOUT_URL } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
@@ -33,11 +34,13 @@ import {
   FolderIcon,
   HandIcon,
   HelpIcon,
+  LogoutIcon,
   PaletteIcon,
   ServerIcon,
   SparklesIcon,
   SpeakerIcon,
   TableIcon,
+  UserIcon,
   WheelIcon,
 } from './SettingsIcons'
 
@@ -294,6 +297,8 @@ function RootPage({
         />
       </Group>
 
+      <AccountGroup />
+
       <AboutGroup />
     </>
   )
@@ -473,6 +478,40 @@ function BackupGroup() {
         action={<DownloadIcon />}
         disabled={busy !== null}
         onClick={() => run('json')}
+      />
+    </Group>
+  )
+}
+
+/** Le compte connecté, et la déconnexion (ticket n°11). En démonstration : pas de compte. */
+function AccountGroup() {
+  const [me, setMe] = useState<MeResponse | null>(null)
+
+  useEffect(() => {
+    let live = true
+    apiGet<MeResponse>('/api/me')
+      .then((value) => live && setMe(value))
+      .catch(() => live && setMe(null))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  if (!me) return null
+  if (me.demo)
+    return (
+      <Group title="Compte" footer="Les photos sont des exemples, et l’import n’existe pas ici.">
+        <Row icon={<UserIcon />} tone="gray" label="Version de démonstration" />
+      </Group>
+    )
+  return (
+    <Group title="Compte" footer="La connexion se fait avec un code reçu par e-mail.">
+      <Row icon={<UserIcon />} tone="blue" label="Connecté" value={me.email ?? ''} />
+      <Row
+        icon={<LogoutIcon />}
+        tone="red"
+        label="Se déconnecter"
+        onClick={() => window.location.assign(LOGOUT_URL)}
       />
     </Group>
   )

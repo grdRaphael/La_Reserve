@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { MeResponse } from '../shared/me'
+import { apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
 import { Home } from './screens/Home'
 import { SortScreen } from './screens/SortScreen'
@@ -42,6 +44,12 @@ export function App() {
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // Session expirée (ticket n°11) : l'app installée s'ouvre depuis son cache, sans passer par
+  // Access ; ce premier appel renvoie alors vers l'écran du code reçu par e-mail.
+  useEffect(() => {
+    void apiGet<MeResponse>('/api/me').catch(() => undefined)
   }, [])
 
   // La sauvegarde automatique de la semaine (ticket n°27), quelques secondes après le lancement

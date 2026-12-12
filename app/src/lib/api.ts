@@ -20,12 +20,42 @@ export class ApiError extends Error {
   }
 }
 
+/** Adresse qui fait passer le navigateur par l'écran du code reçu par e-mail (ticket n°11). */
+export const LOGIN_URL = '/api/login'
+/** Adresse de déconnexion fournie par Cloudflare Access. */
+export const LOGOUT_URL = '/cdn-cgi/access/logout'
+
+const LAST_LOGIN_KEY = 'reserve:last-login-redirect'
+/** En dessous de ce délai, on ne relance pas la connexion : on évite une boucle sans fin. */
+const LOGIN_RETRY_DELAY_MS = 30_000
+
+/**
+ * Session expirée : l'API répond par une redirection vers l'écran de connexion d'Access, qu'un
+ * fetch ne peut pas suivre (autre site). On envoie donc toute la page sur /api/login, qui passe
+ * par l'écran du code puis revient à l'accueil.
+ */
+function goToLogin(): Promise<never> {
+  const now = Date.now()
+  let last = 0
+  try {
+    last = Number(sessionStorage.getItem(LAST_LOGIN_KEY)) || 0
+    sessionStorage.setItem(LAST_LOGIN_KEY, String(now))
+  } catch {
+    // Stockage indisponible : tant pis pour la protection contre les boucles.
+  }
+  if (now - last < LOGIN_RETRY_DELAY_MS) return Promise.reject(new ApiError(401))
+  window.location.assign(LOGIN_URL)
+  // La page est en train de partir : la promesse ne se résout jamais.
+  return new Promise(() => {})
+}
+
 /**
  * Lit une route de l'API en JSON.
  * `acceptedStatuses` : codes d'erreur dont le corps reste utile (ex. 503 pour /api/health).
  */
 export async function apiGet<T>(path: string, acceptedStatuses: number[] = []): Promise<T> {
-  const res = await fetch(path, { cache: 'no-store' })
+  const res = await fetch(path, { cache: 'no-store', redirect: 'manual' })
+  if (res.type === 'opaqueredirect') return goToLogin()
   if (!res.ok && !acceptedStatuses.includes(res.status)) throw new ApiError(res.status)
   return (await res.json()) as T
 }

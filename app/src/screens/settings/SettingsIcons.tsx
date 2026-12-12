@@ -315,3 +315,23 @@ export function CardsIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** Le compte connecté (ticket n°11). */
+export function UserIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </Svg>
+  )
+}
+
+/** Se déconnecter : une porte et une flèche qui sort. */
+export function LogoutIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M10 16l-4-4 4-4M6 12h10" />
+    </Svg>
+  )
+}

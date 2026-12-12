@@ -31,6 +31,28 @@ App web (PWA) pour trier les photos du voyage en Afrique du Sud comme on joue.
 
 En local, `.dev.vars` (non versionné) contient `APP_ENV=local`.
 
+## Connexion privée (Cloudflare Access, ticket n°11)
+
+La production est réservée à deux comptes, qui se connectent avec un code reçu par e-mail
+(Cloudflare Access). En plus, le Worker vérifie sur chaque appel à `/api` le jeton signé
+qu'Access ajoute (`Cf-Access-Jwt-Assertion`) : signature, équipe, application, expiration.
+
+| Qui                    | Comment                                    | Droits                             |
+| ---------------------- | ------------------------------------------ | ---------------------------------- |
+| Les deux comptes       | Code reçu par e-mail                       | Tout, import compris               |
+| Le script d'import     | Jeton de service Access + `IMPORT_TOKEN`   | `/api/import/*` seulement          |
+| Visiteurs du portfolio | Préversion, sans connexion (`PUBLIC_DEMO`) | Démo : photos de test, sans import |
+
+| Variable             | Rôle                                                         |
+| -------------------- | ------------------------------------------------------------ |
+| `ACCESS_TEAM_DOMAIN` | Adresse de l'équipe, `https://<équipe>.cloudflareaccess.com` |
+| `ACCESS_AUD`         | « Application Audience (AUD) tag » de l'application Access   |
+
+Sans ces variables, l'API répond 503 en production (elle ne s'ouvre jamais seule), s'ouvre en
+démo sur la préversion (`PUBLIC_DEMO = "true"`), et s'ouvre avec le compte `dev@localhost` en local.
+Quand la session expire, l'app envoie la page sur `/api/login`, qui passe par l'écran du code
+puis revient à l'accueil.
+
 ## Base de données (D1 + Drizzle)
 
 Le schéma est décrit en TypeScript dans `server/db/schema.ts`. Drizzle en déduit les
