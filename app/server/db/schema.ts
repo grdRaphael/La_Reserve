@@ -263,3 +263,38 @@ export const aiUsage = sqliteTable('ai_usage', {
   /** Moment où l'offre gratuite du jour a été épuisée (vide sinon). */
   exhaustedAt: integer('exhausted_at', { mode: 'timestamp_ms' }),
 })
+
+/**
+ * Comptes de la connexion privée (ticket n°11) : l'utilisateur, et le développeur pour les
+ * tests. Pas d'inscription : les comptes sont créés avec `npm run account` (scripts/account.ts).
+ */
+export const account = sqliteTable('account', {
+  id: text('id').primaryKey(),
+  /** Identifiant tapé à la connexion, en minuscules. */
+  username: text('username').notNull().unique(),
+  /** Empreinte PBKDF2-SHA256 du mot de passe (jamais le mot de passe lui-même), en base64. */
+  passwordHash: text('password_hash').notNull(),
+  /** Sel aléatoire propre au compte, en base64. */
+  passwordSalt: text('password_salt').notNull(),
+  passwordIterations: integer('password_iterations').notNull(),
+  /** Mauvais mots de passe d'affilée (remis à zéro à la bonne connexion). */
+  failedLogins: integer('failed_logins').notNull().default(0),
+  /** Après trop d'erreurs, plus aucun essai n'est accepté avant ce moment. */
+  lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+  createdAt: createdAt(),
+})
+
+/** Une session ouverte (un appareil connecté). Le cookie garde le jeton, la base son empreinte. */
+export const session = sqliteTable(
+  'session',
+  {
+    /** Empreinte SHA-256 du jeton du cookie, en hexadécimal : un vol de la base ne donne pas de session. */
+    tokenHash: text('token_hash').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => account.id, { onDelete: 'cascade' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('session_account_idx').on(table.accountId)],
+)

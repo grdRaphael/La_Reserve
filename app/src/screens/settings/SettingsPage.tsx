@@ -4,8 +4,9 @@ import type { BackupInfo } from '../../../shared/backup'
 import type { HealthResponse } from '../../../shared/health'
 import type { MeResponse } from '../../../shared/me'
 import { useAiStore } from '../../lib/aiStore'
-import { apiGet, LOGOUT_URL } from '../../lib/api'
+import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson } from '../../lib/backupClient'
+import { signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
@@ -505,14 +506,9 @@ function AccountGroup() {
       </Group>
     )
   return (
-    <Group title="Compte" footer="La connexion se fait avec un code reçu par e-mail.">
-      <Row icon={<UserIcon />} tone="blue" label="Connecté" value={me.email ?? ''} />
-      <Row
-        icon={<LogoutIcon />}
-        tone="red"
-        label="Se déconnecter"
-        onClick={() => window.location.assign(LOGOUT_URL)}
-      />
+    <Group title="Compte" footer="Sur iPhone, le mot de passe se remplit avec Face ID.">
+      <Row icon={<UserIcon />} tone="blue" label="Connecté" value={me.username ?? ''} />
+      <Row icon={<LogoutIcon />} tone="red" label="Se déconnecter" onClick={() => void signOut()} />
     </Group>
   )
 }

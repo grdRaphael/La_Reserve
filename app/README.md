@@ -31,27 +31,28 @@ App web (PWA) pour trier les photos du voyage en Afrique du Sud comme on joue.
 
 En local, `.dev.vars` (non versionné) contient `APP_ENV=local`.
 
-## Connexion privée (Cloudflare Access, ticket n°11)
+## Connexion privée (ticket n°11)
 
-La production est réservée à deux comptes, qui se connectent avec un code reçu par e-mail
-(Cloudflare Access). En plus, le Worker vérifie sur chaque appel à `/api` le jeton signé
-qu'Access ajoute (`Cf-Access-Jwt-Assertion`) : signature, équipe, application, expiration.
+La production est réservée aux comptes créés à la main : identifiant et mot de passe, sans
+inscription. Le mot de passe n'est jamais stocké (empreinte PBKDF2-SHA256 avec sel, `server/password.ts`).
+Après 5 erreurs d'affilée, le compte attend 15 min, puis le double à chaque nouvelle erreur.
+La session (cookie `HttpOnly`, `Secure`, `SameSite=Lax`) dure 6 mois et se prolonge à l'usage ;
+la base n'en garde que l'empreinte (`server/auth.ts`).
 
 | Qui                    | Comment                                    | Droits                             |
 | ---------------------- | ------------------------------------------ | ---------------------------------- |
-| Les deux comptes       | Code reçu par e-mail                       | Tout, import compris               |
-| Le script d'import     | Jeton de service Access + `IMPORT_TOKEN`   | `/api/import/*` seulement          |
+| Les comptes            | Identifiant et mot de passe                | Tout, import compris               |
+| Le script d'import     | `IMPORT_TOKEN`                             | `/api/import/*` seulement          |
 | Visiteurs du portfolio | Préversion, sans connexion (`PUBLIC_DEMO`) | Démo : photos de test, sans import |
 
-| Variable             | Rôle                                                         |
-| -------------------- | ------------------------------------------------------------ |
-| `ACCESS_TEAM_DOMAIN` | Adresse de l'équipe, `https://<équipe>.cloudflareaccess.com` |
-| `ACCESS_AUD`         | « Application Audience (AUD) tag » de l'application Access   |
+Créer un compte ou changer son mot de passe (le mot de passe se tape sans s'afficher, et
+ferme les sessions ouvertes du compte) :
 
-Sans ces variables, l'API répond 503 en production (elle ne s'ouvre jamais seule), s'ouvre en
-démo sur la préversion (`PUBLIC_DEMO = "true"`), et s'ouvre avec le compte `dev@localhost` en local.
-Quand la session expire, l'app envoie la page sur `/api/login`, qui passe par l'écran du code
-puis revient à l'accueil.
+```bash
+npm run account -- <identifiant> --prod
+```
+
+Sur l'ordinateur (`APP_ENV=local`), on est connecté d'office avec le compte `dev`.
 
 ## Base de données (D1 + Drizzle)
 
@@ -120,7 +121,7 @@ Hébergé sur **Cloudflare Workers** (Worker + fichiers statiques), relié au d�
 
 | Environnement                | Worker               | Adresse                                          | Base D1           | Espace R2             |
 | ---------------------------- | -------------------- | ------------------------------------------------ | ----------------- | --------------------- |
-| Production (branche `main`)  | `la-reserve`         | https://la-reserve.drebin235.workers.dev         | `reserve-db`      | `reserve-photos`      |
+| Production (branche `main`)  | `la-reserve`         | Adresse donnée à part (privée)                   | `reserve-db`      | `reserve-photos`      |
 | Préversion (autres branches) | `la-reserve-preview` | https://la-reserve-preview.drebin235.workers.dev | `reserve-db-test` | `reserve-photos-test` |
 
 Réglages du build dans Cloudflare (Workers → la-reserve → Settings → Build) :

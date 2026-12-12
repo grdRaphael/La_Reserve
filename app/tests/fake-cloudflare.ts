@@ -131,7 +131,7 @@ export const IMPORT_TOKEN = 'jeton-import-de-test'
 export const IMAGE_SIGNING_KEY = 'cle-de-signature-de-test'
 
 /** Une API complète branchée sur une base et un espace photos de test. */
-export function createTestApi(overrides: Partial<Env> = {}, options: Parameters<typeof createApp>[0] = {}) {
+export function createTestApi(overrides: Partial<Env> = {}) {
   const sqlite = createTestDb()
   const photos = fakeR2()
   const env: Env = {
@@ -142,7 +142,7 @@ export function createTestApi(overrides: Partial<Env> = {}, options: Parameters<
     IMPORT_TOKEN,
     ...overrides,
   }
-  const app = createApp(options)
+  const app = createApp()
 
   const request = (path: string, init: RequestInit = {}) => app.request(path, init, env)
   const json = (method: string, path: string, body: unknown, headers: Record<string, string> = {}) =>

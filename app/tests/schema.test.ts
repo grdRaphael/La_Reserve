@@ -42,6 +42,7 @@ describe('migrations', () => {
       '0002_source_size.sql',
       '0003_global_level.sql',
       '0004_ai_suggestions.sql',
+      '0005_accounts.sql',
     ])
     const tables = sqlite
       .prepare(
@@ -50,6 +51,7 @@ describe('migrations', () => {
       .all()
       .map((row) => row.name)
     expect(tables).toEqual([
+      'account',
       'ai_subject_stat',
       'ai_usage',
       'event',
@@ -60,6 +62,7 @@ describe('migrations', () => {
       'photo_tag',
       'photo_usage',
       'progress',
+      'session',
       'tag',
     ])
   })

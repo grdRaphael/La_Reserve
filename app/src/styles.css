@@ -6396,3 +6396,78 @@ body:has(.library) .wheel-edit-toast {
     filter: brightness(1.12);
   }
 }
+
+/* ── Connexion (ticket n°11) : en noir, comme les Réglages ─────────── */
+
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+}
+
+.login-card {
+  width: min(100%, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.login-card h1 {
+  font-size: 34px;
+  text-align: center;
+}
+
+.login-lead {
+  margin: 0 0 8px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.login-field input {
+  height: 50px;
+  padding: 0 16px;
+  border: 1px solid #2c2c2e;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  /* 16 px au moins : sinon Safari zoome sur le champ. */
+  font: inherit;
+  font-size: 17px;
+}
+
+.login-field input:focus {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.login-error {
+  margin: 0;
+  color: var(--ko);
+  font-size: 15px;
+  text-align: center;
+}
+
+.login-submit {
+  height: 52px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.login-submit:disabled {
+  opacity: 0.6;
+}

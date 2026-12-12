@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MeResponse } from '../shared/me'
-import { apiGet } from './lib/api'
+import { ApiError, apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
+import { SIGNED_OUT_EVENT } from './lib/signIn'
 import { Home } from './screens/Home'
+import { LoginScreen } from './screens/LoginScreen'
 import { SortScreen } from './screens/SortScreen'
 import { TrashScreen } from './screens/TrashScreen'
 import { LibraryScreen } from './screens/wheel/Library'
@@ -46,18 +48,25 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  // Session expirée (ticket n°11) : l'app installée s'ouvre depuis son cache, sans passer par
-  // Access ; ce premier appel renvoie alors vers l'écran du code reçu par e-mail.
+  // Connexion privée (ticket n°11) : sans session, l'écran de connexion remplace l'app.
+  // Sans réseau, on laisse l'app s'ouvrir : chaque écran sait dire qu'il est hors ligne.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null)
   useEffect(() => {
-    void apiGet<MeResponse>('/api/me').catch(() => undefined)
+    const out = () => setSignedIn(false)
+    window.addEventListener(SIGNED_OUT_EVENT, out)
+    apiGet<MeResponse>('/api/me')
+      .then(() => setSignedIn(true))
+      .catch((err: unknown) => setSignedIn(!(err instanceof ApiError && err.status === 401)))
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, out)
   }, [])
 
   // La sauvegarde automatique de la semaine (ticket n°27), quelques secondes après le lancement
   // pour ne pas ralentir l'arrivée des photos.
   useEffect(() => {
+    if (!signedIn) return
     const timer = setTimeout(() => void autoBackup(), 4000)
     return () => clearTimeout(timer)
-  }, [])
+  }, [signedIn])
 
   const go = useCallback((target: Screen) => {
     window.history.pushState(null, '', PATHS[target] + window.location.search)
@@ -70,6 +79,8 @@ export function App() {
     else go('home')
   }, [go])
 
+  if (signedIn === null) return null
+  if (!signedIn) return <LoginScreen />
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
   if (screen === 'trash') return <TrashScreen onClose={back} />
   if (screen === 'wheel') return <LibraryScreen onClose={back} />
