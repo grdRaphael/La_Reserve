@@ -8,9 +8,10 @@ const EDGE_SNAP_PX = 14
 /**
  * Le comparateur de rafale (ticket n°34, retours du 11/12). Deux photos restent immobiles,
  * séparées par une coupure toujours sous le doigt, d'un bord à l'autre de la photo.
- * Les deux photos se choisissent librement (la 1 et la 4, pas seulement des voisines) : une
- * miniature touchée prend la place de la photo la moins visible, puis on fait glisser la
- * coupure. Toucher une des deux photos comparées l'affiche en entier.
+ * Les deux photos se choisissent librement (la 1 et la 4, pas seulement des voisines) : on
+ * compare toujours les deux dernières miniatures touchées (retour du 12/12). La nouvelle
+ * arrive à droite, la précédente passe à gauche, la plus ancienne s'en va. Toucher une des
+ * deux photos comparées l'affiche en entier.
  *
  * La bande (retour du 12/12) : des miniatures de taille fixe (assez grandes pour le doigt,
  * 44 points au moins) qui défilent, avec un seul sens par signal : le contour de couleur
@@ -18,7 +19,8 @@ const EDGE_SNAP_PX = 14
  * blanche celle à laquelle s'appliquent les boutons du bas.
  *
  * `left` / `right` : les photos à gauche et à droite de la coupure ; `cut` : la coupure, de 0
- * (bord gauche, la photo de droite en entier) à 1 (bord droit, celle de gauche en entier).
+ * (bord gauche, la photo de droite en entier) à 1 (bord droit, celle de gauche en entier) ;
+ * `latest` : la dernière des deux touchées, celle qui reste quand une autre arrive.
  */
 export function BurstCompare({
   photos,
@@ -31,7 +33,7 @@ export function BurstCompare({
   /** La photo qui occupe le plus de place, celle à laquelle s'appliquent les choix. */
   onFocus: (index: number) => void
 }) {
-  const [{ left, right, cut }, setView] = useState({ left: 1, right: 0, cut: 0.5 })
+  const [{ left, right, cut }, setView] = useState({ left: 1, right: 0, cut: 0.5, latest: 0 })
   const focused = cut > 0.5 ? left : right
   const leftPhoto = photos[left]
   const rightPhoto = photos[right]
@@ -52,16 +54,13 @@ export function BurstCompare({
     })
   }, [focused])
 
-  /** Une miniature touchée : en entier si elle est déjà comparée, sinon à la place de l'autre. */
+  /** Une miniature touchée : en entier si elle est déjà comparée, sinon comparée à la précédente. */
   const choose = useCallback((index: number) => {
     setView((view) => {
-      if (index === view.left) return { ...view, cut: 1 }
-      if (index === view.right) return { ...view, cut: 0 }
-      const keepsLeft = view.cut > 0.5
-      // La nouvelle photo remplace la moins visible, et la coupure revient au milieu si
-      // elle était collée au bord (sinon on ne verrait pas la nouvelle).
-      const cut = view.cut === 0 || view.cut === 1 ? 0.5 : view.cut
-      return keepsLeft ? { ...view, right: index, cut } : { ...view, left: index, cut }
+      if (index === view.left) return { ...view, cut: 1, latest: index }
+      if (index === view.right) return { ...view, cut: 0, latest: index }
+      // La dernière touchée passe à gauche, la nouvelle arrive à droite, coupure au milieu.
+      return { left: view.latest, right: index, cut: 0.5, latest: index }
     })
   }, [])
 
@@ -126,7 +125,7 @@ export function BurstCompare({
           )
         })}
       </div>
-      <p className="burst-compare-hint">Touche une miniature pour la comparer à la photo affichée.</p>
+      <p className="burst-compare-hint">Touche une miniature : elle se compare à la précédente.</p>
     </div>
   )
 }
