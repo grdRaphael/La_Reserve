@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, type SQL, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import {
   type LibraryChip,
@@ -231,6 +231,11 @@ libraryRoutes.get('/photos', validate('query', libraryPhotosQuery), async (c) =>
         love: photo.love,
         sharpness: photo.sharpness,
         sortedAt: photo.sortedAt,
+        // Tags et usages dans la même requête : un aller-retour de moins vers la base.
+        tagIds: sql<string>`(select json_group_array(${photoTag.tagId}) from ${photoTag}
+          where ${photoTag.photoId} = ${photo.id})`,
+        usages: sql<string>`(select json_group_array(${photoUsage.usage}) from ${photoUsage}
+          where ${photoUsage.photoId} = ${photo.id} and ${photoUsage.enabled} = 1)`,
       })
       .from(photo)
       .where(where)
@@ -250,30 +255,15 @@ libraryRoutes.get('/photos', validate('query', libraryPhotosQuery), async (c) =>
       .where(scope),
   ])
 
-  const ids = rows.map((row) => row.id)
-  const [tagRows, usageRows] =
-    ids.length === 0
-      ? [[], []]
-      : await Promise.all([
-          db
-            .select({ photoId: photoTag.photoId, tagId: photoTag.tagId })
-            .from(photoTag)
-            .where(inArray(photoTag.photoId, ids)),
-          db
-            .select({ photoId: photoUsage.photoId, usage: photoUsage.usage })
-            .from(photoUsage)
-            .where(and(inArray(photoUsage.photoId, ids), eq(photoUsage.enabled, true))),
-        ])
-
   const photos: LibraryPhoto[] = await Promise.all(
-    rows.map(async ({ thumbKey, displayKey, sortedAt, ...row }) => ({
+    rows.map(async ({ thumbKey, displayKey, sortedAt, tagIds, usages, ...row }) => ({
       ...row,
       sortedAt: sortedAt ? sortedAt.getTime() : null,
       thumbUrl: await signImageUrl(thumbKey, secret),
       displayUrl: await signImageUrl(displayKey, secret),
       suggestions: [],
-      tagIds: tagRows.filter((t) => t.photoId === row.id).map((t) => t.tagId),
-      usages: usageRows.filter((u) => u.photoId === row.id).map((u) => u.usage),
+      tagIds: JSON.parse(tagIds) as string[],
+      usages: JSON.parse(usages) as Usage[],
     })),
   )
 

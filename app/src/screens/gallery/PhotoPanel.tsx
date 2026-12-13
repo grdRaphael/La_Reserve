@@ -1,10 +1,19 @@
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Virtualizer } from 'virtua'
 import type { LibraryChip, LibraryGroup, LibraryPhoto, LibraryPhotosResponse } from '../../../shared/api'
-import { apiGet } from '../../lib/api'
-import { CHIPS, gridItems, photosUrl } from '../../lib/library'
+import { CHIPS, fetchPhotos, gridItems, photosUrl, seenPhotos } from '../../lib/library'
 import { ChevronLeftIcon } from '../settings/SettingsIcons'
 import { StarIcon } from '../sort/Icons'
+import { duration, Flip, gsap, reducedMotion, SPRING } from './motion'
 
 export type PanelSource = { status: 'sorted' | 'rejected'; group?: LibraryGroup; key?: string }
 
@@ -21,6 +30,10 @@ type Props = {
   /** Un geste a changé des photos (écartée, retriée) : on recharge. */
   version: number
   hint?: ReactNode
+  /** Les photos apparaissent après ce délai (le temps que la carte devienne l'en-tête). */
+  enterDelay?: number
+  /** Tirer le dossier vers le bas, ou depuis le bord gauche, le referme (comme l'App Store). */
+  onDragClose?: () => void
   onBack: () => void
   onOpenPhoto: (photos: LibraryPhoto[], index: number, thumbFor: (id: string) => HTMLElement | null) => void
 }
@@ -38,6 +51,8 @@ export function PhotoPanel({
   withChips,
   version,
   hint,
+  enterDelay = 0,
+  onDragClose,
   onBack,
   onOpenPhoto,
 }: Props) {
@@ -49,13 +64,20 @@ export function PhotoPanel({
   const [error, setError] = useState(false)
   const loading = useRef(false)
   const columns = useColumns()
+  /** Positions des photos avant un changement de puce : elles glissent à leur nouvelle place. */
+  const beforeFilter = useRef<Flip.FlipState | null>(null)
+  const revealed = useRef(false)
 
   const load = useCallback(
     async (offset: number, reset: boolean) => {
       if (loading.current && !reset) return
       loading.current = true
+      const url = photosUrl({ ...source, chips, offset })
+      // Déjà vue : affichée tout de suite, puis remise à jour sans attendre.
+      const known = reset ? seenPhotos(url) : undefined
+      if (known) setPage(known)
       try {
-        const next = await apiGet<LibraryPhotosResponse>(photosUrl({ ...source, chips, offset }))
+        const next = await fetchPhotos(url, Boolean(known))
         setPage((previous) =>
           reset || !previous ? next : { ...next, photos: [...previous.photos, ...next.photos] },
         )
@@ -82,6 +104,48 @@ export function PhotoPanel({
     return () => observer.disconnect()
   }, [])
 
+  // Les photos arrivent en cascade la première fois, et glissent à leur place quand on filtre.
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (!root || !page) return
+    const tiles = root.querySelectorAll<HTMLElement>('.panel-tile, .panel-section')
+    if (!revealed.current) {
+      revealed.current = true
+      if (tiles.length === 0) return
+      gsap.fromTo(
+        tiles,
+        { opacity: 0, y: 26, scale: 0.94 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: duration(0.5),
+          delay: enterDelay,
+          ease: SPRING,
+          stagger: { each: reducedMotion() ? 0 : 0.025, from: 'start' },
+          clearProps: 'opacity,transform',
+        },
+      )
+      return
+    }
+    const state = beforeFilter.current
+    if (!state) return
+    beforeFilter.current = null
+    Flip.from(state, {
+      targets: root.querySelectorAll('.panel-tile'),
+      duration: duration(0.5),
+      ease: SPRING,
+      onEnter: (entering) =>
+        gsap.fromTo(
+          entering,
+          { opacity: 0, scale: 0.8 },
+          { opacity: 1, scale: 1, duration: duration(0.4), ease: SPRING, clearProps: 'opacity,transform' },
+        ),
+    })
+  }, [page, enterDelay])
+
+  useDragToClose(scroller, onDragClose)
+
   const onScroll = () => {
     const element = scroller.current
     if (!element || !page?.nextOffset) return
@@ -97,10 +161,13 @@ export function PhotoPanel({
   const thumbFor = (id: string) =>
     scroller.current?.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"] img`) ?? null
 
+  const choose = (next: (previous: LibraryChip[]) => LibraryChip[]) => {
+    const root = scroller.current
+    if (root) beforeFilter.current = Flip.getState(root.querySelectorAll('.panel-tile'))
+    setChips(next)
+  }
   const toggle = (chip: LibraryChip) =>
-    setChips((previous) =>
-      previous.includes(chip) ? previous.filter((c) => c !== chip) : [...previous, chip],
-    )
+    choose((previous) => (previous.includes(chip) ? previous.filter((c) => c !== chip) : [...previous, chip]))
 
   const counts = page?.counts
   const stats = counts
@@ -128,9 +195,9 @@ export function PhotoPanel({
           <span className="panel-spacer" />
         </div>
         <h1 className="panel-title">{title}</h1>
-        {source.status === 'sorted' && stats.length > 0 && (
+        {source.status === 'sorted' && (
           <dl className="panel-stats">
-            {stats.map((stat) => (
+            {(stats.length > 0 ? stats : PLACEHOLDER_STATS).map((stat) => (
               <div key={stat.label}>
                 <dt>{stat.label}</dt>
                 <dd>{stat.value}</dd>
@@ -144,7 +211,7 @@ export function PhotoPanel({
               type="button"
               className={chips.length === 0 ? 'is-on' : ''}
               aria-pressed={chips.length === 0}
-              onClick={() => setChips([])}
+              onClick={() => choose(() => [])}
             >
               Toutes
             </button>
@@ -188,10 +255,18 @@ export function PhotoPanel({
                     key={photo.id}
                     className="panel-tile"
                     data-photo-id={photo.id}
+                    data-flip-id={`photo:${photo.id}`}
                     onClick={() => onOpenPhoto(photos, index, thumbFor)}
                     aria-label="Voir la photo"
                   >
-                    <img src={photo.thumbUrl} alt="" loading="lazy" decoding="async" />
+                    <img
+                      src={photo.thumbUrl}
+                      alt=""
+                      decoding="async"
+                      fetchPriority={index < 12 ? 'high' : 'auto'}
+                      ref={markIfLoaded}
+                      onLoad={(event) => event.currentTarget.classList.add('is-loaded')}
+                    />
                     {photo.love === 4 && (
                       <span className="panel-wow" aria-hidden="true">
                         <StarIcon size={14} />
@@ -207,6 +282,97 @@ export function PhotoPanel({
       <div className="panel-foot" />
     </div>
   )
+}
+
+/** Les chiffres de l'en-tête, avant que la liste n'arrive : la place est déjà prise. */
+const PLACEHOLDER_STATS = [
+  { value: '–', label: 'photos' },
+  { value: '–', label: 'Waouh' },
+  { value: '–', label: 'Expo' },
+  { value: '–', label: 'nettes' },
+]
+
+/** Une miniature déjà dans le cache du téléphone s'affiche sans fondu. */
+function markIfLoaded(image: HTMLImageElement | null) {
+  if (image?.complete && image.naturalWidth > 0) image.classList.add('is-loaded')
+}
+
+/**
+ * Tirer vers le bas (en haut de la liste) ou glisser depuis le bord gauche : le dossier suit
+ * le doigt en rétrécissant ; lâché assez loin, il se referme, sinon il reprend sa place.
+ */
+function useDragToClose(ref: React.RefObject<HTMLDivElement | null>, onClose?: () => void) {
+  const close = useRef(onClose)
+  close.current = onClose
+  const enabled = Boolean(onClose)
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element || !enabled) return
+    let start: { x: number; y: number; edge: boolean } | null = null
+    let mode: 'down' | 'side' | null = null
+    let distance = 0
+
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (!touch || event.touches.length > 1) return
+      start = { x: touch.clientX, y: touch.clientY, edge: touch.clientX < 28 }
+      mode = null
+      distance = 0
+    }
+    const onMove = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (!start || !touch) return
+      const dx = touch.clientX - start.x
+      const dy = touch.clientY - start.y
+      if (!mode) {
+        if (start.edge && dx > 10 && dx > Math.abs(dy)) mode = 'side'
+        else if (element.scrollTop <= 0 && dy > 10 && dy > Math.abs(dx)) mode = 'down'
+        else if (Math.abs(dx) > 10 || Math.abs(dy) > 10) start = null
+        if (!mode) return
+      }
+      event.preventDefault()
+      distance = Math.max(0, mode === 'side' ? dx : dy)
+      const progress = Math.min(1, distance / 420)
+      gsap.set(element, {
+        x: mode === 'side' ? distance * 0.55 : 0,
+        y: mode === 'down' ? distance * 0.55 : 0,
+        scale: 1 - progress * 0.22,
+        borderRadius: 44 * Math.min(1, progress * 3),
+        transformOrigin: '50% 20%',
+      })
+    }
+    const onEnd = () => {
+      if (!start || !mode) {
+        start = null
+        return
+      }
+      start = null
+      mode = null
+      if (distance > 110) close.current?.()
+      else
+        gsap.to(element, {
+          x: 0,
+          y: 0,
+          scale: 1,
+          borderRadius: 0,
+          duration: duration(0.45),
+          ease: SPRING,
+          clearProps: 'transform,borderRadius',
+        })
+    }
+
+    element.addEventListener('touchstart', onStart, { passive: true })
+    element.addEventListener('touchmove', onMove, { passive: false })
+    element.addEventListener('touchend', onEnd)
+    element.addEventListener('touchcancel', onEnd)
+    return () => {
+      element.removeEventListener('touchstart', onStart)
+      element.removeEventListener('touchmove', onMove)
+      element.removeEventListener('touchend', onEnd)
+      element.removeEventListener('touchcancel', onEnd)
+    }
+  }, [ref, enabled])
 }
 
 /** 3 colonnes sur le téléphone, plus sur un grand écran. */

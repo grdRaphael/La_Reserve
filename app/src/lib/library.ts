@@ -5,6 +5,7 @@ import type {
   LibraryPhoto,
   LibraryPhotosResponse,
 } from '../../shared/api'
+import { apiGet } from './api'
 import { photoContext } from './photoContext'
 
 /** Les rangements de la pile de dossiers, dans l'ordre des puces « Ranger par ». */
@@ -110,6 +111,61 @@ export function photosUrl(params: {
 }
 
 export type PhotosPage = LibraryPhotosResponse
+
+// ── Chargement en avance (retour du 13/12 : « beaucoup de latence pour charger les photos ») ──
+// Chaque miniature met ~0,4 s à sortir du stockage la première fois. On demande donc la liste
+// d'un dossier dès qu'on pose le doigt sur sa carte, on commence ses premières miniatures
+// pendant l'animation d'ouverture, et on garde les listes déjà vues pour les rouvrir aussitôt.
+
+const pending = new Map<string, Promise<LibraryPhotosResponse>>()
+const seen = new Map<string, LibraryPhotosResponse>()
+const preloaded = new Set<string>()
+/** Miniatures demandées d'avance par dossier : de quoi remplir le premier écran. */
+const THUMBS_AHEAD = 15
+
+/** La liste d'un dossier (une seule requête à la fois par adresse). */
+export function fetchPhotos(url: string, fresh = false): Promise<LibraryPhotosResponse> {
+  const known = seen.get(url)
+  if (known && !fresh) return Promise.resolve(known)
+  const inFlight = pending.get(url)
+  if (inFlight && !fresh) return inFlight
+  const request = apiGet<LibraryPhotosResponse>(url)
+    .then((page) => {
+      seen.set(url, page)
+      preloadThumbs(page.photos.slice(0, THUMBS_AHEAD))
+      return page
+    })
+    .finally(() => pending.delete(url))
+  pending.set(url, request)
+  return request
+}
+
+/** La liste déjà reçue pour cette adresse, pour l'afficher tout de suite. */
+export function seenPhotos(url: string): LibraryPhotosResponse | undefined {
+  return seen.get(url)
+}
+
+/** Une photo a été écartée ou retriée : les listes gardées ne sont plus justes. */
+export function forgetPhotos(): void {
+  seen.clear()
+  pending.clear()
+}
+
+/** Commence à télécharger des miniatures (le téléphone les garde ensuite en cache). */
+export function preloadThumbs(photos: { id: string; thumbUrl: string }[]): void {
+  for (const photo of photos) {
+    if (preloaded.has(photo.id)) continue
+    preloaded.add(photo.id)
+    const image = new Image()
+    image.decoding = 'async'
+    image.src = photo.thumbUrl
+  }
+}
+
+/** La première page d'un dossier, avec les mêmes paramètres que l'écran du dossier. */
+export function folderPhotosUrl(group: LibraryGroup, key: string): string {
+  return photosUrl({ status: 'sorted', group, key, chips: [], offset: 0 })
+}
 
 // ── Retrier une photo depuis l'accueil : elle passe en tête du tri ─────────────────
 

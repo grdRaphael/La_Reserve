@@ -1,5 +1,3 @@
-import { gsap } from 'gsap'
-import { Flip } from 'gsap/Flip'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   LibraryFolder,
@@ -10,19 +8,35 @@ import type {
 } from '../../../shared/api'
 import { CATEGORIES } from '../../../shared/catalog'
 import { apiGet } from '../../lib/api'
-import { folderColor, foldersOf, GROUPS, inkFor } from '../../lib/library'
+import {
+  fetchPhotos,
+  folderColor,
+  folderPhotosUrl,
+  foldersOf,
+  forgetPhotos,
+  GROUPS,
+  inkFor,
+} from '../../lib/library'
 import { photoContext } from '../../lib/photoContext'
 import { record } from '../../lib/sortSession'
 import { useHistory } from '../../lib/useHistory'
 import { ChevronLeftIcon, SearchIcon } from '../settings/SettingsIcons'
+import { duration, Flip, gsap, reducedMotion, SPRING } from './motion'
 import { PhotoPanel } from './PhotoPanel'
 import { openViewer, type ViewerAction } from './viewer'
-
-gsap.registerPlugin(Flip)
 
 export type GalleryTab = 'folders' | 'all' | 'rejected'
 
 type Open = { folder: LibraryFolder; color: string; ink: 'dark' | 'light'; state: Flip.FlipState | null }
+
+const TABS = [
+  ['folders', 'Dossiers'],
+  ['all', 'Toutes'],
+  ['rejected', 'Écartées'],
+] as const
+
+/** Les dossiers de la dernière visite : la pile s'affiche tout de suite, puis se met à jour. */
+let lastOverview: LibraryOverviewResponse | null = null
 
 const LOVES: Record<number, string> = { 1: 'Nulle', 2: 'Bof', 3: 'Belle', 4: 'Waouh' }
 const SHARPNESS: Record<number, string> = { 1: 'Floue', 2: 'Légèrement floue', 3: 'Nette' }
@@ -45,13 +59,17 @@ export function GalleryScreen({
   const [tab, setTab] = useState<GalleryTab>(initialTab)
   const [group, setGroup] = useState<LibraryGroup>('subject')
   const [search, setSearch] = useState('')
-  const [overview, setOverview] = useState<LibraryOverviewResponse | null>(null)
+  const [overview, setOverview] = useState<LibraryOverviewResponse | null>(lastOverview)
   const [error, setError] = useState(false)
   const [tags, setTags] = useState<TagsResponse['tags']>([])
   const [open, setOpen] = useState<Open | null>(null)
   const [version, setVersion] = useState(0)
   const { remove: removeFromHistory } = useHistory()
   const root = useRef<HTMLElement>(null)
+  const tabsRef = useRef<HTMLElement>(null)
+  /** Le dossier qui se referme : d'où part la carte qui reprend sa place dans la pile. */
+  const closing = useRef<{ id: string; state: Flip.FlipState } | null>(null)
+  const previousTab = useRef<GalleryTab | null>(null)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: on recharge aussi après un geste (version).
   useEffect(() => {
@@ -59,6 +77,7 @@ export function GalleryScreen({
     apiGet<LibraryOverviewResponse>('/api/library')
       .then((body) => {
         if (!live) return
+        lastOverview = body
         setOverview(body)
         setError(false)
       })
@@ -78,32 +97,171 @@ export function GalleryScreen({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('.pswp')) return
-      if (open) setOpen(null)
+      if (open) closeFolder()
       else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  })
 
-  // La carte touchée grandit jusqu'à devenir l'en-tête du dossier (comme la vidéo de référence).
+  // La carte touchée grandit jusqu'à devenir l'en-tête du dossier (comme la vidéo de référence) ;
+  // à la fermeture, l'en-tête rétrécit et redevient sa carte dans la pile.
   useLayoutEffect(() => {
-    if (!open?.state) return
-    const id = flipIdOf(open.folder)
-    const target = root.current?.querySelector(`.panel-head[data-flip-id="${CSS.escape(id)}"]`)
-    if (!target) return
-    Flip.from(open.state, { targets: target, duration: 0.5, ease: 'power3.inOut' })
-    // Les photos arrivent une fois la carte devenue l'en-tête : jamais par-dessus.
-    gsap.fromTo(
-      '.gallery-open .panel-body',
-      { opacity: 0, y: 48 },
-      { opacity: 1, y: 0, duration: 0.4, delay: 0.38, ease: 'power2.out', clearProps: 'transform' },
-    )
+    const scope = root.current
+    if (!scope) return
+    const cardOf = (id: string) =>
+      scope.querySelector<HTMLElement>(`.folder-card[data-flip-id="${CSS.escape(id)}"]`)
+    const cards = [...scope.querySelectorAll<HTMLElement>('.stack-cards .folder-card')]
+    const time = duration(0.55)
+
+    if (open?.state) {
+      const id = flipIdOf(open.folder)
+      const head = scope.querySelector<HTMLElement>(`.panel-head[data-flip-id="${CSS.escape(id)}"]`)
+      if (!head) return
+      const card = cardOf(id)
+      // Les autres cartes s'écartent : celles du dessus montent, celles du dessous tombent.
+      if (card) {
+        const at = cards.indexOf(card)
+        gsap.set(card, { opacity: 0 })
+        gsap.to(cards.slice(0, at), { y: -90, opacity: 0, duration: time * 0.7, ease: 'power2.in' })
+        gsap.to(cards.slice(at + 1), {
+          y: window.innerHeight * 0.75,
+          opacity: 0,
+          duration: time * 0.9,
+          ease: 'power2.in',
+          stagger: 0.035,
+        })
+      }
+      Flip.from(open.state, { targets: head, duration: time, ease: SPRING })
+      gsap.from(head.querySelector('.panel-title'), {
+        scale: 30 / 44,
+        y: -26,
+        transformOrigin: '0 0',
+        duration: time,
+        ease: SPRING,
+        clearProps: 'transform',
+      })
+      gsap.from(head.querySelectorAll('.panel-top, .panel-stats, .panel-chips'), {
+        opacity: 0,
+        y: 14,
+        duration: time * 0.7,
+        delay: time * 0.4,
+        stagger: 0.05,
+        ease: 'power2.out',
+        clearProps: 'opacity,transform',
+      })
+      const panel = head.parentElement
+      if (panel)
+        gsap.fromTo(
+          panel,
+          { backgroundColor: 'rgba(0, 0, 0, 0)' },
+          { backgroundColor: 'rgba(0, 0, 0, 1)', duration: time * 0.8, clearProps: 'backgroundColor' },
+        )
+      return
+    }
+
+    const closed = closing.current
+    if (!open && closed) {
+      closing.current = null
+      const card = cardOf(closed.id)
+      if (card) {
+        gsap.set(card, { opacity: 1 })
+        Flip.from(closed.state, { targets: card, duration: time, ease: SPRING, scale: true })
+        gsap.from(card.children, {
+          opacity: 0,
+          duration: time * 0.5,
+          delay: time * 0.45,
+          clearProps: 'opacity',
+        })
+      }
+      gsap.to(
+        cards.filter((other) => other !== card),
+        { y: 0, opacity: 1, duration: time, ease: SPRING, stagger: 0.02, clearProps: 'transform,opacity' },
+      )
+    }
   }, [open])
 
   const openFolder = (folder: LibraryFolder, color: string, card: HTMLElement) => {
-    const state = Flip.getState(card)
-    setOpen({ folder, color, ink: inkFor(color), state })
+    void fetchPhotos(folderPhotosUrl(folder.group, folder.key)).catch(() => undefined)
+    setOpen({ folder, color, ink: inkFor(color), state: Flip.getState(card) })
   }
+
+  /** Refermer : on note d'où part l'en-tête (même tiré par le doigt), puis la pile revient. */
+  const closeFolder = () => {
+    const scope = root.current
+    if (!open || !scope) return
+    const id = flipIdOf(open.folder)
+    const head = scope.querySelector<HTMLElement>(`.panel-head[data-flip-id="${CSS.escape(id)}"]`)
+    const panel = head?.parentElement
+    if (head && panel) {
+      // Dossier défilé loin : c'est tout l'écran qui redevient la carte.
+      const from = panel.scrollTop > head.offsetHeight * 0.6 ? panel : head
+      if (from === panel) {
+        head.removeAttribute('data-flip-id')
+        panel.dataset.flipId = id
+      }
+      closing.current = { id, state: Flip.getState(from) }
+    }
+    setOpen(null)
+  }
+
+  // « Ranger par » : les cartes sont redistribuées comme un jeu de cartes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on redistribue quand la pile change de rangement.
+  useLayoutEffect(() => {
+    const scope = root.current
+    if (!scope || tab !== 'folders' || !overview) return
+    const cards = [...scope.querySelectorAll<HTMLElement>('.stack-cards .folder-card')].slice(0, 8)
+    if (cards.length === 0) return
+    gsap.fromTo(
+      cards,
+      { y: 110, rotation: (index: number) => (index % 2 ? 3 : -3), opacity: 0 },
+      {
+        y: 0,
+        rotation: 0,
+        opacity: 1,
+        duration: duration(0.6),
+        ease: SPRING,
+        stagger: reducedMotion() ? 0 : 0.06,
+        clearProps: 'transform,opacity',
+      },
+    )
+  }, [group, tab, overview === null])
+
+  // Barre du bas : la pastille blanche glisse vers l'onglet choisi, et l'écran arrive du bon côté.
+  useLayoutEffect(() => {
+    const bar = tabsRef.current
+    const pill = bar?.querySelector<HTMLElement>('.gallery-tabs-pill')
+    const active = bar?.querySelector<HTMLElement>('button.is-on')
+    const first = previousTab.current === null
+    if (pill && active)
+      gsap.to(pill, {
+        x: active.offsetLeft,
+        width: active.offsetWidth,
+        duration: first ? 0 : duration(0.45),
+        ease: SPRING,
+      })
+    const before = previousTab.current
+    previousTab.current = tab
+    if (first || before === tab) return
+    const screen = root.current?.querySelector<HTMLElement>(':scope > .stack, :scope > .panel')
+    const direction = tabIndex(tab) > tabIndex(before ?? tab) ? 1 : -1
+    if (screen)
+      gsap.fromTo(
+        screen,
+        { x: 36 * direction, opacity: 0 },
+        { x: 0, opacity: 1, duration: duration(0.35), ease: 'power2.out', clearProps: 'transform,opacity' },
+      )
+  }, [tab])
+
+  // Pendant qu'on regarde la pile, les premiers dossiers se préparent : ils s'ouvriront pleins.
+  useEffect(() => {
+    if (!overview || tab !== 'folders') return
+    const timer = setTimeout(() => {
+      for (const folder of foldersOf(overview.folders, group, '').slice(0, 6))
+        void fetchPhotos(folderPhotosUrl(folder.group, folder.key)).catch(() => undefined)
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [overview, group, tab])
 
   const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
   const describe = useCallback(
@@ -126,7 +284,10 @@ export function GalleryScreen({
     [tagById],
   )
 
-  const changed = () => setVersion((v) => v + 1)
+  const changed = () => {
+    forgetPhotos()
+    setVersion((v) => v + 1)
+  }
   const keptActions: ViewerAction[] = [
     { label: 'Retrier', tone: 'light', run: (photo) => onReopen(photo) },
     {
@@ -160,8 +321,8 @@ export function GalleryScreen({
 
   return (
     <main className={`gallery ${open ? 'gallery-open' : ''}`} ref={root}>
-      {tab === 'folders' && !open && (
-        <div className="stack">
+      {tab === 'folders' && (
+        <div className="stack" inert={open !== null} aria-hidden={open !== null}>
           <header className="stack-head">
             <div className="stack-top">
               <button type="button" className="glass-round" onClick={onClose} aria-label="Fermer la galerie">
@@ -210,6 +371,9 @@ export function GalleryScreen({
                     className={`folder-card is-${inkFor(color)}`}
                     style={{ '--card': color } as CSSProperties}
                     data-flip-id={flipIdOf(folder)}
+                    onPointerDown={() =>
+                      void fetchPhotos(folderPhotosUrl(folder.group, folder.key)).catch(() => undefined)
+                    }
                     onClick={(event) => openFolder(folder, color, event.currentTarget)}
                   >
                     <span className="folder-top">
@@ -259,12 +423,14 @@ export function GalleryScreen({
           flipId={flipIdOf(open.folder)}
           withChips
           version={version}
-          onBack={() => setOpen(null)}
+          enterDelay={duration(0.3)}
+          onDragClose={closeFolder}
+          onBack={closeFolder}
           onOpenPhoto={onOpenPhoto(keptActions)}
         />
       )}
 
-      {tab === 'all' && !open && (
+      {tab === 'all' && (
         <PhotoPanel
           source={{ status: 'sorted' }}
           title="Toutes les photos"
@@ -276,7 +442,7 @@ export function GalleryScreen({
         />
       )}
 
-      {tab === 'rejected' && !open && (
+      {tab === 'rejected' && (
         <PhotoPanel
           source={{ status: 'rejected' }}
           title="Écartées"
@@ -289,29 +455,26 @@ export function GalleryScreen({
         />
       )}
 
-      {!open && (
-        <nav className="gallery-tabs" aria-label="Galerie">
-          {(
-            [
-              ['folders', 'Dossiers'],
-              ['all', 'Toutes'],
-              ['rejected', 'Écartées'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              type="button"
-              key={id}
-              className={tab === id ? 'is-on' : ''}
-              aria-pressed={tab === id}
-              onClick={() => setTab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      )}
+      <nav className={`gallery-tabs ${open ? 'is-hidden' : ''}`} aria-label="Galerie" ref={tabsRef}>
+        <span className="gallery-tabs-pill" aria-hidden="true" />
+        {TABS.map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            className={tab === id ? 'is-on' : ''}
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
     </main>
   )
+}
+
+function tabIndex(tab: GalleryTab): number {
+  return TABS.findIndex(([id]) => id === tab)
 }
 
 function flipIdOf(folder: LibraryFolder): string {

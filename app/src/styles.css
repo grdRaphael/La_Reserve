@@ -6699,7 +6699,8 @@ body:has(.library) .wheel-edit-toast {
   cursor: pointer;
   box-shadow: 0 -10px 26px rgb(0 0 0 / 0.42);
   transform-origin: 50% 0;
-  transition: transform 160ms ease;
+  /* « scale » plutôt que « transform » : les animations (GSAP) gardent la main sur transform. */
+  transition: scale 160ms ease;
 }
 
 .folder-card.is-light {
@@ -6707,7 +6708,7 @@ body:has(.library) .wheel-edit-toast {
 }
 
 .folder-card:active {
-  transform: scale(0.98);
+  scale: 0.98;
 }
 
 /* En défilant, la carte qui part en haut bascule en arrière (référence Pinterest). */
@@ -6824,6 +6825,9 @@ body:has(.library) .wheel-edit-toast {
 /* La barre du bas : Dossiers, Toutes, Écartées. */
 .gallery-tabs {
   position: absolute;
+  transition:
+    translate 380ms cubic-bezier(0.2, 0.9, 0.3, 1.05),
+    opacity 250ms ease;
   bottom: max(env(safe-area-inset-bottom), 14px);
   left: 50%;
   z-index: 6;
@@ -6838,7 +6842,27 @@ body:has(.library) .wheel-edit-toast {
   transform: translateX(-50%);
 }
 
+/* Dossier ouvert : la barre descend hors de l'écran. */
+.gallery-tabs.is-hidden {
+  translate: 0 160%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* La pastille blanche de l'onglet choisi, qui glisse d'un onglet à l'autre. */
+.gallery-tabs-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: 0;
+  border-radius: 24px;
+  background: #fff;
+}
+
 .gallery-tabs button {
+  position: relative;
+  z-index: 1;
   height: 48px;
   padding: 0 20px;
   border: 0;
@@ -6855,8 +6879,13 @@ body:has(.library) .wheel-edit-toast {
 }
 
 .gallery-tabs button.is-on {
-  background: #fff;
   color: #000;
+}
+
+/* Le dossier ouvert passe par-dessus la pile (qui reste derrière, pour s'y refermer). */
+.stack + .panel {
+  z-index: 2;
+  background: var(--bg);
 }
 
 /* Un dossier ouvert, « Toutes » ou « Écartées ». */
@@ -7012,8 +7041,23 @@ body:has(.library) .wheel-edit-toast {
   overflow: hidden;
   padding: 0;
   border: 0;
-  background: var(--surface);
+  background: linear-gradient(100deg, #1c1c1e 30%, #2a2a2d 50%, #1c1c1e 70%) 0 0 / 300% 100%;
+  animation: tile-wait 1.4s ease-in-out infinite;
   cursor: pointer;
+}
+
+/* En attendant la miniature : une lueur qui passe, puis la photo apparaît en fondu. */
+@keyframes tile-wait {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.panel-tile:has(img.is-loaded) {
+  animation: none;
 }
 
 .panel-tile img {
@@ -7021,7 +7065,14 @@ body:has(.library) .wheel-edit-toast {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 200ms ease;
+  opacity: 0;
+  transition:
+    opacity 280ms ease,
+    transform 200ms ease;
+}
+
+.panel-tile img.is-loaded {
+  opacity: 1;
 }
 
 .panel-tile:active img {
