@@ -13,12 +13,16 @@ export type TestBurstChoice = { burstId: string | null; open: boolean }
  * animations sont validées et retirées ; il ne reste que les photos similaires : toutes les
  * rafales qu'on peut essayer, avec leur nombre de photos (2, 3, 4…). Chacune peut passer sur la
  * carte, pour essayer le bouton « Comparer avec N », ou ouvrir la comparaison directement.
- * La rafale choisie repart à trier, même si elle l'était déjà.
+ * La rafale choisie repart à trier, même si elle l'était déjà. Depuis la revue qualité (lot 1),
+ * le menu permet aussi d'essayer l'écran « Oups » qui remplace une page blanche.
  */
 export function DevMenu({ onPick }: { onPick: (choice: TestBurstChoice) => void }) {
   const [open, setOpen] = useState(false)
   /** null : en chargement ; 'unavailable' : pas de rafales de test ici (production). */
   const [bursts, setBursts] = useState<TestBurst[] | 'unavailable' | null>(null)
+  /** Essai de l'écran « Oups » (revue qualité, lot 1) : ce menu plante exprès à l'affichage. */
+  const [crash, setCrash] = useState(false)
+  if (crash) throw new Error('Plantage d’essai (mode test)')
 
   useEffect(() => {
     if (!open) return
@@ -108,6 +112,15 @@ export function DevMenu({ onPick }: { onPick: (choice: TestBurstChoice) => void 
                   </ul>
                 </>
               )}
+              <h2>Écran de secours</h2>
+              <p className="dev-note">
+                Fait planter l’écran exprès, pour voir ce qui s’affiche à la place d’une page blanche.
+              </p>
+              <div className="dev-burst-actions">
+                <button type="button" onClick={() => setCrash(true)}>
+                  Essayer l’écran « Oups »
+                </button>
+              </div>
             </section>
           </div>,
           document.body,

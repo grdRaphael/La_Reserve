@@ -7294,3 +7294,42 @@ body:has(.library) .wheel-edit-toast {
     transform: translateX(-50%);
   }
 }
+
+/* ── Écran « Oups » à la place d'une page blanche (revue qualité, lot 1) ── */
+
+.crash-screen h1 {
+  margin: 12px 0 0;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.crash-emoji {
+  margin: 0;
+  font-size: 64px;
+  line-height: 1;
+}
+
+.crash-screen .tutorial-go {
+  margin-top: 18px;
+}
+
+.crash-details {
+  margin-top: 24px;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 13px;
+}
+
+.crash-details summary {
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.crash-details code {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

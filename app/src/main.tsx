@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { watchDisplayMode } from './lib/displayMode'
 import { watchSignedOut } from './lib/signIn'
+import { ErrorBoundary } from './ui/ErrorBoundary'
 import './styles.css'
 
 watchDisplayMode()
@@ -13,6 +14,8 @@ if (!root) throw new Error('Élément #root introuvable')
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )
