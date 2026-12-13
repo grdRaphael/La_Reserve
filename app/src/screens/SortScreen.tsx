@@ -410,7 +410,7 @@ export function SortScreen({
   }, [queue])
 
   /**
-   * Rafale (ticket n°34) : la meilleure est décidée, les autres photos de sa rafale partent à
+   * Rafale (ticket n°34) : la meilleure est décidée, les photos écartées de sa rafale partent à
    * la corbeille (on peut les y restaurer, ou annuler). Renvoie celles qui sont parties.
    */
   const dropBurstMates = useCallback(
@@ -494,36 +494,43 @@ export function SortScreen({
   /**
    * Les choix faits dans une rafale (retour du 11/12) : la meilleure (ou, sans elle, la
    * première gardée) devient la photo à trier, les autres gardées passent juste après pour être
-   * triées chacune (Insta, Expo…), et les autres partiront à la corbeille avec la décision
-   * sur la meilleure.
+   * triées chacune (Insta, Expo…), et les écartées partiront à la corbeille avec la décision
+   * sur la meilleure. Les photos sans choix restent à trier comme les autres (retour du 13/12).
    */
   const applyBurstPicks = useCallback(
     (picks: BurstPicks, all: PhotoCard[]) => {
       const shown = queue.getState().current
       const lead =
         all.find((photo) => picks[photo.id] === 'best') ?? all.find((photo) => picks[photo.id] === 'keep')
+      const trashed = all.filter((photo) => picks[photo.id] === 'trash').map((photo) => photo.id)
       setBurstOpen(false)
       if (!shown) return
-      if (!lead) {
-        // Rien de gardé (retour du 11/12) : toute la rafale part à la corbeille, tout de suite.
-        if (!all.some((photo) => photo.id === shown.id)) return
-        setBurstPick(null)
-        reject(all.filter((photo) => photo.id !== shown.id).map((photo) => photo.id))
+      const binFeedback = () =>
         setFeedback({
           emoji: '🗑️',
-          text: `${all.length} photos à la corbeille`,
+          text: trashed.length === 1 ? '1 photo à la corbeille' : `${trashed.length} photos à la corbeille`,
           color: '#8E8AA3',
           key: Date.now(),
         })
+      if (!lead) {
+        if (!all.some((photo) => photo.id === shown.id)) return
+        if (trashed.includes(shown.id)) {
+          // La photo affichée est écartée : elle part tout de suite, avec les autres écartées.
+          setBurstPick(null)
+          reject(trashed.filter((id) => id !== shown.id))
+        } else {
+          // Elle reste à trier : les écartées partiront quand elle sera décidée.
+          setBurstPick({ keepId: shown.id, others: trashed, picks })
+        }
+        binFeedback()
         return
       }
-      // Une fois la meilleure triée, seules les gardées restent de la rafale.
+      // Une fois la meilleure triée, restent de la rafale les gardées et les photos sans choix.
+      const remaining = all.filter((photo) => photo.id !== lead.id && picks[photo.id] !== 'trash').length
       const kept = all
         .filter((photo) => photo.id !== lead.id && picks[photo.id] === 'keep')
-        .map((photo, _, keptOnes) => ({ ...photo, burstSize: keptOnes.length }))
-      const others = all
-        .filter((photo) => photo.id !== lead.id && picks[photo.id] !== 'keep')
-        .map((photo) => photo.id)
+        .map((photo) => ({ ...photo, burstSize: remaining }))
+      const others = trashed.filter((id) => id !== lead.id)
       if (lead.id !== shown.id && draft) {
         setDraft({ ...draft, photoId: lead.id, width: lead.width, height: lead.height })
         queue.replaceCurrent(lead)

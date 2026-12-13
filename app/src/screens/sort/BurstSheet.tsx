@@ -6,7 +6,10 @@ import { CheckIcon, ChevronLeftIcon, CloseIcon, StarIcon, TrashIcon } from './Ic
 
 type View = { mode: 'grid' } | { mode: 'compare'; ids: string[]; index: number }
 
-/** Le choix fait pour une photo de la rafale (retour du 11/12). Sans choix : corbeille. */
+/**
+ * Le choix fait pour une photo de la rafale (retour du 11/12). Sans choix, elle reste à trier
+ * (retour du 13/12) : un groupe qui mélange deux scènes ne fait rien perdre.
+ */
 export type Pick = 'best' | 'keep' | 'trash'
 export type BurstPicks = Record<string, Pick>
 
@@ -23,7 +26,8 @@ const PICKS: { pick: Pick; label: string }[] = [
  * sous le doigt), le seul écran pour voir en grand : pour chaque photo, on choisit la
  * meilleure, à garder, ou à écarter.
  * « Valider » : la meilleure devient la photo à trier, les autres gardées suivent pour être
- * triées chacune (Insta, Expo…), et le reste partira à la corbeille avec la décision.
+ * triées chacune (Insta, Expo…), les écartées partiront à la corbeille avec la décision, et
+ * les photos sans choix restent à trier comme les autres.
  */
 export function BurstSheet({
   burstId,
@@ -97,11 +101,12 @@ export function BurstSheet({
   const columns = Math.min(4, Math.ceil(Math.sqrt(all.length)))
   const count = (pick: Pick) => all.filter((photo) => picks[photo.id] === pick).length
   const kept = count('best') + count('keep')
-  const trashed = all.length - kept
+  const trashed = count('trash')
   // Tout écarter se valide aussi (retour du 11/12).
-  const canValidate = kept > 0 || Object.values(picks).includes('trash')
+  const canValidate = kept > 0 || trashed > 0
   const keptPhotos = all.filter((photo) => picks[photo.id] === 'best' || picks[photo.id] === 'keep')
-  const binnedPhotos = all.filter((photo) => picks[photo.id] !== 'best' && picks[photo.id] !== 'keep')
+  const binnedPhotos = all.filter((photo) => picks[photo.id] === 'trash')
+  const waitingPhotos = all.filter((photo) => !picks[photo.id])
   const validate = () => (binnedPhotos.length > 0 ? setConfirming(true) : onDone(picks, all))
 
   const moveTo = useCallback(
@@ -175,7 +180,7 @@ export function BurstSheet({
             {photos.map((photo, position) => {
               const checked = selected.includes(photo.id)
               const pick = picks[photo.id]
-              const binned = pick === 'trash' || (canValidate && !pick)
+              const binned = pick === 'trash'
               return (
                 <li
                   key={photo.id}
@@ -257,7 +262,7 @@ export function BurstSheet({
             )}
             <p>
               {summary
-                ? `${summary}. Les photos sans choix iront aussi à la corbeille.`
+                ? `${summary}. Les photos sans choix restent à trier.`
                 : 'Garde-en autant que tu veux : chacune sera triée ensuite (Insta, Expo…).'}
             </p>
           </footer>
@@ -272,16 +277,18 @@ export function BurstSheet({
             aria-labelledby="burst-confirm-title"
           >
             <h3 id="burst-confirm-title">
-              {keptPhotos.length === 0
+              {binnedPhotos.length === all.length
                 ? `Mettre les ${binnedPhotos.length} photos à la corbeille ?`
                 : binnedPhotos.length === 1
                   ? 'Mettre 1 photo à la corbeille ?'
                   : `Mettre ${binnedPhotos.length} photos à la corbeille ?`}
             </h3>
             <p>
-              {keptPhotos.length === 0
+              {binnedPhotos.length === all.length
                 ? 'Toute la rafale part à la corbeille. Tu pourras les retrouver dans la corbeille.'
-                : 'Elles partiront quand tu trieras la meilleure. Tu pourras les retrouver dans la corbeille.'}
+                : keptPhotos.length === 0
+                  ? 'Elles partiront quand tu trieras la photo affichée. Tu pourras les retrouver dans la corbeille.'
+                  : 'Elles partiront quand tu trieras la meilleure. Tu pourras les retrouver dans la corbeille.'}
             </p>
             <h4>
               <TrashIcon size={15} /> À la corbeille
@@ -310,6 +317,18 @@ export function BurstSheet({
                 </li>
               ))}
             </ul>
+            {waitingPhotos.length > 0 && (
+              <>
+                <h4>Restent à trier</h4>
+                <ul className="burst-confirm-list">
+                  {waitingPhotos.map((photo) => (
+                    <li key={photo.id}>
+                      <img src={photo.thumbUrl} alt="" />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             <div className="burst-confirm-actions">
               <button type="button" className="burst-confirm-back" onClick={() => setConfirming(false)}>
                 Revenir
