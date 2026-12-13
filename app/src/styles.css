@@ -31,6 +31,25 @@ body,
   transition: background-color 600ms ease;
 }
 
+/*
+ * App installée, lancée en portrait (retour du 13/12 : « toujours coupé en bas ») : iOS la
+ * démarre plus courte que l'écran de la hauteur de la barre d'état, et laisse en bas une bande
+ * à la couleur du fond. Une page haute de 100vh (l'écran entier) le pousse à l'agrandir.
+ * Mesuré par github.com/LivingSparks10/ios-pwa-status-bar-gap. Pas dans Safari : 100vh y
+ * passerait sous les barres du navigateur.
+ */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+}
+
+:root[data-display="app"],
+:root[data-display="app"] body {
+  height: 100vh;
+}
+
 h1 {
   margin: 0;
   font-size: 36px;
