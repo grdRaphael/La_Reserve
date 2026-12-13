@@ -5,7 +5,7 @@ import { ambientCss, ambientEdgeCss, DEFAULT_AMBIENT } from '../lib/ambient'
 import { apiGet } from '../lib/api'
 import { homeCards, progressText } from '../lib/home'
 import { isActive } from '../lib/session'
-import { usePageColor } from '../lib/usePageColor'
+import { usePageColor, useTopColor } from '../lib/usePageColor'
 import { useSortSession } from '../lib/useSortSession'
 import { Emoji } from '../ui/Emoji'
 import { GearIcon, TagIcon } from './settings/SettingsIcons'
@@ -23,6 +23,7 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
   const { session } = useSortSession()
   const play = useRef<HTMLButtonElement>(null)
   usePageColor(ambientEdgeCss(DEFAULT_AMBIENT))
+  useTopColor(ambientCss(DEFAULT_AMBIENT))
 
   useEffect(() => {
     let live = true

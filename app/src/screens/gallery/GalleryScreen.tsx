@@ -20,6 +20,7 @@ import {
 import { photoContext } from '../../lib/photoContext'
 import { record } from '../../lib/sortSession'
 import { useHistory } from '../../lib/useHistory'
+import { useTopColor } from '../../lib/usePageColor'
 import { ChevronLeftIcon, SearchIcon } from '../settings/SettingsIcons'
 import { duration, Flip, gsap, reducedMotion, SPRING } from './motion'
 import { PhotoPanel } from './PhotoPanel'
@@ -63,6 +64,8 @@ export function GalleryScreen({
   const [error, setError] = useState(false)
   const [tags, setTags] = useState<TagsResponse['tags']>([])
   const [open, setOpen] = useState<Open | null>(null)
+  // La barre de l'heure prend la couleur du dossier ouvert (retour du 13/12).
+  useTopColor(open ? open.color : 'var(--bg)')
   const [version, setVersion] = useState(0)
   const { remove: removeFromHistory } = useHistory()
   const root = useRef<HTMLElement>(null)

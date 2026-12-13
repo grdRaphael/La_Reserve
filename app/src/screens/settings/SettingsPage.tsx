@@ -12,6 +12,7 @@ import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
 import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
 import { setFolderStyle, useFolderStyle } from '../../lib/useFolderStyle'
+import { useTopColor } from '../../lib/usePageColor'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
 import { BALL_STYLES, BUBBLE_SIZES, FOLDER_STYLES, WHEEL_STYLES } from '../../lib/wheelStyles'
@@ -87,6 +88,7 @@ export function SettingsPage({
   onReplayTutorial?: () => void
 }) {
   const [page, setPage] = useState<Page>('root')
+  useTopColor('var(--bg)')
   const [direction, setDirection] = useState<'push' | 'pop' | 'enter'>('enter')
   const back = useRef<HTMLButtonElement>(null)
 

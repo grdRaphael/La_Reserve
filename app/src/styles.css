@@ -7,7 +7,8 @@
   --accent: #f2a93b;
   --ok: #7ee2a8;
   --ko: #ff8a7a;
-  /* Le haut utile de l'écran : sous l'heure et la batterie, avec un peu d'air (retour du 13/12). */
+  /* Le haut utile de l'écran, avec un peu d'air sous l'heure et la batterie. Dans l'app installée,
+     la page commence déjà sous la barre d'état (env() y vaut 0). */
   --safe-top: calc(env(safe-area-inset-top) + 8px);
   color-scheme: dark;
   font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -32,22 +33,23 @@ body,
 }
 
 /*
- * App installée, lancée en portrait (retour du 13/12 : « toujours coupé en bas ») : iOS la
- * démarre plus courte que l'écran de la hauteur de la barre d'état, et laisse en bas une bande
- * à la couleur du fond. Une page haute de 100vh (l'écran entier) le pousse à l'agrandir.
- * Mesuré par github.com/LivingSparks10/ios-pwa-status-bar-gap. Pas dans Safari : 100vh y
- * passerait sous les barres du navigateur.
+ * La couleur de la barre de l'heure, dans l'app installée (retour du 13/12). iOS la reprend de
+ * l'élément fixe qu'il trouve en haut au milieu de la page, s'il fait au moins 90 % de la largeur
+ * et plus de 10 px de haut ; sinon il y met son flou. Cette bande ne peint rien (le fond est
+ * découpé au texte, et il n'y a pas de texte) : elle déclare seulement la couleur, que chaque
+ * écran règle avec --top-bg (useTopColor). Source : github.com/rexdotsh/ios-pwa-top-blur.
  */
-@media (display-mode: standalone), (display-mode: fullscreen) {
-  html,
-  body {
-    height: 100vh;
-  }
-}
-
-:root[data-display="app"],
-:root[data-display="app"] body {
-  height: 100vh;
+.status-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2147483647;
+  height: 12px;
+  background-color: var(--top-bg, var(--bg));
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
 }
 
 h1 {
@@ -3849,7 +3851,7 @@ img.emoji-3d {
   animation: settings-in 420ms var(--set-ease);
 }
 
-/* La barre du haut : opaque, à la couleur du fond, elle passe aussi sous l'heure et la batterie. */
+/* La barre du haut : opaque, à la couleur du fond. */
 .settings-bar {
   position: sticky;
   top: 0;

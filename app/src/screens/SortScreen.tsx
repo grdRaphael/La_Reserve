@@ -53,7 +53,7 @@ import { useAiMode } from '../lib/useAiMode'
 import { useBubbleSize } from '../lib/useBubbleSize'
 import { useDesktop } from '../lib/useDesktop'
 import { useHistory } from '../lib/useHistory'
-import { usePageColor } from '../lib/usePageColor'
+import { usePageColor, useTopColor } from '../lib/usePageColor'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
 import { useSortSession } from '../lib/useSortSession'
@@ -325,6 +325,7 @@ export function SortScreen({
   }, [current, upcoming])
 
   usePageColor(ambientEdgeCss(ambient))
+  useTopColor(ambientCss(ambient))
 
   // Nouvelle photo : fiche vierge, ou celle laissée en plein milieu (reprise exacte, ticket n°29).
   if (current && draft?.photoId !== current.id) {
