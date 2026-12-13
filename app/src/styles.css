@@ -1260,7 +1260,7 @@ h1 {
   align-items: center;
   width: 100cqw;
   height: var(--stats-h);
-  margin-top: max(0px, var(--card-top) / 2 - var(--stats-h) / 2);
+  margin-top: var(--stats-top, max(0px, var(--card-top) / 2 - var(--stats-h) / 2));
   padding: 0 4px;
   pointer-events: auto;
 }
@@ -3562,8 +3562,12 @@ img.emoji-3d {
    * distincts, séparés par un même rythme). --gap est le tiers de la place restante.
    */
   --dial-body: 0px;
-  --gap: max(0px, (100cqh - var(--card-h) - 46px - var(--dial-body)) / 3);
-  --shift: calc(2 * var(--gap) + 46px - var(--free) / 2 - var(--stats-room));
+  /* L'air déjà là, mesuré sur iPhone : 20 px au-dessus des chiffres des compteurs (la marge de
+     la zone et le haut de leur boîte), 5 px sous eux, 12 px au-dessus des cartes. --gap est
+     l'écart vu à l'œil, le même trois fois. */
+  --gap: max(20px, (100cqh - var(--card-h) - 46px - var(--dial-body) + 37px) / 3);
+  --stats-top: max(0px, var(--gap) - 20px);
+  --shift: calc(var(--stats-top) + 46px + var(--gap) - 5px - var(--free) / 2 - var(--stats-room));
   --card-top: calc(var(--free) / 2 + var(--stats-room) + var(--shift));
 }
 
