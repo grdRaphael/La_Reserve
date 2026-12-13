@@ -91,15 +91,13 @@ export function GalleryScreen({
     const id = flipIdOf(open.folder)
     const target = root.current?.querySelector(`.panel-head[data-flip-id="${CSS.escape(id)}"]`)
     if (!target) return
-    Flip.from(open.state, { targets: target, duration: 0.5, ease: 'power3.inOut', absolute: true })
-    gsap.from('.gallery-open .panel-row, .gallery-open .panel-section', {
-      opacity: 0,
-      y: 40,
-      duration: 0.45,
-      delay: 0.2,
-      stagger: 0.03,
-      ease: 'power2.out',
-    })
+    Flip.from(open.state, { targets: target, duration: 0.5, ease: 'power3.inOut' })
+    // Les photos arrivent une fois la carte devenue l'en-tête : jamais par-dessus.
+    gsap.fromTo(
+      '.gallery-open .panel-body',
+      { opacity: 0, y: 48 },
+      { opacity: 1, y: 0, duration: 0.4, delay: 0.38, ease: 'power2.out', clearProps: 'transform' },
+    )
   }, [open])
 
   const openFolder = (folder: LibraryFolder, color: string, card: HTMLElement) => {

@@ -7083,6 +7083,13 @@ body:has(.library) .wheel-edit-toast {
   background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.85) 30%);
   color: #fff;
   pointer-events: auto;
+  transition: opacity 250ms ease;
+}
+
+/* Les infos arrivent avec les boutons de PhotoSwipe ; toucher la photo les cache. */
+.pswp-reserve:not(.pswp--ui-visible) .pswp__reserve-info {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .pswp-info-title {

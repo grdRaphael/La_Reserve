@@ -172,37 +172,38 @@ export function PhotoPanel({
         </p>
       )}
 
-      <Virtualizer scrollRef={scroller} startMargin={headerHeight} data={items}>
-        {(item) =>
-          item.type === 'header' ? (
-            <h2 key={item.key} className="panel-section">
-              {item.title}
-              <span>{item.count}</span>
-            </h2>
-          ) : (
-            <div key={item.key} className="panel-row" style={{ '--cols': columns } as CSSProperties}>
-              {item.photos.map(({ photo, index }) => (
-                <button
-                  type="button"
-                  key={photo.id}
-                  className="panel-tile"
-                  data-photo-id={photo.id}
-                  onClick={() => onOpenPhoto(photos, index, thumbFor)}
-                  aria-label="Voir la photo"
-                >
-                  <img src={photo.thumbUrl} alt="" loading="lazy" decoding="async" />
-                  {photo.love === 4 && (
-                    <span className="panel-wow" aria-hidden="true">
-                      <StarIcon size={14} />
-                    </span>
-                  )}
-                  {photo.usages.includes('expo') && <span className="panel-badge">Expo</span>}
-                </button>
-              ))}
-            </div>
-          )
-        }
-      </Virtualizer>
+      <div className="panel-body">
+        <Virtualizer scrollRef={scroller} startMargin={headerHeight} data={items}>
+          {(item) =>
+            item.type === 'header' ? (
+              <h2 key={item.key} className="panel-section">
+                {item.title}
+                <span>{item.count}</span>
+              </h2>
+            ) : (
+              <div key={item.key} className="panel-row" style={{ '--cols': columns } as CSSProperties}>
+                {item.photos.map(({ photo, index }) => (
+                  <button
+                    type="button"
+                    key={photo.id}
+                    className="panel-tile"
+                    data-photo-id={photo.id}
+                    onClick={() => onOpenPhoto(photos, index, thumbFor)}
+                    aria-label="Voir la photo"
+                  >
+                    <img src={photo.thumbUrl} alt="" loading="lazy" decoding="async" />
+                    {photo.love === 4 && (
+                      <span className="panel-wow" aria-hidden="true">
+                        <StarIcon size={14} />
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )
+          }
+        </Virtualizer>
+      </div>
       <div className="panel-foot" />
     </div>
   )
