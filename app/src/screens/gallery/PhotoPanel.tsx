@@ -160,8 +160,8 @@ export function PhotoPanel({
     })
     const arrive = pill.animate(
       [
-        { visibility: 'hidden', translate: '0 -14px', scale: '0.9', opacity: 0 },
-        { visibility: 'visible', translate: '0 0', scale: '1', opacity: 1 },
+        { translate: '0 -14px', scale: '0.9', opacity: 0 },
+        { translate: '0 0', scale: '1', opacity: 1 },
       ],
       { duration: 1000, fill: 'both' },
     )
@@ -173,7 +173,10 @@ export function PhotoPanel({
       frame = 0
       const top = root.scrollTop
       away.currentTime = clamp(top / headerHeight) * 1000
-      arrive.currentTime = clamp((top - headerHeight * 0.55) / (headerHeight * 0.3)) * 1000
+      const shown = clamp((top - headerHeight * 0.55) / (headerHeight * 0.3))
+      arrive.currentTime = shown * 1000
+      // Invisible, la pastille laisse passer le doigt vers les photos en dessous.
+      pill.classList.toggle('is-shown', shown > 0.5)
     }
     update()
     followScroll.current = () => {

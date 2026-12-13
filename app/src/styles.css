@@ -6949,7 +6949,12 @@ body:has(.library) .wheel-edit-toast {
   background: var(--card, #1c1c1e);
   color: var(--ink);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
-  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.panel-pill.is-shown {
+  pointer-events: auto;
 }
 
 .panel-pill.is-dark {
