@@ -44,7 +44,6 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
 
   return (
     <main className="home game-bg" style={{ '--ambient': ambientCss(DEFAULT_AMBIENT) } as CSSProperties}>
-      <div className="sort-edge" aria-hidden="true" />
       <header className="home-top">
         <button
           type="button"

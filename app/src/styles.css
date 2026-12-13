@@ -7,6 +7,8 @@
   --accent: #f2a93b;
   --ok: #7ee2a8;
   --ko: #ff8a7a;
+  /* Le haut utile de l'écran : sous l'heure et la batterie, avec un peu d'air (retour du 13/12). */
+  --safe-top: calc(env(safe-area-inset-top) + 8px);
   color-scheme: dark;
   font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -41,7 +43,6 @@ h1 {
 .game-bg {
   background-color: var(--ambient, #5b4b9a);
   background-image:
-    /* Le halo s'arrête sous la barre du haut, sinon la bande de .sort-edge se verrait. */
     radial-gradient(90% 25% at 50% 34%, rgb(255 255 255 / 0.2), transparent),
     linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.42));
   color: #fff;
@@ -53,7 +54,7 @@ h1 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: max(env(safe-area-inset-top), 10px) 22px max(env(safe-area-inset-bottom), 22px);
+  padding: max(10px, var(--safe-top)) 22px max(env(safe-area-inset-bottom), 22px);
   overflow: hidden auto;
   user-select: none;
   -webkit-user-select: none;
@@ -314,29 +315,6 @@ h1 {
   z-index: 1;
 }
 
-/*
- * Le haut de l'iPhone dans l'app installée (retour du 07/12). Sans « black-translucent »,
- * iOS 26 peint la barre d'état d'après une bande fixe, opaque et pleine largeur collée au
- * bord haut de la page ; sans elle, la barre reste noire. Cette bande a la couleur du fond,
- * donc elle ne se voit pas, et la teinte du glissement passe par-dessus comme sur le reste.
- */
-.sort-edge {
-  display: none;
-}
-
-:root[data-display="app"] .sort-edge {
-  display: block;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 0;
-  height: 48px;
-  background-color: var(--ambient, #5b4b9a);
-  transition: background-color 600ms ease;
-  pointer-events: none;
-}
-
 /* Effet verre : boutons et pastilles translucides posés sur le fond. */
 .glass,
 .glass-round {
@@ -385,7 +363,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 10px) 14px 6px;
+  padding: max(10px, var(--safe-top)) 14px 6px;
 }
 
 /* Le numéro de version et le bouton d'essai, au milieu entre la croix et le retour en arrière. */
@@ -471,7 +449,7 @@ h1 {
 
 .dev-menu {
   position: absolute;
-  top: calc(max(env(safe-area-inset-top), 10px) + 56px);
+  top: calc(max(10px, var(--safe-top)) + 56px);
   right: 14px;
   left: 14px;
   max-width: 420px;
@@ -899,7 +877,7 @@ h1 {
 .subject-search-bar {
   display: flex;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 12px) 12px 12px;
+  padding: max(12px, var(--safe-top)) 12px 12px;
   border-bottom: 1px solid var(--surface);
 }
 
@@ -1037,7 +1015,7 @@ h1 {
   z-index: 20;
   display: grid;
   align-items: start;
-  padding: max(env(safe-area-inset-top), 12px) 12px 12px;
+  padding: max(12px, var(--safe-top)) 12px 12px;
   background: rgb(0 0 0 / 0.7);
 }
 
@@ -1125,7 +1103,7 @@ h1 {
   inset: 0;
   z-index: 20;
   overflow-y: auto;
-  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 16px);
+  padding: max(12px, var(--safe-top)) 12px max(env(safe-area-inset-bottom), 16px);
   background: var(--bg);
 }
 
@@ -1579,7 +1557,7 @@ h1 {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
-  padding: max(env(safe-area-inset-top), 10px) 16px max(env(safe-area-inset-bottom), 22px);
+  padding: max(10px, var(--safe-top)) 16px max(env(safe-area-inset-bottom), 22px);
   background: var(--set-bg);
   animation: celebration-in 200ms ease-out;
 }
@@ -1707,7 +1685,7 @@ h1 {
   justify-items: center;
   grid-template-columns: min(100%, 340px);
   gap: 10px;
-  padding: max(env(safe-area-inset-top), 24px) 24px max(env(safe-area-inset-bottom), 24px);
+  padding: max(24px, var(--safe-top)) 24px max(env(safe-area-inset-bottom), 24px);
   overflow-y: auto;
   text-align: center;
 }
@@ -3402,7 +3380,7 @@ img.emoji-3d {
   align-items: center;
   justify-content: center;
   gap: 22px;
-  padding: max(env(safe-area-inset-top), 24px) 20px max(env(safe-area-inset-bottom), 24px);
+  padding: max(24px, var(--safe-top)) 20px max(env(safe-area-inset-bottom), 24px);
   background: rgb(14 8 36 / 0.82);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -3852,8 +3830,7 @@ img.emoji-3d {
   animation: settings-in 420ms var(--set-ease);
 }
 
-/* La barre du haut : opaque, à la couleur du fond, pour que l'iPhone peigne la barre
-   d'état de la même couleur (voir .sort-edge). */
+/* La barre du haut : opaque, à la couleur du fond, elle passe aussi sous l'heure et la batterie. */
 .settings-bar {
   position: sticky;
   top: 0;
@@ -3862,7 +3839,7 @@ img.emoji-3d {
   grid-template-columns: 48px 1fr 48px;
   align-items: center;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 10px) 16px 10px;
+  padding: max(10px, var(--safe-top)) 16px 10px;
   background: var(--set-bg);
 }
 
@@ -4920,7 +4897,7 @@ body:has(.tag-drawer.is-over) .wheel-edit .lifted .arc-label {
 /* Le dossier qu'on modifie. */
 .wheel-edit-title {
   position: absolute;
-  top: max(env(safe-area-inset-top), 18px);
+  top: max(18px, var(--safe-top));
   left: 22px;
   right: 22px;
   margin: 0;
@@ -4933,7 +4910,7 @@ body:has(.tag-drawer.is-over) .wheel-edit .lifted .arc-label {
 }
 
 .wheel-edit-toast {
-  top: max(env(safe-area-inset-top), 18px);
+  top: max(18px, var(--safe-top));
   bottom: auto;
   z-index: 70;
   color: #fff;
@@ -4948,7 +4925,7 @@ body:has(.tag-drawer.is-over) .wheel-edit .lifted .arc-label {
 
 /* La liste à choisir prend le bas de l'écran : le message remonte. */
 body:has(.add-sheet-layer) .wheel-edit-notice .wheel-edit-toast {
-  top: max(env(safe-area-inset-top), 18px);
+  top: max(18px, var(--safe-top));
   bottom: auto;
 }
 
@@ -5778,7 +5755,7 @@ body:has(.library) .wheel-edit-toast {
   grid-template-columns: 84px 1fr 84px;
   align-items: center;
   gap: 8px;
-  padding: max(env(safe-area-inset-top), 10px) 14px 8px;
+  padding: max(10px, var(--safe-top)) 14px 8px;
 }
 
 /* « Valider » : en haut à droite dès qu'une photo est gardée ou choisie comme la meilleure. */
@@ -6403,7 +6380,7 @@ body:has(.library) .wheel-edit-toast {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  padding: max(24px, var(--safe-top)) 20px max(24px, env(safe-area-inset-bottom));
 }
 
 .login-card {
@@ -6585,7 +6562,7 @@ body:has(.library) .wheel-edit-toast {
   top: 0;
   z-index: 5;
   margin: 0 -14px;
-  padding: max(env(safe-area-inset-top), 10px) 14px 12px;
+  padding: max(10px, var(--safe-top)) 14px 12px;
   background: linear-gradient(var(--bg) 82%, rgb(0 0 0 / 0));
 }
 
@@ -6899,7 +6876,7 @@ body:has(.library) .wheel-edit-toast {
 
 .panel-head {
   --ink: #fff;
-  padding: max(env(safe-area-inset-top), 10px) 16px 18px;
+  padding: max(10px, var(--safe-top)) 16px 18px;
   color: var(--ink);
 }
 

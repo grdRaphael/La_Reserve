@@ -1114,7 +1114,6 @@ export function SortScreen({
         } as CSSProperties
       }
     >
-      <div className="sort-edge" aria-hidden="true" />
       <header className="sort-top">
         <button type="button" className="glass-round" onClick={onClose} aria-label="Retour à l'accueil">
           <CloseIcon />

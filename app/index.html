@@ -5,11 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <!--
-      Pas de « apple-mobile-web-app-status-bar-style » (retour du 07/12) : depuis iOS 26.1, avec
-      « black-translucent », l'iPhone pose un flou sombre en haut de l'app installée. Sans cette
-      balise, la barre d'état prend la couleur du haut de la page, sans flou (bug WebKit 317153).
-      L'iPhone ne la relit qu'à l'ajout sur l'écran d'accueil : il faut réinstaller l'app.
+      L'app installée dessine toute la hauteur de l'écran, barre d'état comprise (retour du 13/12).
+      Sans cette balise (essai du 07/12), iOS 26 pose une bande noire opaque sur l'heure et la
+      batterie, et compte sa hauteur en trop : le bas des écrans (les cartes du tri) était coupé.
+      Avec elle, chaque écran peint le haut à sa couleur, et la carte d'un dossier ouvert passe
+      sous l'encoche. Depuis iOS 26.1, l'iPhone y ajoute un léger dégradé sombre (bug WebKit
+      317153) : on ne peut pas l'enlever depuis la page.
+      L'iPhone ne lit cette balise qu'à l'ajout sur l'écran d'accueil : il faut réinstaller l'app.
     -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Réserve" />
     <meta name="theme-color" content="#000000" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
