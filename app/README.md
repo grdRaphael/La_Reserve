@@ -144,26 +144,29 @@ npm run lint:fix       # corrige le format automatiquement
 
 ## Déploiement
 
-Hébergé sur **Cloudflare Workers** (Worker + fichiers statiques), relié au dépôt GitHub (Workers Builds) :
+Hébergé sur **Cloudflare Workers** (Worker + fichiers statiques) :
 
-| Environnement                | Worker               | Adresse                                          | Base D1           | Espace R2             |
-| ---------------------------- | -------------------- | ------------------------------------------------ | ----------------- | --------------------- |
-| Production (branche `main`)  | `la-reserve`         | Adresse donnée à part (privée)                   | `reserve-db`      | `reserve-photos`      |
-| Préversion (autres branches) | `la-reserve-preview` | https://la-reserve-preview.drebin235.workers.dev | `reserve-db-test` | `reserve-photos-test` |
+| Environnement               | Worker               | Adresse                                          | Base D1           | Espace R2             |
+| --------------------------- | -------------------- | ------------------------------------------------ | ----------------- | --------------------- |
+| Production (branche `main`) | `la-reserve`         | Adresse donnée à part (privée)                   | `reserve-db`      | `reserve-photos`      |
+| Préversion (démo)           | `la-reserve-preview` | https://la-reserve-preview.drebin235.workers.dev | `reserve-db-test` | `reserve-photos-test` |
 
-Réglages du build dans Cloudflare (Workers → la-reserve → Settings → Builds), en deux onglets :
+**Production :** `main` est relié au dépôt GitHub (Workers Builds). Réglages dans Cloudflare
+(Workers → la-reserve → Settings → Builds, onglet « Production ») :
 
-| Réglage                  | Onglet « Production » (`main`) | Onglet « Previews Base » (autres branches) |
-| ------------------------ | ------------------------------ | ------------------------------------------ |
-| Root directory           | `app`                          | `app`                                      |
-| Build command            | `npm run build`                | `npm run build`                            |
-| Deploy / Preview command | `npx wrangler deploy`          | `npx wrangler deploy --env preview`        |
+| Réglage        | Valeur                |
+| -------------- | --------------------- |
+| Root directory | `app`                 |
+| Build command  | `npm run build`       |
+| Deploy command | `npx wrangler deploy` |
 
-L'onglet « Previews Base » propose par défaut `npx wrangler preview` depuis `/` : cette commande
-(en bêta) exige un bloc `previews` dans `wrangler.jsonc` et fait échouer toutes les branches.
-Garder les valeurs ci-dessus.
+**Préversion (démo) :** mise en ligne depuis l'ordinateur, sur la branche de travail :
+`npm run deploy:preview`. Dans l'onglet « Previews Base », « Builds for Preview branches » est
+**coupé** : avec les « Previews » de Cloudflare, une branche ne peut être envoyée que vers le
+Worker `la-reserve` lui-même (avec ses liaisons de production), jamais vers `la-reserve-preview`.
+Ne pas le rallumer sans d'abord brancher « Previews Base » sur la base et les photos de test.
 
-Déploiement manuel possible : `npm run deploy` (production) ou `npm run deploy:preview` (préversion).
+Déploiement manuel de la production possible : `npm run deploy` (avec l'accord de l'utilisateur).
 
 ### Garde-fou : rien ne part si les vérifications échouent
 
