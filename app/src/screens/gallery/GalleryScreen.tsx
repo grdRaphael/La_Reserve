@@ -65,7 +65,8 @@ export function GalleryScreen({
   const [tags, setTags] = useState<TagsResponse['tags']>([])
   const [open, setOpen] = useState<Open | null>(null)
   // La barre de l'heure prend la couleur du dossier ouvert (retour du 13/12).
-  useTopColor(open ? open.color : 'var(--bg)')
+  // Le haut de l'iPhone reste noir : la carte du dossier flotte en dessous (retour du 13/12).
+  useTopColor('var(--bg)')
   const [version, setVersion] = useState(0)
   const { remove: removeFromHistory } = useHistory()
   const root = useRef<HTMLElement>(null)

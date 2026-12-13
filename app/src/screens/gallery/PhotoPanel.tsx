@@ -180,7 +180,25 @@ export function PhotoPanel({
     : []
 
   return (
-    <div className="panel" ref={scroller} onScroll={onScroll}>
+    <div
+      className="panel"
+      ref={scroller}
+      onScroll={onScroll}
+      style={{ '--head-h': `${headerHeight}px` } as CSSProperties}
+    >
+      {/* Quand la carte s'en va en haut, une pastille à sa couleur la remplace (retour du 13/12). */}
+      <div className="panel-pill-dock">
+        <div
+          className={`panel-pill is-${ink}`}
+          style={color ? ({ '--card': color } as CSSProperties) : undefined}
+        >
+          <button type="button" className="panel-back" onClick={onBack} aria-label="Revenir" tabIndex={-1}>
+            <ChevronLeftIcon size={20} />
+          </button>
+          <span className="panel-pill-title">{title}</span>
+          {counts && <span className="panel-pill-count">{counts.all}</span>}
+        </div>
+      </div>
       <header
         ref={header}
         className={`panel-head ${color ? 'is-colored' : ''} is-${ink}`}

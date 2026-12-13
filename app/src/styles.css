@@ -6901,10 +6901,124 @@ body:has(.library) .wheel-edit-toast {
   color: var(--ink);
 }
 
+/*
+ * Retour du 13/12 : la carte du dossier ne colle plus au haut de l'écran. Elle flotte sous
+ * l'heure, arrondie comme dans la pile, et l'heure reste sur le noir de la galerie.
+ */
 .panel-head.is-colored {
-  margin-bottom: 6px;
-  border-radius: 0 0 34px 34px;
+  margin: 8px 10px 6px;
+  padding-top: 14px;
+  border-radius: 30px;
   background: var(--card);
+  box-shadow: 0 18px 50px -18px color-mix(in srgb, var(--card) 55%, transparent);
+}
+
+/*
+ * En défilant, la carte s'éloigne : elle remonte moins vite que les photos, rapetisse et
+ * s'efface ; la pastille prend le relais en haut. Tout suit le doigt, sans JavaScript
+ * (animations liées au défilement, Safari 26). `translate` et `scale` s'ajoutent au
+ * `transform` que GSAP pose pendant l'ouverture, sans le remplacer.
+ */
+@supports (animation-timeline: scroll()) {
+  .panel-head {
+    transform-origin: 50% 0;
+    animation: panel-head-away linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 max(1px, var(--head-h));
+  }
+
+  .panel-pill {
+    animation: panel-pill-in linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: calc(var(--head-h) * 0.55) calc(var(--head-h) * 0.85);
+  }
+}
+
+@keyframes panel-head-away {
+  to {
+    translate: 0 30%;
+    scale: 0.9;
+    opacity: 0;
+  }
+}
+
+@keyframes panel-pill-in {
+  from {
+    visibility: hidden;
+    translate: 0 -14px;
+    scale: 0.9;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    translate: 0 0;
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+/* La pastille ne prend pas de place : elle reste collée en haut pendant le défilement. */
+.panel-pill-dock {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 0;
+}
+
+.panel-pill {
+  --ink: #fff;
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 16px 0 6px;
+  border-radius: 999px;
+  background: var(--card, #1c1c1e);
+  color: var(--ink);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+  visibility: hidden;
+}
+
+.panel-pill.is-dark {
+  --ink: #111;
+}
+
+.panel-pill .panel-back {
+  width: 40px;
+  height: 40px;
+}
+
+.panel-pill.is-dark .panel-back,
+.panel-pill[style] .panel-back {
+  background: #000;
+}
+
+.panel-pill-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.panel-pill-count {
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-head {
+    animation: none;
+  }
 }
 
 .panel-head.is-dark {
