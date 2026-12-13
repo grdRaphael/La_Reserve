@@ -162,3 +162,16 @@ Réglages du build dans Cloudflare (Workers → la-reserve → Settings → Buil
 | Variable de build                    | `NODE_VERSION` = `22`               |
 
 Déploiement manuel possible : `npm run deploy` (production) ou `npm run deploy:preview` (préversion).
+
+### Garde-fou : rien ne part si les vérifications échouent
+
+`npm run build` lance d'abord `npm run check` (typage, lint, tests), puis seulement `vite build`.
+Comme Workers Builds, `npm run deploy` et `npm run deploy:preview` passent tous par `npm run build`,
+une version dont un test échoue ne peut plus être déployée, ni en production ni sur la préversion :
+le build s'arrête et Cloudflare garde la version d'avant. (Revue qualité, lot 1 : avant, Workers
+Builds déployait `main` en parallèle de la CI GitHub, même quand elle échouait.)
+
+Ce que la CI GitHub vérifie en plus (`.github/workflows/app-check.yml`) : que les migrations
+correspondent au schéma (`db:check`). Pour la rendre bloquante elle aussi, on peut protéger `main`
+dans GitHub (Settings → Branches → règle sur `main` : pull request obligatoire, contrôle
+« App check » requis). C'est un réglage du compte GitHub, à faire par le propriétaire du dépôt.
