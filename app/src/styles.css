@@ -6919,46 +6919,11 @@ body:has(.library) .wheel-edit-toast {
 
 /*
  * En défilant, la carte s'éloigne : elle remonte moins vite que les photos, rapetisse et
- * s'efface ; la pastille prend le relais en haut. Tout suit le doigt, sans JavaScript
- * (animations liées au défilement, Safari 26). `translate` et `scale` s'ajoutent au
- * `transform` que GSAP pose pendant l'ouverture, sans le remplacer.
+ * s'efface ; la pastille prend le relais en haut. PhotoPanel avance ces animations au
+ * rythme du doigt.
  */
-@supports (animation-timeline: scroll()) {
-  .panel-head {
-    transform-origin: 50% 0;
-    animation: panel-head-away linear both;
-    animation-timeline: scroll(nearest block);
-    animation-range: 0 max(1px, var(--head-h));
-  }
-
-  .panel-pill {
-    animation: panel-pill-in linear both;
-    animation-timeline: scroll(nearest block);
-    animation-range: calc(var(--head-h) * 0.55) calc(var(--head-h) * 0.85);
-  }
-}
-
-@keyframes panel-head-away {
-  to {
-    translate: 0 30%;
-    scale: 0.9;
-    opacity: 0;
-  }
-}
-
-@keyframes panel-pill-in {
-  from {
-    visibility: hidden;
-    translate: 0 -14px;
-    scale: 0.9;
-    opacity: 0;
-  }
-  to {
-    visibility: visible;
-    translate: 0 0;
-    scale: 1;
-    opacity: 1;
-  }
+.panel-head {
+  transform-origin: 50% 0;
 }
 
 /* La pastille ne prend pas de place : elle reste collée en haut pendant le défilement. */
@@ -7017,12 +6982,6 @@ body:has(.library) .wheel-edit-toast {
   font-weight: 700;
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel-head {
-    animation: none;
-  }
 }
 
 .panel-head.is-dark {
