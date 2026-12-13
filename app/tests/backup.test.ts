@@ -9,8 +9,9 @@ import {
   type BackupInfo,
   type BackupTable,
   type ExportPage,
+  OFFSITE_EVERY_MS,
 } from '../shared/backup'
-import { backupDue, backupToCsv, collectBackup, gzipJson } from '../src/lib/exportData'
+import { backupDue, backupToCsv, collectBackup, gzipJson, offsiteDue } from '../src/lib/exportData'
 import { createTestApi } from './fake-cloudflare'
 
 type Api = ReturnType<typeof createTestApi>
@@ -149,6 +150,14 @@ describe('sauvegardes rangées en ligne', () => {
     expect(backupDue([], now)).toBe(true)
     expect(backupDue([recent], now)).toBe(false)
     expect(backupDue([old], now)).toBe(true)
+  })
+
+  it('rappelle de télécharger une copie hors du serveur au moins une fois par mois', () => {
+    const now = Date.UTC(2026, 11, 20)
+    expect(offsiteDue(null, now)).toBe(true)
+    expect(offsiteDue('pas une date', now)).toBe(true)
+    expect(offsiteDue(new Date(now - OFFSITE_EVERY_MS / 2).toISOString(), now)).toBe(false)
+    expect(offsiteDue(new Date(now - OFFSITE_EVERY_MS).toISOString(), now)).toBe(true)
   })
 })
 

@@ -25,16 +25,34 @@ export async function exportCsv(): Promise<void> {
   download(new Blob([backupToCsv(backup)], { type: 'text/csv;charset=utf-8' }), `la-reserve-${today()}.csv`)
 }
 
-/** Export JSON : la sauvegarde complète, réimportable. */
+/** Où l'app retient la date du dernier téléchargement de la sauvegarde complète (cet appareil). */
+const LAST_DOWNLOAD_KEY = 'reserve:last-full-backup'
+
+/** Date (ISO) du dernier téléchargement de la sauvegarde complète sur cet appareil, ou null. */
+export function lastFullDownload(): string | null {
+  try {
+    return localStorage.getItem(LAST_DOWNLOAD_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** Export JSON : la sauvegarde complète, réimportable. Retient la date, pour le rappel mensuel. */
 export async function exportJson(): Promise<void> {
   const backup = await collectBackup(fetchPage)
   download(new Blob([JSON.stringify(backup)], { type: 'application/json' }), `la-reserve-${today()}.json`)
+  try {
+    localStorage.setItem(LAST_DOWNLOAD_KEY, new Date().toISOString())
+  } catch {
+    // Stockage indisponible : le rappel restera affiché, sans autre conséquence.
+  }
 }
 
 /**
  * Sauvegarde automatique de la semaine : faite au lancement de l'app si la dernière a plus
  * de 7 jours, puis rangée en ligne (les 12 dernières sont gardées). Silencieuse : un échec
- * sera simplement retenté au prochain lancement.
+ * sera simplement retenté au prochain lancement. Elle reste chez Cloudflare, comme la base :
+ * d'où le rappel mensuel de télécharger une copie (voir offsiteDue).
  */
 export async function autoBackup(): Promise<'done' | 'not-needed' | 'failed'> {
   try {

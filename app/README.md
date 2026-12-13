@@ -175,3 +175,40 @@ Ce que la CI GitHub vérifie en plus (`.github/workflows/app-check.yml`) : que l
 correspondent au schéma (`db:check`). Pour la rendre bloquante elle aussi, on peut protéger `main`
 dans GitHub (Settings → Branches → règle sur `main` : pull request obligatoire, contrôle
 « App check » requis). C'est un réglage du compte GitHub, à faire par le propriétaire du dépôt.
+
+## Sauvegardes et restauration
+
+Trois filets, du plus rapide au plus sûr :
+
+| Filet                           | Où                                      | Fréquence                                                                             | Ce qu'il protège                                                  |
+| ------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Time Travel de D1               | Cloudflare                              | Toujours actif, à la minute près : 7 jours (offre gratuite), 30 jours (offre payante) | Une erreur récente : mauvaise migration, données effacées         |
+| Sauvegarde de la semaine        | R2 (`backups/`, 12 gardées)             | À l'ouverture de l'app, si la dernière a plus de 7 jours                              | Une erreur plus ancienne que Time Travel                          |
+| Sauvegarde complète téléchargée | Hors de Cloudflare (iCloud, disque dur) | Une fois par mois : l'app le rappelle dans Réglages › Sauvegarde                      | La perte du compte Cloudflare ou une erreur qui touche base et R2 |
+
+Les deux premiers restent chez Cloudflare, avec la base : seul le troisième respecte la règle
+3-2-1 (trois copies, deux supports, une hors site).
+
+### Revenir en arrière avec Time Travel
+
+Destructif : la base est remplacée en place. À faire d'abord sur la préversion
+(`reserve-db-test`, avec `--env preview`), et en production seulement avec l'accord de l'utilisateur.
+
+```bash
+# 1. Voir le point de restauration actuel (lecture seule)
+npx wrangler d1 time-travel info reserve-db
+
+# 2. Revenir à un moment précis (heure Unix en secondes, ou date RFC 3339)
+npx wrangler d1 time-travel restore reserve-db --timestamp=2026-12-13T10:00:00Z
+```
+
+La commande affiche un « previous bookmark » : le noter, il permet d'annuler la restauration
+(`npx wrangler d1 time-travel restore reserve-db --bookmark=<previous bookmark>`).
+
+### Restaurer une sauvegarde complète
+
+Le script d'import sait vider la base puis la remplir à partir d'un fichier de sauvegarde :
+option `--restaurer` (voir `importer/`), qui passe par les routes `/api/import/restore/*`,
+protégées par `IMPORT_TOKEN`. La base est d'abord vidée, puis
+les lignes reviennent par paquets : si la connexion coupe au milieu, relancer la restauration
+avec le même fichier.

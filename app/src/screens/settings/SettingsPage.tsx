@@ -5,7 +5,8 @@ import type { HealthResponse } from '../../../shared/health'
 import type { MeResponse } from '../../../shared/me'
 import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
-import { exportCsv, exportJson } from '../../lib/backupClient'
+import { exportCsv, exportJson, lastFullDownload } from '../../lib/backupClient'
+import { offsiteDue } from '../../lib/exportData'
 import { createInvite, createResetLink, fetchAccounts, signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
@@ -421,9 +422,17 @@ function BubbleSizePage() {
   )
 }
 
-/** Sauvegarde (ticket n°27) : la date de la dernière, et les exports d'un tap. */
+/** « 7 décembre » */
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+
+/**
+ * Sauvegarde (ticket n°27) : la date de la dernière, et les exports d'un tap. Depuis la revue
+ * qualité (lot 1), le texte dit exactement ce qui se passe, et rappelle une fois par mois de
+ * garder une copie hors de Cloudflare.
+ */
 function BackupGroup() {
   const [latest, setLatest] = useState<BackupInfo | null | undefined>(undefined)
+  const [downloaded, setDownloaded] = useState<string | null>(lastFullDownload)
   const [busy, setBusy] = useState<'csv' | 'json' | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -442,6 +451,7 @@ function BackupGroup() {
     setFailed(false)
     try {
       await (kind === 'csv' ? exportCsv() : exportJson())
+      if (kind === 'json') setDownloaded(lastFullDownload())
     } catch {
       setFailed(true)
     } finally {
@@ -449,26 +459,39 @@ function BackupGroup() {
     }
   }
 
+  const due = offsiteDue(downloaded)
+
   return (
     <Group
       title="Sauvegarde"
       footer={
         failed
           ? 'L’export a échoué. Vérifie la connexion et réessaie.'
-          : 'Une sauvegarde se fait toute seule chaque semaine sur le serveur.'
+          : `Chaque semaine, à l’ouverture de l’app, une copie du tri est rangée sur le serveur. ${
+              due
+                ? 'Pense à télécharger la sauvegarde complète et à la garder ailleurs (iCloud, disque dur) : à refaire une fois par mois.'
+                : 'Une fois par mois, télécharge aussi la sauvegarde complète et garde-la ailleurs (iCloud, disque dur).'
+            }`
       }
     >
       <Row
         icon={<CloudIcon />}
         tone="teal"
-        label="Dernière sauvegarde"
-        value={
-          latest === undefined
-            ? '…'
-            : latest
-              ? new Date(latest.uploadedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
-              : 'Aucune'
+        label="Copie sur le serveur"
+        value={latest === undefined ? '…' : latest ? dayMonth(latest.uploadedAt) : 'Aucune'}
+      />
+      <Row
+        icon={<ArchiveIcon />}
+        tone={due ? 'amber' : 'teal'}
+        label={busy === 'json' ? 'Export en cours…' : 'Sauvegarde complète'}
+        detail={
+          downloaded
+            ? `Téléchargée le ${dayMonth(downloaded)}${due ? ' : à refaire' : ''}`
+            : 'Jamais téléchargée sur cet appareil'
         }
+        action={<DownloadIcon />}
+        disabled={busy !== null}
+        onClick={() => run('json')}
       />
       <Row
         icon={<TableIcon />}
@@ -478,15 +501,6 @@ function BackupGroup() {
         action={<DownloadIcon />}
         disabled={busy !== null}
         onClick={() => run('csv')}
-      />
-      <Row
-        icon={<ArchiveIcon />}
-        tone="teal"
-        label={busy === 'json' ? 'Export en cours…' : 'Sauvegarde complète'}
-        detail="Tout le tri, pour le restaurer un jour"
-        action={<DownloadIcon />}
-        disabled={busy !== null}
-        onClick={() => run('json')}
       />
     </Group>
   )

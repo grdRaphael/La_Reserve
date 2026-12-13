@@ -7,6 +7,7 @@ import {
   type BackupTable,
   backupName,
   type ExportPage,
+  OFFSITE_EVERY_MS,
 } from '../../shared/backup'
 import { CATEGORIES } from '../../shared/catalog'
 
@@ -124,6 +125,17 @@ export function backupDue(backups: BackupInfo[], now = Date.now()): boolean {
   const latest = backups[0]
   if (!latest) return true
   return now - new Date(latest.uploadedAt).getTime() >= BACKUP_EVERY_MS
+}
+
+/**
+ * Faut-il rappeler de télécharger la sauvegarde complète ? Oui si aucune n'a été téléchargée
+ * sur cet appareil, ou si la dernière a plus d'un mois (`lastDownload` : date ISO, ou null).
+ */
+export function offsiteDue(lastDownload: string | null, now = Date.now()): boolean {
+  if (!lastDownload) return true
+  const time = new Date(lastDownload).getTime()
+  if (Number.isNaN(time)) return true
+  return now - time >= OFFSITE_EVERY_MS
 }
 
 export { backupName }

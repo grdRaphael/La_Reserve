@@ -43,6 +43,11 @@ export const BACKUPS_KEPT = 12
 
 /** Une sauvegarde automatique est faite si la dernière a plus de 7 jours. */
 export const BACKUP_EVERY_MS = 7 * 24 * 60 * 60 * 1000
+/**
+ * Copie hors du serveur (revue qualité, lot 1) : les sauvegardes automatiques restent chez
+ * Cloudflare, avec la base. Une fois par mois, l'app rappelle d'en télécharger une ailleurs.
+ */
+export const OFFSITE_EVERY_MS = 30 * 24 * 60 * 60 * 1000
 
 export function backupName(date: Date): string {
   return `${date.toISOString().slice(0, 10)}.json.gz`
