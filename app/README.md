@@ -151,15 +151,17 @@ Hébergé sur **Cloudflare Workers** (Worker + fichiers statiques), relié au d�
 | Production (branche `main`)  | `la-reserve`         | Adresse donnée à part (privée)                   | `reserve-db`      | `reserve-photos`      |
 | Préversion (autres branches) | `la-reserve-preview` | https://la-reserve-preview.drebin235.workers.dev | `reserve-db-test` | `reserve-photos-test` |
 
-Réglages du build dans Cloudflare (Workers → la-reserve → Settings → Build) :
+Réglages du build dans Cloudflare (Workers → la-reserve → Settings → Builds), en deux onglets :
 
-| Réglage                              | Valeur                              |
-| ------------------------------------ | ----------------------------------- |
-| Root directory                       | `app`                               |
-| Build command                        | `npm run build`                     |
-| Deploy command                       | `npx wrangler deploy`               |
-| Non-production branch deploy command | `npx wrangler deploy --env preview` |
-| Variable de build                    | `NODE_VERSION` = `22`               |
+| Réglage                  | Onglet « Production » (`main`) | Onglet « Previews Base » (autres branches) |
+| ------------------------ | ------------------------------ | ------------------------------------------ |
+| Root directory           | `app`                          | `app`                                      |
+| Build command            | `npm run build`                | `npm run build`                            |
+| Deploy / Preview command | `npx wrangler deploy`          | `npx wrangler deploy --env preview`        |
+
+L'onglet « Previews Base » propose par défaut `npx wrangler preview` depuis `/` : cette commande
+(en bêta) exige un bloc `previews` dans `wrangler.jsonc` et fait échouer toutes les branches.
+Garder les valeurs ci-dessus.
 
 Déploiement manuel possible : `npm run deploy` (production) ou `npm run deploy:preview` (préversion).
 
