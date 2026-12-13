@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 import { CATEGORY_IDS } from './catalog'
-import { type SuggestionSource, TAG_KINDS, type TagKind, USAGES } from './constants'
+import { type SuggestionSource, TAG_KINDS, type TagKind, USAGES, type Usage } from './constants'
 
 // ── Photos à trier ──────────────────────────────────────────────────────────
 
@@ -235,6 +235,78 @@ export type ProgressResponse = {
   rejected: number
   tokens: number
   subjects: SubjectProgress[]
+}
+
+// ── Galerie des photos triées (ticket « Galerie », direction D) ─────────────
+
+/** Façons de ranger les photos en dossiers : sujet, sortie, tag, usage, coup de cœur. */
+export const LIBRARY_GROUPS = ['subject', 'outing', 'tag', 'usage', 'love'] as const
+export type LibraryGroup = (typeof LIBRARY_GROUPS)[number]
+
+/** Filtres rapides d'un dossier (puces), cumulables. */
+export const LIBRARY_CHIPS = ['wow', 'expo', 'insta', 'sharp'] as const
+export type LibraryChip = (typeof LIBRARY_CHIPS)[number]
+
+/** Un dossier de la galerie : une carte de la pile. */
+export type LibraryFolder = {
+  group: LibraryGroup
+  /** Identifiant du tag, nom du dossier d'origine, usage (« expo ») ou coup de cœur (« 4 »). */
+  key: string
+  label: string
+  color: string | null
+  emoji: string | null
+  /** Photos gardées du dossier, et combien sont des « Waouh ». */
+  count: number
+  wow: number
+  /** Palier atteint (sujets seulement). */
+  level: number | null
+  /** Première prise de vue du dossier (sorties). */
+  takenAt: string | null
+  /** Jusqu'à trois vignettes : les plus aimées, puis les plus nettes. */
+  covers: string[]
+}
+
+export type LibraryOverviewResponse = {
+  sorted: number
+  rejected: number
+  folders: LibraryFolder[]
+}
+
+export const libraryPhotosQuery = z.object({
+  status: z.enum(['sorted', 'rejected']).default('sorted'),
+  group: z.enum(LIBRARY_GROUPS).optional(),
+  key: z.string().min(1).max(256).optional(),
+  /** Puces actives, séparées par des virgules (« wow,expo »). */
+  chips: z
+    .string()
+    .max(64)
+    .optional()
+    .transform((value) =>
+      (value ?? '')
+        .split(',')
+        .filter((chip): chip is LibraryChip => (LIBRARY_CHIPS as readonly string[]).includes(chip)),
+    ),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(120),
+})
+
+/** Une photo de la galerie : la carte du tri, avec ce que le tri lui a donné. */
+export type LibraryPhoto = PhotoCard & {
+  category: string | null
+  love: number | null
+  sharpness: number | null
+  tagIds: string[]
+  usages: Usage[]
+  sortedAt: number | null
+}
+
+export type LibraryPhotosResponse = {
+  photos: LibraryPhoto[]
+  /** Photos qui correspondent au dossier et aux puces. */
+  total: number
+  nextOffset: number | null
+  /** Pour chaque puce, combien de photos du dossier (sans les autres puces) elle garderait. */
+  counts: { all: number } & Record<LibraryChip, number>
 }
 
 // ── Import (script sur l'ordinateur) ────────────────────────────────────────

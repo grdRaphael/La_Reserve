@@ -167,3 +167,15 @@ export function MountainIcon(props: IconProps) {
     </Svg>
   )
 }
+
+/** La galerie des photos triées : quatre cases, comme une planche de photos. */
+export function GalleryIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="4" width="7" height="7" rx="2" />
+      <rect x="13" y="4" width="7" height="7" rx="2" />
+      <rect x="4" y="13" width="7" height="7" rx="2" />
+      <rect x="13" y="13" width="7" height="7" rx="2" />
+    </Svg>
+  )
+}

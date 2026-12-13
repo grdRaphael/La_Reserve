@@ -16,6 +16,7 @@ import { createTag, fetchSomeBurst, recyclePhotos } from '../lib/api'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
+import { takePendingReopen } from '../lib/library'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
 import { digitOf, SHORTCUT_STRIP, sortCommand } from '../lib/shortcuts'
@@ -76,6 +77,7 @@ import { caseKey } from '../lib/wheelEdit'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
 import { VersionTag } from '../ui/VersionTag'
+import { GalleryScreen } from './gallery/GalleryScreen'
 import { GearIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
@@ -85,8 +87,7 @@ import { Celebration } from './sort/Celebration'
 import { DevMenu, type TestBurstChoice } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
-import { HistorySheet } from './sort/HistorySheet'
-import { ChevronRightIcon, CloseIcon, ExpandIcon, HistoryIcon, UndoIcon } from './sort/Icons'
+import { ChevronRightIcon, CloseIcon, ExpandIcon, GalleryIcon, UndoIcon } from './sort/Icons'
 import { KeysHelp } from './sort/KeysHelp'
 import { Loupe } from './sort/Loupe'
 import { AspectChips, type DialControl, PhotoDial } from './sort/PhotoDial'
@@ -702,6 +703,32 @@ export function SortScreen({
     [queue, removeFromHistory, uncount],
   )
 
+  /**
+   * Retrier une photo depuis la galerie : si elle est dans l'historique du téléphone, c'est
+   * comme l'annuler ; sinon (triée un autre jour) elle repasse simplement en tête du tri.
+   */
+  const reopenPhoto = useCallback(
+    (photo: PhotoCard) => {
+      const entry = history.find((item) => item.photo.id === photo.id)
+      if (entry) {
+        reopen(entry)
+        return
+      }
+      record({ type: 'photo.reset', photoId: photo.id })
+      queue.reopen(photo)
+      setShowHistory(false)
+    },
+    [history, reopen, queue],
+  )
+  const reopenPhotoRef = useRef(reopenPhoto)
+  reopenPhotoRef.current = reopenPhoto
+
+  // « Retrier » touché dans la galerie ouverte depuis l'accueil : la photo attend l'écran de tri.
+  useEffect(() => {
+    const pending = takePendingReopen()
+    if (pending) void queue.start().then(() => reopenPhotoRef.current(pending))
+  }, [queue])
+
   /** Annuler : la dernière photo triée ou écartée revient à l'écran. */
   const undo = useCallback(() => {
     const last = history[0]
@@ -1117,9 +1144,9 @@ export function SortScreen({
             type="button"
             className="glass-round"
             onClick={() => setShowHistory(true)}
-            aria-label="Dernières photos"
+            aria-label="Photos triées"
           >
-            <HistoryIcon />
+            <GalleryIcon />
           </button>
           <button
             type="button"
@@ -1438,9 +1465,7 @@ export function SortScreen({
         />
       )}
       {loupe && current && <Loupe photo={current} finger={loupe} />}
-      {showHistory && (
-        <HistorySheet history={history} onReopen={reopen} onClose={() => setShowHistory(false)} />
-      )}
+      {showHistory && <GalleryScreen onReopen={reopenPhoto} onClose={() => setShowHistory(false)} />}
       {pileSheet && session && (
         <PileSheet
           side={pileSheet}

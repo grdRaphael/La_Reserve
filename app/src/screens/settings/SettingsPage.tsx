@@ -50,7 +50,7 @@ import {
 } from './SettingsIcons'
 
 /** Les écrans que la page Réglages ouvre (ils remplacent l'écran en cours). */
-export type SettingsTarget = 'wheel' | 'trash' | 'import' | 'lightroom'
+export type SettingsTarget = 'wheel' | 'gallery' | 'trash' | 'import' | 'lightroom'
 
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
 export type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'

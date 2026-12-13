@@ -9,6 +9,7 @@ import { backupRoutes } from './routes/backup'
 import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
 import { importRoutes } from './routes/import'
+import { libraryRoutes } from './routes/library'
 import { imageRoutes, photoRoutes } from './routes/photos'
 import { progressRoutes } from './routes/progress'
 import { settingsRoutes } from './routes/settings'
@@ -63,6 +64,7 @@ export function createApp() {
   })
 
   app.route('/photos', photoRoutes)
+  app.route('/library', libraryRoutes)
   app.route('/img', imageRoutes)
   app.route('/tags', tagRoutes)
   app.route('/events', eventRoutes)

@@ -11,7 +11,7 @@ import { Emoji } from '../ui/Emoji'
 import { GearIcon, TagIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { CardFan } from './sort/CardFan'
-import { TrashIcon } from './sort/Icons'
+import { GalleryIcon } from './sort/Icons'
 
 /**
  * L'accueil (revue du 07/12 : « on joue en couleur, on range en noir »), habillé comme le tri :
@@ -54,8 +54,13 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
         >
           <TagIcon size={22} />
         </button>
-        <button type="button" className="glass-round" onClick={() => onOpen('trash')} aria-label="Corbeille">
-          <TrashIcon />
+        <button
+          type="button"
+          className="glass-round"
+          onClick={() => onOpen('gallery')}
+          aria-label="Photos triées"
+        >
+          <GalleryIcon />
         </button>
         <button type="button" className="glass-round" onClick={() => setSettings(true)} aria-label="Réglages">
           <GearIcon size={22} />

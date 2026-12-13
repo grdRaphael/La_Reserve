@@ -2,20 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MeResponse } from '../shared/me'
 import { ApiError, apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
+import { setPendingReopen } from './lib/library'
 import { SIGNED_OUT_EVENT } from './lib/signIn'
+import { GalleryScreen } from './screens/gallery/GalleryScreen'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
 import { LightroomScreen } from './screens/LightroomScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { SortScreen } from './screens/SortScreen'
-import { TrashScreen } from './screens/TrashScreen'
 import { LibraryScreen } from './screens/wheel/Library'
 
-type Screen = 'home' | 'sort' | 'trash' | 'wheel' | 'import' | 'lightroom'
+type Screen = 'home' | 'sort' | 'gallery' | 'trash' | 'wheel' | 'import' | 'lightroom'
 
 const PATHS: Record<Screen, string> = {
   home: '/',
   sort: '/tri',
+  gallery: '/galerie',
   trash: '/corbeille',
   wheel: '/roue',
   import: '/import',
@@ -24,6 +26,7 @@ const PATHS: Record<Screen, string> = {
 
 function screenFromPath(path: string): Screen {
   // « /defile » : ancienne adresse de l'écran (ticket n°15), redirigée vers le tri.
+  if (path === PATHS.gallery) return 'gallery'
   if (path === PATHS.trash) return 'trash'
   if (path === PATHS.import) return 'import'
   if (path === PATHS.lightroom) return 'lightroom'
@@ -89,7 +92,18 @@ export function App() {
   // Un lien de réinitialisation s'ouvre même si l'appareil est encore connecté.
   if (!signedIn || new URLSearchParams(window.location.search).has('reinitialisation')) return <LoginScreen />
   if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
-  if (screen === 'trash') return <TrashScreen onClose={back} />
+  // La corbeille est devenue l'onglet « Écartées » de la galerie.
+  if (screen === 'gallery' || screen === 'trash')
+    return (
+      <GalleryScreen
+        initialTab={screen === 'trash' ? 'rejected' : 'folders'}
+        onClose={back}
+        onReopen={(photo) => {
+          setPendingReopen(photo)
+          go('sort')
+        }}
+      />
+    )
   if (screen === 'wheel') return <LibraryScreen onClose={back} />
   if (screen === 'import') return <ImportScreen onClose={back} onStart={() => go('sort')} />
   if (screen === 'lightroom') return <LightroomScreen onClose={back} />

@@ -6552,3 +6552,607 @@ body:has(.library) .wheel-edit-toast {
   font-size: 13px;
   color: #ff9f0a;
 }
+
+/* ── Galerie des photos triées (direction D, 13/12) ─────────────────────────────
+   « On joue en couleur, on range en noir » : les dossiers sont des cartes de couleur
+   empilées, qui basculent en arrière en défilant ; un dossier ouvert garde sa couleur
+   en en-tête, et ses photos sont posées sur du noir. */
+
+.gallery {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.stack,
+.panel {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.stack {
+  padding: 0 14px calc(max(env(safe-area-inset-bottom), 14px) + 96px);
+}
+
+.stack-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -14px;
+  padding: max(env(safe-area-inset-top), 10px) 14px 12px;
+  background: linear-gradient(var(--bg) 82%, rgb(0 0 0 / 0));
+}
+
+.stack-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stack-top h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.stack-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.stack-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  outline: none;
+}
+
+.stack-groups,
+.panel-chips {
+  display: flex;
+  gap: 8px;
+  margin: 12px -14px 0;
+  padding: 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.stack-groups::-webkit-scrollbar,
+.panel-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.stack-groups button,
+.panel-chips button {
+  flex: none;
+  height: 36px;
+  padding: 0 15px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 18px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+
+.stack-groups button:active,
+.panel-chips button:active {
+  transform: scale(0.96);
+}
+
+.stack-groups button.is-on {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+}
+
+/* La pile : chaque carte recouvre le bas de la précédente. */
+.stack-cards {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  perspective: 900px;
+}
+
+.stack-cards li {
+  margin-bottom: -40px;
+}
+
+.folder-card {
+  --ink: #111;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 168px;
+  padding: 20px 20px 58px;
+  border: 0;
+  border-radius: 30px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 -10px 26px rgb(0 0 0 / 0.42);
+  transform-origin: 50% 0;
+  transition: transform 160ms ease;
+}
+
+.folder-card.is-light {
+  --ink: #fff;
+}
+
+.folder-card:active {
+  transform: scale(0.98);
+}
+
+/* En défilant, la carte qui part en haut bascule en arrière (référence Pinterest). */
+@supports (animation-timeline: view()) {
+  .stack-cards li {
+    animation: folder-tilt linear both;
+    animation-timeline: view();
+    animation-range: exit -10% exit 110%;
+    transform-origin: 50% 100%;
+  }
+}
+
+@keyframes folder-tilt {
+  to {
+    transform: rotateX(38deg) scale(0.86);
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stack-cards li {
+    animation: none;
+  }
+}
+
+.folder-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.folder-name {
+  overflow: hidden;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.folder-meta {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.folder-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.folder-chips > span:not(.folder-go) {
+  padding: 6px 12px;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.folder-go {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #000;
+  color: #fff;
+}
+
+.folder-card.is-light .folder-go {
+  background: #fff;
+  color: #000;
+}
+
+.folder-covers {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: none;
+}
+
+/* Sur un grand écran, les cartes montrent leurs trois plus belles photos. */
+@media (min-width: 700px) {
+  .stack {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  .folder-card {
+    padding-right: 290px;
+  }
+
+  .folder-covers {
+    display: flex;
+    gap: 6px;
+  }
+
+  .folder-covers img {
+    width: 82px;
+    height: 82px;
+    border-radius: 14px;
+    object-fit: cover;
+  }
+}
+
+/* La barre du bas : Dossiers, Toutes, Écartées. */
+.gallery-tabs {
+  position: absolute;
+  bottom: max(env(safe-area-inset-bottom), 14px);
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 31px;
+  background: rgb(28 28 30 / 0.86);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  transform: translateX(-50%);
+}
+
+.gallery-tabs button {
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.gallery-tabs button.is-on {
+  background: #fff;
+  color: #000;
+}
+
+/* Un dossier ouvert, « Toutes » ou « Écartées ». */
+.panel {
+  padding-bottom: calc(max(env(safe-area-inset-bottom), 14px) + 96px);
+}
+
+.gallery-open .panel {
+  padding-bottom: max(env(safe-area-inset-bottom), 20px);
+}
+
+.panel-head {
+  --ink: #fff;
+  padding: max(env(safe-area-inset-top), 10px) 16px 18px;
+  color: var(--ink);
+}
+
+.panel-head.is-colored {
+  margin-bottom: 6px;
+  border-radius: 0 0 34px 34px;
+  background: var(--card);
+}
+
+.panel-head.is-dark {
+  --ink: #111;
+}
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.panel-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+
+.panel-head.is-colored .panel-back {
+  background: #000;
+}
+
+.panel-eyebrow {
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.panel-title {
+  margin: 14px 0 0;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.panel-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.panel-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.panel-stats dt {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.panel-stats dd {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-chips {
+  margin: 16px -16px 0;
+  padding: 0 16px;
+}
+
+.panel-chips button {
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
+  color: var(--ink);
+}
+
+.panel-chips button span {
+  margin-left: 6px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-chips button.is-on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card, #000);
+}
+
+.panel-head:not(.is-colored) .panel-chips button.is-on {
+  color: #000;
+}
+
+.panel-hint {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.panel-section {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  padding: 18px 16px 10px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.panel-section span {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 2px;
+  padding-bottom: 2px;
+}
+
+.panel-tile {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.panel-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 200ms ease;
+}
+
+.panel-tile:active img {
+  transform: scale(0.96);
+}
+
+.panel-wow {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  color: var(--accent);
+}
+
+.panel-badge {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.55);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.panel-empty {
+  margin: 40px 24px;
+  color: var(--muted);
+  font-size: 17px;
+  text-align: center;
+}
+
+.panel-foot {
+  height: 24px;
+}
+
+/* La visionneuse (PhotoSwipe) : fond noir, infos du tri en bas. */
+.pswp-reserve {
+  --pswp-bg: #000;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
+}
+
+.pswp-reserve .pswp__top-bar {
+  top: env(safe-area-inset-top);
+}
+
+.pswp-reserve .pswp__reserve-info {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 16px 18px max(env(safe-area-inset-bottom), 18px);
+  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.85) 30%);
+  color: #fff;
+  pointer-events: auto;
+}
+
+.pswp-info-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.pswp-info-lines {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.pswp-info-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pswp-info-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pswp-info-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.pswp-info-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pswp-info-action {
+  flex: 1;
+  height: 48px;
+  border: 0;
+  border-radius: 24px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pswp-info-action.is-light {
+  background: #fff;
+  color: #000;
+}
+
+.pswp-info-action.is-danger {
+  background: rgb(255 138 122 / 0.16);
+  color: var(--ko);
+}
+
+@media (min-width: 700px) {
+  .pswp-reserve .pswp__reserve-info {
+    right: auto;
+    left: 50%;
+    width: min(560px, 100%);
+    transform: translateX(-50%);
+  }
+}
