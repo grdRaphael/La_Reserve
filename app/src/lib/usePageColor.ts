@@ -31,3 +31,19 @@ export function useTopColor(color: string) {
     }
   }, [color])
 }
+
+/**
+ * Un voile posé sur tout l'écran (aide du tri, feuille du bas) : la barre de l'heure s'assombrit
+ * avec lui, sinon elle resterait vive au-dessus du voile.
+ */
+export function useTopShade(shade: string, percent: number) {
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const previous = root.style.getPropertyValue('--top-bg')
+    root.style.setProperty('--top-bg', `color-mix(in srgb, ${shade} ${percent}%, ${previous || 'var(--bg)'})`)
+    return () => {
+      if (previous) root.style.setProperty('--top-bg', previous)
+      else root.style.removeProperty('--top-bg')
+    }
+  }, [shade, percent])
+}

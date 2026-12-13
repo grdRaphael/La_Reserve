@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useTopShade } from '../../lib/usePageColor'
 
 /**
  * Feuille qui monte du bas (écran « Ma roue ») : ajouter, actions, déplacer, modifier.
@@ -15,6 +16,8 @@ export function BottomSheet({
   onClose: () => void
   children: ReactNode
 }) {
+  // Le voile de .wheel-sheet-backdrop : rgb(0 0 0 / 0.55).
+  useTopShade('#000', 55)
   return createPortal(
     <div className="wheel-sheet-layer">
       <button type="button" className="wheel-sheet-backdrop" onClick={onClose} aria-label="Fermer" />

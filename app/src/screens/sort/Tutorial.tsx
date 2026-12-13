@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useTopShade } from '../../lib/usePageColor'
 import { Emoji } from '../../ui/Emoji'
 
 const TUTORIAL_KEY = 'reserve:tutorial-done'
@@ -41,6 +42,8 @@ export function markTutorialDone(key: string = TUTORIAL_KEY) {
 export function Tutorial({ onClose }: { onClose: () => void }) {
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => button.current?.focus(), [])
+  // Le voile de .tutorial : rgb(14 8 36 / 0.82).
+  useTopShade('rgb(14 8 36)', 82)
 
   const close = () => {
     markTutorialDone()
