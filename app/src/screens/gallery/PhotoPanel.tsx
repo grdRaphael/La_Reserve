@@ -146,7 +146,51 @@ export function PhotoPanel({
 
   useDragToClose(scroller, onDragClose)
 
+  // La carte qui s'efface et la pastille qui arrive suivent le défilement. Safari sur iPhone
+  // ne connaît pas encore les animations liées au défilement en CSS : on y avance les mêmes
+  // animations à la main, au rythme du doigt.
+  const followScroll = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const root = scroller.current
+    const head = header.current
+    const pill = root?.querySelector<HTMLElement>('.panel-pill')
+    if (!root || !head || !pill || headerHeight === 0) return
+    if (CSS.supports('animation-timeline: scroll()') || reducedMotion()) return
+    const away = head.animate([{}, { translate: '0 30%', scale: '0.9', opacity: 0 }], {
+      duration: 1000,
+      fill: 'both',
+    })
+    const arrive = pill.animate(
+      [
+        { visibility: 'hidden', translate: '0 -14px', scale: '0.9', opacity: 0 },
+        { visibility: 'visible', translate: '0 0', scale: '1', opacity: 1 },
+      ],
+      { duration: 1000, fill: 'both' },
+    )
+    away.pause()
+    arrive.pause()
+    const clamp = (value: number) => Math.min(1, Math.max(0, value))
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const top = root.scrollTop
+      away.currentTime = clamp(top / headerHeight) * 1000
+      arrive.currentTime = clamp((top - headerHeight * 0.55) / (headerHeight * 0.3)) * 1000
+    }
+    update()
+    followScroll.current = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      followScroll.current = null
+      away.cancel()
+      arrive.cancel()
+    }
+  }, [headerHeight])
+
   const onScroll = () => {
+    followScroll.current?.()
     const element = scroller.current
     if (!element || !page?.nextOffset) return
     if (element.scrollTop + element.clientHeight > element.scrollHeight - 1600)
