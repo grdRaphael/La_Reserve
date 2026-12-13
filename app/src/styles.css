@@ -730,16 +730,18 @@ h1 {
 }
 
 /*
- * La main descend vers le bas de l'écran (retour du 07/12) : un peu dans Safari ou Chrome,
- * où la barre d'adresse reste la limite ; jusqu'au bord une fois l'app installée sur l'écran
- * d'accueil, les cartes glissant sous la barre de l'iPhone comme une main qu'on tient.
+ * La main descend vers le bas de l'écran (retour du 07/12), un peu au-dessus du bord.
  */
 :root {
   --hand-floor: 18px;
 }
 
+/*
+ * Retour du 13/12 : glissées sous le bord, les cartes du bout de l'éventail (inclinées et
+ * plus basses) étaient coupées. Elles restent maintenant au-dessus de la barre d'accueil.
+ */
 :root[data-display="app"] {
-  --hand-floor: 4px;
+  --hand-floor: max(18px, calc(env(safe-area-inset-bottom) + 4px));
 }
 
 :root[data-display="app"] .sort-controls {
@@ -1261,6 +1263,14 @@ h1 {
   margin-top: max(0px, var(--card-top) / 2 - var(--stats-h) / 2);
   padding: 0 4px;
   pointer-events: auto;
+}
+
+/*
+ * App installée (retour du 13/12) : l'écran est plus haut, et à mi-chemin les compteurs
+ * laissaient un grand vide sous la barre du haut. Ils se placent juste en dessous.
+ */
+:root[data-display="app"] .sort-stats {
+  margin-top: min(12px, max(0px, var(--card-top) / 2 - var(--stats-h) / 2));
 }
 
 .sort-remaining {
