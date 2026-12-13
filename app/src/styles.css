@@ -7315,6 +7315,71 @@ body:has(.library) .wheel-edit-toast {
   margin-top: 18px;
 }
 
+/*
+ * Retour du 13/12 : « Recharger » ne réagissait pas. Le bouton s'enfonce sous le doigt,
+ * puis affiche « Rechargement… » avec une roue qui tourne jusqu'à la nouvelle page.
+ */
+.crash-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition:
+    transform 120ms ease-out,
+    opacity 160ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.crash-go:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.crash-go:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+.crash-home:disabled {
+  opacity: 0.5;
+}
+
+.crash-spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid rgb(42 29 92 / 0.25);
+  border-top-color: #2a1d5c;
+  border-radius: 50%;
+  animation: crash-spin 0.8s linear infinite;
+}
+
+@keyframes crash-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.crash-status {
+  min-height: 20px;
+  margin: 10px 0 0;
+  color: rgb(255 255 255 / 0.8);
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crash-go {
+    transition: none;
+  }
+
+  .crash-go:active:not(:disabled) {
+    transform: none;
+  }
+
+  /* Plus lente plutôt qu'immobile : elle doit encore dire « ça charge ». */
+  .crash-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
 .crash-details {
   margin-top: 24px;
   color: rgb(255 255 255 / 0.7);
