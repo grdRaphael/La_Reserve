@@ -7427,3 +7427,116 @@ body:has(.library) .wheel-edit-toast {
   overflow-wrap: anywhere;
   text-align: left;
 }
+
+/*
+ * Téléphone couché (retours du 14/12). Le comparateur met la photo sur toute la hauteur de
+ * l'écran, avec la bande des miniatures debout à côté ; les boutons de choix reviennent
+ * quand on remet le téléphone droit. Les photos agrandies (PhotoSwipe) remplissent l'écran
+ * d'elles-mêmes. Partout ailleurs, l'app se joue à la verticale : un message le rappelle.
+ */
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-content: center;
+    gap: 6px;
+    padding: 24px;
+    background: #2b1a5c;
+    color: #fff;
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
+    text-align: center;
+  }
+
+  .rotate-hint p {
+    margin: 0;
+    font-size: 15px;
+    color: rgb(255 255 255 / 0.75);
+  }
+
+  .rotate-hint strong {
+    font-size: 22px;
+    color: #fff;
+  }
+
+  .rotate-hint-icon {
+    font-size: 44px;
+    animation: rotate-hint 1.6s ease-in-out infinite;
+  }
+
+  body:has(.burst-sheet.comparing) .rotate-hint,
+  body:has(.pswp--open) .rotate-hint {
+    display: none;
+  }
+
+  .burst-sheet.comparing .burst-bar,
+  .burst-sheet.comparing .burst-actions,
+  .burst-sheet.comparing .burst-compare-hint {
+    display: none;
+  }
+
+  .burst-sheet.comparing .burst-compare {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 100dvh;
+    padding: 0 max(env(safe-area-inset-right), 8px) 0 max(env(safe-area-inset-left), 8px);
+  }
+
+  /* La photo entière, aussi haute que l'écran le permet, sans être rognée. */
+  .burst-sheet.comparing .burst-stage {
+    flex: 0 0 auto;
+    width: auto;
+    height: min(
+      100dvh,
+      (100vw - 96px - max(env(safe-area-inset-left), 8px) - max(env(safe-area-inset-right), 8px)) /
+      var(--ratio, 1.5)
+    );
+    border-radius: 0;
+  }
+
+  .burst-sheet.comparing .burst-strip {
+    flex: 0 0 auto;
+    flex-direction: column;
+    max-width: none;
+    max-height: 100dvh;
+    padding: 8px 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+  }
+
+  /* Peu de miniatures : la bande reste centrée en hauteur. */
+  .burst-sheet.comparing .burst-strip button:first-child {
+    margin: auto 0 0;
+  }
+
+  .burst-sheet.comparing .burst-strip button:last-child {
+    margin: 0 0 auto;
+  }
+}
+
+@keyframes rotate-hint {
+  0%,
+  20% {
+    rotate: -90deg;
+  }
+  60%,
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-hint-icon {
+    animation: none;
+  }
+}

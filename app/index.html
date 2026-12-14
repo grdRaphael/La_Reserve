@@ -21,6 +21,13 @@
   <body>
     <div class="status-strip" aria-hidden="true"></div>
     <div id="root"></div>
+    <!-- Téléphone couché (retours du 14/12) : seuls le comparateur et les photos agrandies
+         profitent de l'écran à l'horizontale ; ailleurs, on invite à remettre le téléphone droit. -->
+    <div class="rotate-hint" aria-hidden="true">
+      <span class="rotate-hint-icon">📱</span>
+      <p><strong>Remets ton téléphone droit</strong></p>
+      <p>À l'horizontale : le comparateur et les photos agrandies.</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

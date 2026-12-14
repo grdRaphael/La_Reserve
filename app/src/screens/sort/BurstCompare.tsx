@@ -1,6 +1,6 @@
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
-import { type CompareZoom, NO_ZOOM, pinchZoom, toggleZoom, zoomAt } from '../../lib/compareZoom'
+import { type CompareZoom, clampZoom, NO_ZOOM, pinchZoom, toggleZoom, zoomAt } from '../../lib/compareZoom'
 import type { BurstPicks } from './BurstSheet'
 
 /** Près du bord (en px), la coupure s'y colle : on voit une photo entière sans viser au pixel. */
@@ -32,6 +32,8 @@ type Touch = { x: number; y: number }
  * photos au même endroit, pour voir laquelle est la plus nette. Un doigt garde la coupure ;
  * deux doigts zooment et déplacent. Le zoom reste quand on change de photos comparées : on
  * regarde le même détail sur toute la rafale. Sur ordinateur : la molette ou le pavé tactile.
+ * Téléphone couché : la photo prend toute la hauteur de l'écran, la bande se met debout à
+ * côté, et les boutons de choix reviennent quand on remet le téléphone droit (styles.css).
  */
 export function BurstCompare({
   photos,
@@ -58,13 +60,22 @@ export function BurstCompare({
   useEffect(() => {
     const box = strip.current
     const button = box?.children[focused] as HTMLElement | undefined
-    if (!box || !button || box.scrollWidth <= box.clientWidth) return
-    // On centre la miniature dans la bande (sans faire bouger le reste de la page).
-    const offset = button.getBoundingClientRect().left - box.getBoundingClientRect().left
-    box.scrollTo({
-      left: box.scrollLeft + offset - (box.clientWidth - button.offsetWidth) / 2,
-      behavior: 'smooth',
-    })
+    if (!box || !button) return
+    // On centre la miniature dans la bande (sans faire bouger le reste de la page). À
+    // l'horizontale, la bande est debout sur le côté de la photo : on la fait défiler en hauteur.
+    const from = box.getBoundingClientRect()
+    const at = button.getBoundingClientRect()
+    if (box.scrollHeight > box.clientHeight) {
+      box.scrollTo({
+        top: box.scrollTop + at.top - from.top - (box.clientHeight - button.offsetHeight) / 2,
+        behavior: 'smooth',
+      })
+    } else if (box.scrollWidth > box.clientWidth) {
+      box.scrollTo({
+        left: box.scrollLeft + at.left - from.left - (box.clientWidth - button.offsetWidth) / 2,
+        behavior: 'smooth',
+      })
+    }
   }, [focused])
 
   /** Une miniature touchée : en entier si elle est déjà comparée, sinon comparée à la précédente. */
@@ -98,7 +109,6 @@ export function BurstCompare({
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
 
-  const sizeOf = (element: HTMLElement) => ({ width: element.clientWidth, height: element.clientHeight })
   const pointIn = (element: HTMLElement, event: { clientX: number; clientY: number }): Touch => {
     const box = element.getBoundingClientRect()
     return { x: event.clientX - box.left, y: event.clientY - box.top }
@@ -171,6 +181,23 @@ export function BurstCompare({
       pinchStart.current = null
     }
   }
+
+  // Le téléphone tourne et la photo change de taille : le zoom garde le même détail en vue.
+  useEffect(() => {
+    const element = stage.current
+    if (!element) return
+    let size = sizeOf(element)
+    const observer = new ResizeObserver(() => {
+      const next = sizeOf(element)
+      if (size.width > 0 && size.height > 0 && (next.width !== size.width || next.height !== size.height)) {
+        const ratio = { x: next.width / size.width, y: next.height / size.height }
+        setZoom((current) => clampZoom({ ...current, x: current.x * ratio.x, y: current.y * ratio.y }, next))
+      }
+      size = next
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   // Sur ordinateur : la molette (ou le pincement du pavé tactile) zoome sous la souris.
   useEffect(() => {
@@ -264,6 +291,11 @@ function hold(event: PointerEvent<HTMLElement>) {
   } catch {
     // Pointeur déjà levé : rien à retenir.
   }
+}
+
+/** La taille de la zone des photos, pour les calculs du zoom. */
+function sizeOf(element: HTMLElement) {
+  return { width: element.clientWidth, height: element.clientHeight }
 }
 
 function ratioOf(photo: { width: number; height: number }): number {

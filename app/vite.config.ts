@@ -31,7 +31,8 @@ export default defineConfig({
         description: 'Trier ses photos de voyage comme on joue',
         lang: 'fr',
         display: 'standalone',
-        orientation: 'portrait',
+        // « any » : l'app installée peut tourner, pour voir les photos en grand à l'horizontale.
+        orientation: 'any',
         background_color: '#000000',
         theme_color: '#000000',
         icons: [

@@ -125,7 +125,12 @@ export function BurstSheet({
     : null
 
   return (
-    <div className="burst-sheet" role="dialog" aria-modal="true" aria-labelledby="burst-title">
+    <div
+      className={view.mode === 'grid' ? 'burst-sheet' : 'burst-sheet comparing'}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="burst-title"
+    >
       <header className="burst-bar">
         {view.mode === 'grid' ? (
           <button type="button" className="glass-round" onClick={onClose} aria-label="Fermer">
