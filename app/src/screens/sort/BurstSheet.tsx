@@ -25,7 +25,7 @@ const PICKS: { pick: Pick; label: string }[] = [
  * Puis le comparateur (BurstCompare : les photos restent immobiles, seule la coupure bouge
  * sous le doigt), le seul écran pour voir en grand : pour chaque photo, on choisit la
  * meilleure, à garder, ou à écarter.
- * « Valider » : la meilleure devient la photo à trier, les autres gardées suivent pour être
+ * « Trier » (ou « Valider » si tout est écarté) : la meilleure devient la photo à trier, les autres gardées suivent pour être
  * triées chacune (Insta, Expo…), les écartées partiront à la corbeille avec la décision, et
  * les photos sans choix restent à trier comme les autres.
  */
@@ -152,8 +152,11 @@ export function BurstSheet({
           </p>
         </div>
         {canValidate ? (
+          // « Trier » quand des photos sont gardées : elles passent ensuite une par une sur
+          // l'écran de tri, pour leurs tags (retours du 14/12 : « Valider » faisait croire
+          // qu'elles étaient déjà rangées dans « Triées »).
           <button type="button" className="burst-done" onClick={validate}>
-            Valider
+            {kept > 0 ? 'Trier' : 'Valider'}
           </button>
         ) : (
           <span className="burst-bar-side" />

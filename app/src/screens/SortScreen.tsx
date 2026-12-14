@@ -13,6 +13,7 @@ import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, fetchSomeBurst, recyclePhotos } from '../lib/api'
+import { type BurstMark, burstMarks } from '../lib/burstMarks'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
@@ -499,6 +500,16 @@ export function SortScreen({
    * triées chacune (Insta, Expo…), et les écartées partiront à la corbeille avec la décision
    * sur la meilleure. Les photos sans choix restent à trier comme les autres (retour du 13/12).
    */
+  /** Le repère « la meilleure / gardée » de chaque photo d'une rafale (retours du 14/12). */
+  const [burstMarksById, setBurstMarksById] = useState<Record<string, BurstMark>>({})
+  const clearBurstMarks = useCallback((all: PhotoCard[]) => {
+    setBurstMarksById((previous) => {
+      const next = { ...previous }
+      for (const photo of all) delete next[photo.id]
+      return next
+    })
+  }, [])
+
   const applyBurstPicks = useCallback(
     (picks: BurstPicks, all: PhotoCard[]) => {
       const shown = queue.getState().current
@@ -519,10 +530,12 @@ export function SortScreen({
         if (trashed.includes(shown.id)) {
           // La photo affichée est écartée : elle part tout de suite, avec les autres écartées.
           setBurstPick(null)
+          clearBurstMarks(all)
           reject(trashed.filter((id) => id !== shown.id))
         } else {
           // Elle reste à trier : les écartées partiront quand elle sera décidée.
           setBurstPick({ keepId: shown.id, others: trashed, picks })
+          clearBurstMarks(all)
         }
         binFeedback()
         return
@@ -539,6 +552,15 @@ export function SortScreen({
       }
       queue.putNext(kept)
       setBurstPick({ keepId: lead.id, others, picks })
+      // Le repère sur chaque carte de la rafale : la meilleure, puis « Gardée · 2 sur 3 »…
+      setBurstMarksById((previous) => {
+        const next = { ...previous }
+        for (const photo of all) delete next[photo.id]
+        return {
+          ...next,
+          ...burstMarks([lead, ...kept].map((photo) => ({ id: photo.id, best: picks[photo.id] === 'best' }))),
+        }
+      })
       const parts = [
         kept.length === 1 ? '1 autre gardée' : kept.length > 1 ? `${kept.length} autres gardées` : '',
         others.length > 0 ? `${others.length} à la corbeille` : '',
@@ -550,7 +572,7 @@ export function SortScreen({
         key: Date.now(),
       })
     },
-    [queue, draft, reject],
+    [queue, draft, reject, clearBurstMarks],
   )
 
   /** ↓ Plus tard : rien n'est décidé, la photo reviendra après les autres. */
@@ -1238,7 +1260,13 @@ export function SortScreen({
                 flight={flight}
               >
                 {onTop && <Stickers stickers={stickers} />}
-                {onTop && <AspectChips sharpness={draft?.sharpness ?? null} aspects={draft?.aspects} />}
+                {onTop && (
+                  <AspectChips
+                    sharpness={draft?.sharpness ?? null}
+                    aspects={draft?.aspects}
+                    burst={burstMarksById[photo.id]}
+                  />
+                )}
                 {onTop && appliedTags.length > 0 && (
                   <PhotoTags tags={appliedTags} onRemove={(tag) => toggleQuick(tag)} />
                 )}

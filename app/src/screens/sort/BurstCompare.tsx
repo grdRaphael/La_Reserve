@@ -1,9 +1,15 @@
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
+import { type CompareZoom, NO_ZOOM, pinchZoom, toggleZoom, zoomAt } from '../../lib/compareZoom'
 import type { BurstPicks } from './BurstSheet'
 
 /** Près du bord (en px), la coupure s'y colle : on voit une photo entière sans viser au pixel. */
 const EDGE_SNAP_PX = 14
+/** Deux taps plus rapprochés que ça (en ms et en px) font un double-tap. */
+const DOUBLE_TAP_MS = 300
+const DOUBLE_TAP_PX = 30
+
+type Touch = { x: number; y: number }
 
 /**
  * Le comparateur de rafale (ticket n°34, retours du 11/12). Deux photos restent immobiles,
@@ -21,6 +27,11 @@ const EDGE_SNAP_PX = 14
  * `left` / `right` : les photos à gauche et à droite de la coupure ; `cut` : la coupure, de 0
  * (bord gauche, la photo de droite en entier) à 1 (bord droit, celle de gauche en entier) ;
  * `latest` : la dernière des deux touchées, celle qui reste quand une autre arrive.
+ *
+ * Le zoom (retours du 14/12) : pincer à deux doigts, ou toucher deux fois, zoome les deux
+ * photos au même endroit, pour voir laquelle est la plus nette. Un doigt garde la coupure ;
+ * deux doigts zooment et déplacent. Le zoom reste quand on change de photos comparées : on
+ * regarde le même détail sur toute la rafale. Sur ordinateur : la molette ou le pavé tactile.
  */
 export function BurstCompare({
   photos,
@@ -37,6 +48,8 @@ export function BurstCompare({
   const focused = cut > 0.5 ? left : right
   const leftPhoto = photos[left]
   const rightPhoto = photos[right]
+  const [zoom, setZoom] = useState<CompareZoom>(NO_ZOOM)
+  const zoomed = zoom.scale > 1.01
 
   useEffect(() => onFocus(focused), [focused, onFocus])
 
@@ -74,32 +87,144 @@ export function BurstCompare({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  /** Sur la photo : la coupure suit le doigt ; près d'un bord, elle s'y colle. */
-  const onStage = (event: PointerEvent<HTMLDivElement>, starting: boolean) => {
-    if (!starting && event.buttons === 0) return
-    if (starting) hold(event)
-    const box = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - box.left
-    const fraction = x < EDGE_SNAP_PX ? 0 : x > box.width - EDGE_SNAP_PX ? 1 : x / box.width
+  // Les doigts posés sur la photo, et le geste en cours : la coupure (un doigt), le pincement
+  // (deux doigts : il dure jusqu'à ce que tous les doigts soient levés) ou un double-tap.
+  const stage = useRef<HTMLDivElement>(null)
+  const touches = useRef(new Map<number, Touch>())
+  const gesture = useRef<'cut' | 'pinch' | 'tap' | null>(null)
+  const pinchStart = useRef<{ zoom: CompareZoom; middle: Touch; distance: number } | null>(null)
+  const lastTap = useRef<{ at: number; x: number; y: number; cut: number } | null>(null)
+  const cutBefore = useRef(cut)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+
+  const sizeOf = (element: HTMLElement) => ({ width: element.clientWidth, height: element.clientHeight })
+  const pointIn = (element: HTMLElement, event: { clientX: number; clientY: number }): Touch => {
+    const box = element.getBoundingClientRect()
+    return { x: event.clientX - box.left, y: event.clientY - box.top }
+  }
+
+  /** La coupure suit le doigt ; près d'un bord, elle s'y colle. */
+  const moveCut = (element: HTMLElement, x: number) => {
+    const width = element.clientWidth
+    const fraction = x < EDGE_SNAP_PX ? 0 : x > width - EDGE_SNAP_PX ? 1 : x / width
     setView((view) => ({ ...view, cut: fraction }))
   }
+
+  const pinchFrom = (list: Touch[]) => {
+    const [a, b] = list as [Touch, Touch]
+    return { middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(a.x - b.x, a.y - b.y) }
+  }
+
+  const onDown = (event: PointerEvent<HTMLDivElement>) => {
+    const element = event.currentTarget
+    hold(event)
+    const point = pointIn(element, event)
+    touches.current.set(event.pointerId, point)
+    if (touches.current.size === 1) {
+      const previous = lastTap.current
+      const now = event.timeStamp
+      if (
+        previous &&
+        now - previous.at < DOUBLE_TAP_MS &&
+        Math.hypot(point.x - previous.x, point.y - previous.y) < DOUBLE_TAP_PX
+      ) {
+        // Double-tap : zoom sur le point touché (ou retour), et la coupure revient où elle était.
+        lastTap.current = null
+        gesture.current = 'tap'
+        setView((view) => ({ ...view, cut: previous.cut }))
+        setZoom((current) => toggleZoom(current, point, sizeOf(element)))
+        return
+      }
+      // La coupure d'avant ce doigt : on y revient si c'est un double-tap ou un pincement.
+      cutBefore.current = cut
+      lastTap.current = { at: now, x: point.x, y: point.y, cut }
+      gesture.current = 'cut'
+      moveCut(element, point.x)
+      return
+    }
+    if (touches.current.size === 2) {
+      // Le deuxième doigt arrive : c'est un pincement, la coupure reprend sa place d'avant.
+      gesture.current = 'pinch'
+      lastTap.current = null
+      setView((view) => ({ ...view, cut: cutBefore.current }))
+      pinchStart.current = { zoom: zoomRef.current, ...pinchFrom([...touches.current.values()]) }
+    }
+  }
+
+  const onMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!touches.current.has(event.pointerId)) return
+    const element = event.currentTarget
+    const point = pointIn(element, event)
+    touches.current.set(event.pointerId, point)
+    if (gesture.current === 'cut' && touches.current.size === 1) moveCut(element, point.x)
+    else if (gesture.current === 'pinch' && touches.current.size >= 2 && pinchStart.current) {
+      const { middle, distance } = pinchFrom([...touches.current.values()])
+      setZoom(pinchZoom(pinchStart.current, middle, distance, sizeOf(element)))
+    }
+  }
+
+  const onUp = (event: PointerEvent<HTMLDivElement>) => {
+    touches.current.delete(event.pointerId)
+    if (touches.current.size === 0) {
+      gesture.current = null
+      pinchStart.current = null
+    }
+  }
+
+  // Sur ordinateur : la molette (ou le pincement du pavé tactile) zoome sous la souris.
+  useEffect(() => {
+    const element = stage.current
+    if (!element) return
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const box = element.getBoundingClientRect()
+      const point = { x: event.clientX - box.left, y: event.clientY - box.top }
+      const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002))
+      setZoom((current) => zoomAt(current, point, current.scale * factor, sizeOf(element)))
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  })
 
   if (!leftPhoto || !rightPhoto) return null
   return (
     <div className="burst-compare" style={{ '--ratio': ratioOf(rightPhoto) } as CSSProperties}>
       <div
-        className="burst-stage"
-        style={{ '--cut': `${cut * 100}%` } as CSSProperties}
-        onPointerDown={(event) => onStage(event, true)}
-        onPointerMove={(event) => onStage(event, false)}
+        ref={stage}
+        className={zoomed ? 'burst-stage zoomed' : 'burst-stage'}
+        style={
+          {
+            '--cut': `${cut * 100}%`,
+            '--zoom': `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
+          } as CSSProperties
+        }
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
       >
-        <img src={rightPhoto.displayUrl} alt="" draggable={false} />
-        <img className="burst-stage-next" src={leftPhoto.displayUrl} alt="" draggable={false} />
+        <div className="burst-layer">
+          <img src={rightPhoto.displayUrl} alt="" draggable={false} />
+        </div>
+        <div className="burst-layer burst-stage-next">
+          <img src={leftPhoto.displayUrl} alt="" draggable={false} />
+        </div>
         <span className="burst-stage-tag left">{left + 1}</span>
         <span className="burst-stage-tag right">{right + 1}</span>
         <span className="burst-cut" aria-hidden="true">
           <span className="burst-cut-knob" />
         </span>
+        {zoomed && (
+          <button
+            type="button"
+            className="burst-unzoom glass"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => setZoom(NO_ZOOM)}
+          >
+            ×{zoom.scale.toFixed(1).replace('.', ',')} · Dézoomer
+          </button>
+        )}
       </div>
 
       <div className="burst-strip" ref={strip}>
@@ -125,7 +250,9 @@ export function BurstCompare({
           )
         })}
       </div>
-      <p className="burst-compare-hint">Touche une miniature : elle se compare à la précédente.</p>
+      <p className="burst-compare-hint">
+        Touche une miniature pour la comparer · pince ou touche deux fois la photo pour zoomer
+      </p>
     </div>
   )
 }

@@ -858,34 +858,22 @@ h1 {
   white-space: nowrap;
 }
 
-.zoom-view {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: block;
-  overflow: auto;
-  padding: 0;
-  border: 0;
-  background: #000;
-  cursor: zoom-out;
-  -webkit-overflow-scrolling: touch;
-}
-
-.zoom-view img {
-  display: block;
-  max-width: none;
-}
-
-.zoom-hint {
-  position: fixed;
+.pswp-zoom .pswp__zoom-hint {
+  position: absolute;
   left: 0;
   right: 0;
   bottom: max(env(safe-area-inset-bottom), 16px);
+  padding: 0 16px;
   text-align: center;
   font-size: 13px;
   color: rgb(255 255 255 / 0.85);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
   pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+.pswp-zoom:not(.pswp--ui-visible) .pswp__zoom-hint {
+  opacity: 0;
 }
 
 .subject-search {
@@ -3798,6 +3786,17 @@ img.emoji-3d {
   color: #3c3489;
 }
 
+.aspect-chip.burst {
+  background: rgb(20 16 40 / 0.72);
+  color: #fff;
+}
+
+/* La meilleure de la rafale : l'or de l'étoile, comme dans le comparateur. */
+.aspect-chip.burst.best {
+  background: #f2a93b;
+  color: #3a2300;
+}
+
 .aspect-chip.missed {
   background: #ffe1e6;
   color: #8a1f33;
@@ -6061,6 +6060,18 @@ body:has(.library) .wheel-edit-toast {
   -webkit-user-select: none;
 }
 
+.burst-stage.zoomed {
+  cursor: crosshair;
+}
+
+/* Une couche par photo : la coupure découpe la couche, le zoom agrandit la photo dedans. */
+.burst-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .burst-stage img {
   position: absolute;
   inset: 0;
@@ -6068,11 +6079,29 @@ body:has(.library) .wheel-edit-toast {
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+  /* Le même zoom sur les deux photos (retours du 14/12). */
+  transform: var(--zoom, none);
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
 /* La photo suivante, à gauche de la coupure. */
 .burst-stage-next {
   clip-path: inset(0 calc(100% - var(--cut, 0%)) 0 0);
+}
+
+.burst-unzoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .burst-cut {

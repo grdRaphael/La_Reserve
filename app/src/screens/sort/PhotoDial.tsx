@@ -283,11 +283,15 @@ export function PhotoDial({
 export function AspectChips({
   sharpness,
   aspects,
+  burst,
 }: {
   sharpness: number | null
   aspects: Record<string, string> | undefined
+  /** Photo gardée dans le comparateur de rafale : « ⭐ La meilleure », « Gardée · 2 sur 3 ». */
+  burst?: { label: string; best: boolean }
 }) {
   const chips: { key: string; label: string; tone: string }[] = []
+  if (burst) chips.push({ key: 'rafale', label: burst.label, tone: burst.best ? 'burst best' : 'burst' })
   if (sharpness === 2) chips.push({ key: 'nettete', label: 'Flou joli', tone: 'pretty' })
   if (sharpness === 1) chips.push({ key: 'nettete', label: 'Flou raté', tone: 'missed' })
   for (const item of ASPECT_TOOLS) {

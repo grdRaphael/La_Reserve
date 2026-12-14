@@ -45,6 +45,8 @@
     "src/lib/handLayout.ts",
     "src/lib/home.ts",
     "src/lib/shortcuts.ts",
+    "src/lib/compareZoom.ts",
+    "src/lib/burstMarks.ts",
     "src/lib/import/scan.ts",
     "src/lib/import/exif.ts",
     "src/lib/import/measure.ts",
