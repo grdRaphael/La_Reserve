@@ -3,6 +3,7 @@ import type { MeResponse } from '../shared/me'
 import { ApiError, apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
 import { setPendingReopen } from './lib/library'
+import { isOverlayPop } from './lib/overlayHistory'
 import { SIGNED_OUT_EVENT } from './lib/signIn'
 import { GalleryScreen } from './screens/gallery/GalleryScreen'
 import { Home } from './screens/Home'
@@ -40,7 +41,11 @@ export function App() {
   const [screen, setScreen] = useState<Screen>(() => screenFromPath(window.location.pathname))
 
   useEffect(() => {
-    const onPop = () => setScreen(screenFromPath(window.location.pathname))
+    const onPop = () => {
+      // Le retour n'a fermé que le comparateur (ou sa loupe) : on reste sur le même écran.
+      if (isOverlayPop()) return
+      setScreen(screenFromPath(window.location.pathname))
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -51,6 +56,7 @@ export function App() {
 
   useEffect(() => {
     const onPop = () => {
+      if (isOverlayPop()) return
       depth.current = Math.max(0, depth.current - 1)
     }
     window.addEventListener('popstate', onPop)

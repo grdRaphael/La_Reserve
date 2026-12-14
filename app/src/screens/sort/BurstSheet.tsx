@@ -1,10 +1,15 @@
-import { type CSSProperties, useCallback, useEffect, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import type { PhotoCard } from '../../../shared/api'
 import { fetchBurst } from '../../lib/api'
+import { openOverlay } from '../../lib/overlayHistory'
 import { BurstCompare } from './BurstCompare'
+import { BurstLoupe } from './BurstLoupe'
 import { CheckIcon, ChevronLeftIcon, CloseIcon, StarIcon, TrashIcon } from './Icons'
 
-type View = { mode: 'grid' } | { mode: 'compare'; ids: string[]; index: number }
+type View = { mode: 'grid' } | { mode: 'compare'; ids: string[]; index: number; loupe: boolean }
+
+/** Téléphone couché : dans le comparateur, la loupe s'ouvre d'elle-même en plein écran. */
+const PHONE_LANDSCAPE = '(orientation: landscape) and (max-height: 500px)'
 
 /**
  * Le choix fait pour une photo de la rafale (retour du 11/12). Sans choix, elle reste à trier
@@ -28,6 +33,10 @@ const PICKS: { pick: Pick; label: string }[] = [
  * « Trier » (ou « Valider » si tout est écarté) : la meilleure devient la photo à trier, les autres gardées suivent pour être
  * triées chacune (Insta, Expo…), les écartées partiront à la corbeille avec la décision, et
  * les photos sans choix restent à trier comme les autres.
+ *
+ * Retours du 14/12 : « Agrandir » ouvre la loupe (BurstLoupe), où l'on zoome sans gêner la
+ * coupure ; dans le comparateur, « Trier » est un gros bouton en bas, sous le pouce. Le geste
+ * « retour » de l'iPhone ne ferme plus rien ici : on sort par le bouton en haut à gauche.
  */
 export function BurstSheet({
   burstId,
@@ -52,6 +61,10 @@ export function BurstSheet({
   /** Le récapitulatif avant de valider, s'il y a des photos pour la corbeille (retour du 11/12). */
   const [confirming, setConfirming] = useState(false)
 
+  // Le geste « retour » (glisser depuis le bord) ne fait rien : il gênait la coupure et
+  // ramenait à l'accueil. On sort par le bouton en haut à gauche.
+  useEffect(() => openOverlay(), [])
+
   useEffect(() => {
     let live = true
     fetchBurst(burstId)
@@ -73,11 +86,25 @@ export function BurstSheet({
       event.preventDefault()
       if (confirming) setConfirming(false)
       else if (view.mode === 'grid') onClose()
-      else setView({ mode: 'grid' })
+      else if (!view.loupe) setView({ mode: 'grid' })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view.mode, confirming, onClose])
+  }, [view, confirming, onClose])
+
+  // Téléphone couché dans le comparateur : la photo passe en plein écran, dans la loupe.
+  const comparing = view.mode === 'compare'
+  useEffect(() => {
+    if (!comparing) return
+    const query = window.matchMedia(PHONE_LANDSCAPE)
+    const onTurn = () => {
+      if (query.matches)
+        setView((current) => (current.mode === 'compare' ? { ...current, loupe: true } : current))
+    }
+    onTurn()
+    query.addEventListener('change', onTurn)
+    return () => query.removeEventListener('change', onTurn)
+  }, [comparing])
 
   const toggle = (id: string) =>
     setSelected((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
@@ -113,6 +140,16 @@ export function BurstSheet({
     (next: number) => setView((current) => (current.mode === 'grid' ? current : { ...current, index: next })),
     [],
   )
+  // Le comparateur revient sur la photo regardée en dernier dans la loupe.
+  const [compareKey, setCompareKey] = useState(0)
+  const startAt = useRef(0)
+  const openLoupe = () =>
+    setView((current) => (current.mode === 'compare' ? { ...current, loupe: true } : current))
+  const closeLoupe = (last: number) => {
+    startAt.current = last
+    setCompareKey((key) => key + 1)
+    setView((current) => (current.mode === 'compare' ? { ...current, index: last, loupe: false } : current))
+  }
 
   const summary = canValidate
     ? [
@@ -156,7 +193,7 @@ export function BurstSheet({
               : `${index + 1} / ${shown.length}`}
           </p>
         </div>
-        {canValidate ? (
+        {canValidate && view.mode === 'grid' ? (
           // « Trier » quand des photos sont gardées : elles passent ensuite une par une sur
           // l'écran de tri, pour leurs tags (retours du 14/12 : « Valider » faisait croire
           // qu'elles étaient déjà rangées dans « Triées »).
@@ -223,13 +260,15 @@ export function BurstSheet({
               type="button"
               className="burst-primary"
               disabled={selected.length === 1}
-              onClick={() =>
+              onClick={() => {
+                startAt.current = 0
                 setView({
                   mode: 'compare',
                   ids: selected.length >= 2 ? selected : photos.map((p) => p.id),
                   index: 0,
+                  loupe: false,
                 })
-              }
+              }}
             >
               {selected.length >= 2
                 ? `Comparer ces ${selected.length} photos`
@@ -243,7 +282,14 @@ export function BurstSheet({
 
       {view.mode !== 'grid' && shown.length > 0 && (
         <>
-          <BurstCompare key={view.ids.join()} photos={shown} picks={picks} onFocus={moveTo} />
+          <BurstCompare
+            key={`${view.ids.join()}-${compareKey}`}
+            photos={shown}
+            picks={picks}
+            start={startAt.current}
+            onFocus={moveTo}
+            onEnlarge={openLoupe}
+          />
           <footer className="burst-actions">
             {focused && <p className="burst-picks-for">Photo {index + 1}</p>}
             {focused && (
@@ -273,7 +319,17 @@ export function BurstSheet({
                 ? `${summary}. Les photos sans choix restent à trier.`
                 : 'Garde-en autant que tu veux : chacune sera triée ensuite (Insta, Expo…).'}
             </p>
+            {/* Sous le pouce (retours du 14/12) ; toujours là, pour que la photo ne saute pas. */}
+            <button
+              type="button"
+              className="burst-primary burst-validate"
+              disabled={!canValidate}
+              onClick={validate}
+            >
+              {!canValidate ? 'Choisis au moins une photo' : kept > 0 ? `Trier (${kept})` : 'Valider'}
+            </button>
           </footer>
+          {view.loupe && <BurstLoupe photos={shown} start={index} picks={picks} onClose={closeLoupe} />}
         </>
       )}
       {confirming && (

@@ -3,6 +3,7 @@ import 'photoswipe/style.css'
 import type { PhotoCard } from '../../../shared/api'
 import { fitLevel } from '../../lib/compareZoom'
 import { displaySize } from '../../lib/library'
+import { openOverlay } from '../../lib/overlayHistory'
 
 /**
  * La photo en grand (retours du 14/12) : elle s'ouvre entière et centrée, quelle que soit sa
@@ -29,6 +30,11 @@ export function ZoomView({ photo, onClose }: { photo: PhotoCard; onClose: () => 
       closed = true
       closeRef.current()
     }
+    // Le geste « retour » de l'iPhone ferme la photo agrandie, au lieu de quitter le tri.
+    const leaveHistory = openOverlay(() => {
+      if (viewer) viewer.close()
+      else done()
+    })
 
     // La vraie taille de l'image (déjà en cache : la carte l'affiche), plutôt que celle
     // annoncée par la base, pour ne jamais déformer la photo.
@@ -70,6 +76,7 @@ export function ZoomView({ photo, onClose }: { photo: PhotoCard; onClose: () => 
     })
 
     return () => {
+      leaveHistory()
       // Fermé par l'écran de tri (Espace) : on ferme PhotoSwipe sans rappeler onClose.
       if (closed) return
       closed = true

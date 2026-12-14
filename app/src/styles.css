@@ -6044,12 +6044,13 @@ body:has(.library) .wheel-edit-toast {
   justify-items: center;
   gap: 16px;
   min-height: 0;
-  padding: 0 12px;
+  /* Loin des bords de l'écran : le geste « retour » de l'iPhone part du bord (retours du 14/12). */
+  padding: 0 20px;
 }
 
 .burst-stage {
   position: relative;
-  width: min(100%, (100dvh - 330px) * var(--ratio, 1.5));
+  width: min(100%, (100dvh - 350px) * var(--ratio, 1.5));
   aspect-ratio: var(--ratio, 1.5);
   overflow: hidden;
   border-radius: 18px;
@@ -6060,18 +6061,6 @@ body:has(.library) .wheel-edit-toast {
   -webkit-user-select: none;
 }
 
-.burst-stage.zoomed {
-  cursor: crosshair;
-}
-
-/* Une couche par photo : la coupure découpe la couche, le zoom agrandit la photo dedans. */
-.burst-layer {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
 .burst-stage img {
   position: absolute;
   inset: 0;
@@ -6079,10 +6068,6 @@ body:has(.library) .wheel-edit-toast {
   height: 100%;
   object-fit: cover;
   pointer-events: none;
-  /* Le même zoom sur les deux photos (retours du 14/12). */
-  transform: var(--zoom, none);
-  transform-origin: 0 0;
-  will-change: transform;
 }
 
 /* La photo suivante, à gauche de la coupure. */
@@ -6090,18 +6075,134 @@ body:has(.library) .wheel-edit-toast {
   clip-path: inset(0 calc(100% - var(--cut, 0%)) 0 0);
 }
 
-.burst-unzoom {
+/* « Agrandir » (retours du 14/12) : ouvre la loupe, où l'on zoome sans gêner la coupure. */
+.burst-enlarge {
   position: absolute;
   right: 10px;
   bottom: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* La loupe du comparateur (retours du 14/12) : la photo seule, sur tout l'écran. */
+.burst-loupe {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  color: #fff;
+  animation: burst-in 200ms ease-out;
+}
+
+.burst-loupe-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: zoom-in;
+}
+
+.burst-loupe-surface img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: 0 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.burst-loupe-surface img.shown {
+  visibility: visible;
+}
+
+.burst-loupe-bar,
+.burst-loupe-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: opacity 200ms ease;
+}
+
+.burst-loupe-bar {
+  top: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) 18px
+    calc(env(safe-area-inset-left) + 16px);
+  background: linear-gradient(rgb(0 0 0 / 0.55), transparent);
+}
+
+.burst-loupe-bar .glass-round {
+  width: 44px;
+  height: 44px;
+}
+
+.burst-loupe-count {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
+}
+
+.burst-loupe-reset {
+  justify-self: end;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
   border-radius: 999px;
   color: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
+  cursor: pointer;
+}
+
+.burst-loupe-foot {
+  bottom: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px)
+    calc(env(safe-area-inset-left) + 12px);
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.6));
+}
+
+.burst-loupe-hint {
+  margin: 0;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Un simple tap cache les boutons, pour ne voir que la photo. */
+.burst-loupe.bare .burst-loupe-bar,
+.burst-loupe.bare .burst-loupe-foot {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Le gros bouton « Trier » du comparateur, sous le pouce (retours du 14/12). */
+.burst-validate {
+  background: #f2a93b;
+  color: #2a1a00;
+}
+
+.burst-validate:disabled {
+  background: rgb(255 255 255 / 0.12);
+  color: rgb(255 255 255 / 0.5);
+  cursor: default;
 }
 
 .burst-cut {
@@ -6119,7 +6220,9 @@ body:has(.library) .wheel-edit-toast {
 .burst-cut-knob {
   position: absolute;
   top: 50%;
-  left: 50%;
+  /* La poignée suit la coupure sans jamais toucher le bord (geste « retour » de l'iPhone). */
+  left: clamp(24px, var(--cut, 0%), calc(100% - 24px));
+  pointer-events: none;
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -7429,10 +7532,9 @@ body:has(.library) .wheel-edit-toast {
 }
 
 /*
- * Téléphone couché (retours du 14/12). Le comparateur met la photo sur toute la hauteur de
- * l'écran, avec la bande des miniatures debout à côté ; les boutons de choix reviennent
- * quand on remet le téléphone droit. Les photos agrandies (PhotoSwipe) remplissent l'écran
- * d'elles-mêmes. Partout ailleurs, l'app se joue à la verticale : un message le rappelle.
+ * Téléphone couché (retours du 14/12) : la loupe du comparateur et les photos agrandies
+ * (PhotoSwipe) remplissent l'écran. Partout ailleurs, l'app se joue à la verticale : un
+ * message le rappelle. Tourner le téléphone dans le comparateur ouvre la loupe.
  */
 .rotate-hint {
   display: none;
@@ -7469,58 +7571,9 @@ body:has(.library) .wheel-edit-toast {
     animation: rotate-hint 1.6s ease-in-out infinite;
   }
 
-  body:has(.burst-sheet.comparing) .rotate-hint,
+  body:has(.burst-loupe) .rotate-hint,
   body:has(.pswp--open) .rotate-hint {
     display: none;
-  }
-
-  .burst-sheet.comparing .burst-bar,
-  .burst-sheet.comparing .burst-actions,
-  .burst-sheet.comparing .burst-compare-hint {
-    display: none;
-  }
-
-  .burst-sheet.comparing .burst-compare {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    height: 100dvh;
-    padding: 0 max(env(safe-area-inset-right), 8px) 0 max(env(safe-area-inset-left), 8px);
-  }
-
-  /* La photo entière, aussi haute que l'écran le permet, sans être rognée. */
-  .burst-sheet.comparing .burst-stage {
-    flex: 0 0 auto;
-    width: auto;
-    height: min(
-      100dvh,
-      (100vw - 96px - max(env(safe-area-inset-left), 8px) - max(env(safe-area-inset-right), 8px)) /
-      var(--ratio, 1.5)
-    );
-    border-radius: 0;
-  }
-
-  .burst-sheet.comparing .burst-strip {
-    flex: 0 0 auto;
-    flex-direction: column;
-    max-width: none;
-    max-height: 100dvh;
-    padding: 8px 4px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    touch-action: pan-y;
-  }
-
-  /* Peu de miniatures : la bande reste centrée en hauteur. */
-  .burst-sheet.comparing .burst-strip button:first-child {
-    margin: auto 0 0;
-  }
-
-  .burst-sheet.comparing .burst-strip button:last-child {
-    margin: 0 0 auto;
   }
 }
 

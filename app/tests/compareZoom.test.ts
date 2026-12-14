@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { clampZoom, fitLevel, MAX_ZOOM, NO_ZOOM, pinchZoom, toggleZoom, zoomAt } from '../src/lib/compareZoom'
+import {
+  clampZoom,
+  containBox,
+  fitLevel,
+  MAX_ZOOM,
+  NO_ZOOM,
+  panZoom,
+  pinchZoom,
+  toggleZoom,
+  zoomAt,
+} from '../src/lib/compareZoom'
 
 const size = { width: 300, height: 200 }
 
@@ -40,5 +50,33 @@ describe('Voir en grand', () => {
     // Une image de 200 px est agrandie (zoom 2) au lieu de rester minuscule.
     expect(fitLevel({ x: 200, y: 100 }, { x: 400, y: 800 })).toBe(2)
     expect(fitLevel({ x: 0, y: 0 }, { x: 400, y: 800 })).toBe(1)
+  })
+})
+
+describe('loupe plein écran', () => {
+  // Un iPhone debout (400 × 800) et une photo 3:2 : 400 × 267, centrée en hauteur.
+  const screen = { width: 400, height: 800 }
+  const box = containBox(screen, 1.5)
+
+  it('place la photo entière au milieu de l’écran', () => {
+    expect(box.width).toBe(400)
+    expect(box.height).toBeCloseTo(266.67, 1)
+    expect(box.y).toBeCloseTo(266.67, 1)
+  })
+
+  it('reste centrée en hauteur tant qu’elle est plus petite que l’écran', () => {
+    // Zoom 2 : 800 × 533, encore moins haute que l'écran → centrée en hauteur, libre en largeur.
+    const zoomed = zoomAt(NO_ZOOM, { x: 200, y: 400 }, 2, screen, box)
+    expect(zoomed.scale).toBe(2)
+    expect(zoomed.x).toBe(-200)
+    // Haut de la photo à l'écran : y + box.y × 2 = (800 − 533) / 2.
+    expect(zoomed.y + box.y * 2).toBeCloseTo((800 - box.height * 2) / 2, 5)
+  })
+
+  it('suit le doigt sans laisser de bord noir', () => {
+    const zoomed = zoomAt(NO_ZOOM, { x: 200, y: 400 }, 4, screen, box)
+    // Trop à droite : la photo s'arrête au bord gauche de l'écran.
+    expect(panZoom(zoomed, 5000, 0, screen, box).x).toBe(0)
+    expect(panZoom(zoomed, -5000, 0, screen, box).x).toBe(400 - 400 * 4)
   })
 })
