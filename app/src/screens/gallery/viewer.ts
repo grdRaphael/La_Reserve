@@ -2,8 +2,13 @@ import PhotoSwipeLightbox from 'photoswipe/lightbox'
 import 'photoswipe/style.css'
 import type { LibraryPhoto } from '../../../shared/api'
 import { displaySize } from '../../lib/library'
+import { preparePhoto, sharePhoto } from '../../lib/sharePhoto'
 
-export type ViewerAction = { label: string; tone: 'light' | 'danger'; run: (photo: LibraryPhoto) => void }
+export type ViewerAction = {
+  label: string
+  tone: 'light' | 'soft' | 'danger'
+  run: (photo: LibraryPhoto) => void
+}
 
 export type ViewerOptions = {
   photos: LibraryPhoto[]
@@ -17,13 +22,15 @@ export type ViewerOptions = {
     tags: { label: string; color: string }[]
   }
   actions: ViewerAction[]
+  /** Le bouton « Partager » (photos gardées). */
+  share?: boolean
 }
 
 /**
  * La visionneuse plein écran (PhotoSwipe) : glisser pour passer d'une photo à l'autre, pincer
  * pour zoomer, glisser vers le bas pour fermer. En bas, les infos du tri et les actions.
  */
-export function openViewer({ photos, index, thumbFor, describe, actions }: ViewerOptions): void {
+export function openViewer({ photos, index, thumbFor, describe, actions, share }: ViewerOptions): void {
   const lightbox = new PhotoSwipeLightbox({
     dataSource: photos.map((photo) => ({
       src: photo.displayUrl,
@@ -56,12 +63,18 @@ export function openViewer({ photos, index, thumbFor, describe, actions }: Viewe
       name: 'reserve-info',
       appendTo: 'root',
       onInit: (el) => {
+        let soon: ReturnType<typeof setTimeout> | undefined
         const render = () => {
           const photo = photos[pswp.currIndex]
-          if (photo) renderInfo(el, photo, describe, actions, () => pswp.close())
+          if (!photo) return
+          renderInfo(el, photo, describe, actions, () => pswp.close(), share)
+          // Prête avant le tap, mais seulement si on s'arrête sur la photo.
+          clearTimeout(soon)
+          if (share) soon = setTimeout(() => void preparePhoto(photo).catch(() => undefined), 400)
         }
         render()
         pswp.on('change', render)
+        pswp.on('destroy', () => clearTimeout(soon))
       },
     })
   })
@@ -78,6 +91,7 @@ function renderInfo(
   describe: ViewerOptions['describe'],
   actions: ViewerAction[],
   close: () => void,
+  share = false,
 ): void {
   const info = describe(photo)
   const el = (tag: string, className: string, text?: string) => {
@@ -100,8 +114,9 @@ function renderInfo(
     }
     root.append(tags)
   }
-  if (actions.length > 0) {
+  if (actions.length > 0 || share) {
     const row = el('div', 'pswp-info-actions')
+    if (share) row.append(shareButton(photo))
     for (const action of actions) {
       const button = el('button', `pswp-info-action is-${action.tone}`, action.label) as HTMLButtonElement
       button.type = 'button'
@@ -113,4 +128,26 @@ function renderInfo(
     }
     root.append(row)
   }
+}
+
+/** « Partager » garde la photo ouverte : on y revient après Instagram. */
+function shareButton(photo: LibraryPhoto): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'pswp-info-action is-light'
+  button.textContent = 'Partager'
+  button.addEventListener('click', async () => {
+    if (button.disabled) return
+    button.disabled = true
+    button.textContent = 'Un instant…'
+    let label = 'Partager'
+    try {
+      if ((await sharePhoto(photo)) === 'retry') label = 'Touche encore'
+    } catch {
+      label = 'Réessayer'
+    }
+    button.disabled = false
+    button.textContent = label
+  })
+  return button
 }

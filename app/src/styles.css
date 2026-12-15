@@ -7413,6 +7413,15 @@ body:has(.library) .wheel-edit-toast {
   color: #000;
 }
 
+.pswp-info-action.is-soft {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+.pswp-info-action:disabled {
+  opacity: 0.6;
+}
+
 .pswp-info-action.is-danger {
   background: rgb(255 138 122 / 0.16);
   color: var(--ko);

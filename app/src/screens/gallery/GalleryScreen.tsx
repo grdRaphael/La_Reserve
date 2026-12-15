@@ -293,7 +293,7 @@ export function GalleryScreen({
     setVersion((v) => v + 1)
   }
   const keptActions: ViewerAction[] = [
-    { label: 'Retrier', tone: 'light', run: (photo) => onReopen(photo) },
+    { label: 'Retrier', tone: 'soft', run: (photo) => onReopen(photo) },
     {
       label: 'Écarter',
       tone: 'danger',
@@ -316,9 +316,9 @@ export function GalleryScreen({
   ]
 
   const onOpenPhoto =
-    (actions: ViewerAction[]) =>
+    (actions: ViewerAction[], share = false) =>
     (photos: LibraryPhoto[], index: number, thumbFor: (id: string) => HTMLElement | null) =>
-      openViewer({ photos, index, thumbFor, describe, actions })
+      openViewer({ photos, index, thumbFor, describe, actions, share })
 
   const shown = overview ? foldersOf(overview.folders, group, search) : []
   const groupLabel = GROUPS.find((g) => g.id === group)
@@ -430,7 +430,7 @@ export function GalleryScreen({
           enterDelay={duration(0.3)}
           onDragClose={closeFolder}
           onBack={closeFolder}
-          onOpenPhoto={onOpenPhoto(keptActions)}
+          onOpenPhoto={onOpenPhoto(keptActions, true)}
         />
       )}
 
@@ -442,7 +442,7 @@ export function GalleryScreen({
           withChips
           version={version}
           onBack={onClose}
-          onOpenPhoto={onOpenPhoto(keptActions)}
+          onOpenPhoto={onOpenPhoto(keptActions, true)}
         />
       )}
 
