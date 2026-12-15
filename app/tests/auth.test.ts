@@ -14,7 +14,7 @@ import { createTestApi } from './fake-cloudflare'
 
 const PASSWORD = 'un-long-mot-de-passe'
 
-/** L'API réglée comme en production, avec un compte « julie ». */
+/** L'API réglée comme en production, avec un compte « camille ». */
 async function productionApi() {
   const api = createTestApi({ APP_ENV: 'production' })
   // Peu d'itérations dans les tests : le calcul est le même, en plus rapide.
@@ -23,7 +23,7 @@ async function productionApi() {
     .prepare(
       'INSERT INTO account (id, username, password_hash, password_salt, password_iterations) VALUES (?, ?, ?, ?, ?)',
     )
-    .run('acc-1', 'julie', hash, salt, iterations)
+    .run('acc-1', 'camille', hash, salt, iterations)
   const login = (username: string, password: string) =>
     api.json('POST', '/api/auth/login', { username, password })
   return { ...api, login }
@@ -48,7 +48,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('connecte avec le bon mot de passe, avec un cookie protégé de 6 mois', async () => {
     const api = await productionApi()
-    const res = await api.login('Julie ', PASSWORD)
+    const res = await api.login('Camille ', PASSWORD)
     expect(res.status).toBe(200)
     const header = res.headers.get('Set-Cookie') ?? ''
     expect(header).toContain('HttpOnly')
@@ -57,7 +57,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
     const me = await api.request('/api/me', { headers: { Cookie: sessionCookie(res) } })
     expect((await me.json()) as MeResponse).toEqual({
-      username: 'julie',
+      username: 'camille',
       canImport: true,
       isAdmin: false,
       demo: false,
@@ -75,7 +75,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('refuse un mauvais mot de passe ou un identifiant inconnu, avec le même message', async () => {
     const api = await productionApi()
-    const wrong = await api.login('julie', 'pas-le-bon')
+    const wrong = await api.login('camille', 'pas-le-bon')
     const unknown = await api.login('personne', PASSWORD)
     expect(wrong.status).toBe(401)
     expect(unknown.status).toBe(401)
@@ -85,8 +85,8 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('bloque le compte après 5 erreurs, même avec le bon mot de passe ensuite', async () => {
     const api = await productionApi()
-    for (let i = 0; i < MAX_FAILED_LOGINS; i++) await api.login('julie', `faux-${i}`)
-    const res = await api.login('julie', PASSWORD)
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++) await api.login('camille', `faux-${i}`)
+    const res = await api.login('camille', PASSWORD)
     expect(res.status).toBe(429)
     const body = (await res.json()) as LoginError
     expect(body.retryAfter).toBeGreaterThan(14 * 60)
@@ -97,8 +97,8 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('remet le compteur à zéro après une bonne connexion', async () => {
     const api = await productionApi()
-    for (let i = 0; i < MAX_FAILED_LOGINS - 1; i++) await api.login('julie', `faux-${i}`)
-    expect((await api.login('julie', PASSWORD)).status).toBe(200)
+    for (let i = 0; i < MAX_FAILED_LOGINS - 1; i++) await api.login('camille', `faux-${i}`)
+    expect((await api.login('camille', PASSWORD)).status).toBe(200)
     const row = api.sqlite.prepare('SELECT failed_logins FROM account').get() as { failed_logins: number }
     expect(row.failed_logins).toBe(0)
   })
@@ -108,14 +108,14 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
     const fake = await api.request('/api/me', { headers: { Cookie: `${SESSION_COOKIE}=invente` } })
     expect(fake.status).toBe(401)
 
-    const cookie = sessionCookie(await api.login('julie', PASSWORD))
+    const cookie = sessionCookie(await api.login('camille', PASSWORD))
     api.sqlite.prepare('UPDATE session SET expires_at = ?').run(Date.now() - 1000)
     expect((await api.request('/api/me', { headers: { Cookie: cookie } })).status).toBe(401)
   })
 
   it('prolonge la session quand on revient après plus d’un jour', async () => {
     const api = await productionApi()
-    const cookie = sessionCookie(await api.login('julie', PASSWORD))
+    const cookie = sessionCookie(await api.login('camille', PASSWORD))
     const soon = Date.now() + 10 * 24 * 60 * 60 * 1000
     api.sqlite.prepare('UPDATE session SET expires_at = ?').run(soon)
     const res = await api.request('/api/me', { headers: { Cookie: cookie } })
@@ -127,7 +127,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('déconnecte : la session est supprimée et le cookie effacé', async () => {
     const api = await productionApi()
-    const cookie = sessionCookie(await api.login('julie', PASSWORD))
+    const cookie = sessionCookie(await api.login('camille', PASSWORD))
     const out = await api.request('/api/auth/logout', { method: 'POST', headers: { Cookie: cookie } })
     expect(out.status).toBe(200)
     expect(out.headers.get('Set-Cookie')).toContain('Max-Age=0')
@@ -142,7 +142,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
 
   it('laisse un compte connecté importer depuis l’app, mais pas tout effacer (ticket n°14)', async () => {
     const api = await productionApi()
-    const cookie = sessionCookie(await api.login('julie', PASSWORD))
+    const cookie = sessionCookie(await api.login('camille', PASSWORD))
     expect((await api.request('/api/import/photos', { headers: { Cookie: cookie } })).status).toBe(200)
     const catalog = await api.json('POST', '/api/import/catalog', {}, { Cookie: cookie })
     expect(catalog.status).toBe(200)

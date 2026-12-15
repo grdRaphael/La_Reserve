@@ -6,12 +6,13 @@ export const VERSION = typeof __VERSION__ === 'undefined' ? '' : __VERSION__
 
 /**
  * Une version plus récente est-elle prête ? À l'ouverture, l'app montre celle gardée sur le
- * téléphone et télécharge la nouvelle derrière : il faut recharger pour la voir.
+ * téléphone et télécharge la nouvelle derrière : il faut recharger pour la voir. En production
+ * aussi, même si le numéro y est caché.
  */
 let fresh = false
 const listeners = new Set<() => void>()
 
-if (VERSION && 'serviceWorker' in navigator) {
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   const worker = navigator.serviceWorker
   // À la toute première visite, le changement n'est pas une mise à jour.
   let known = worker.controller !== null

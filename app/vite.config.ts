@@ -6,10 +6,11 @@ import { VitePWA } from 'vite-plugin-pwa'
 /**
  * Le numéro de version montré pendant le développement : « v0. » puis le nombre de commits sur
  * 4 chiffres (v0.0107), qui monte à chaque mise en ligne (demande du 11/12) ; « + » s'il reste
- * des changements non enregistrés. Rien en production.
+ * des changements non enregistrés. Rien en production : ni par `npm run deploy` (HIDE_VERSION), ni
+ * par Cloudflare (Workers Builds pose WORKERS_CI ; il ne construit que la production).
  */
 function version(): string {
-  if (process.env.HIDE_VERSION) return ''
+  if (process.env.HIDE_VERSION || process.env.WORKERS_CI) return ''
   try {
     const git = (args: string) => execSync(`git ${args}`, { encoding: 'utf8' }).trim()
     return `v0.${git('rev-list --count HEAD').padStart(4, '0')}${git('status --porcelain --untracked-files=no') ? '+' : ''}`
