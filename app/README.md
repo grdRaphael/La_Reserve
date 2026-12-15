@@ -120,6 +120,7 @@ Les formes des requêtes et des réponses sont partagées entre l'API et l'app d
 | `POST /api/import/photos`  | Import : crée ou met à jour 100 fiches au plus                           |
 | `POST /api/import/regroup` | Import : recalcule les rafales et séries de toute la réserve             |
 | `PUT /api/import/files/…`  | Import : envoie une image dans R2                                        |
+| `POST /api/client-errors`  | Erreurs de l'app sur l'appareil, écrites dans le journal du serveur      |
 
 Les routes `/api/import/*` acceptent un compte connecté (import depuis l'app) ou la clé du script.
 La restauration d'une sauvegarde (`/api/import/restore/*`) reste réservée à la clé du script.
@@ -180,6 +181,26 @@ Ce que la CI GitHub vérifie en plus (`.github/workflows/app-check.yml`) : que l
 correspondent au schéma (`db:check`). Pour la rendre bloquante elle aussi, on peut protéger `main`
 dans GitHub (Settings → Branches → règle sur `main` : pull request obligatoire, contrôle
 « App check » requis). C'est un réglage du compte GitHub, à faire par le propriétaire du dépôt.
+
+## Suivi des erreurs
+
+Cloudflare regroupe les erreurs dans **Issues** (tableau de bord → Workers → le Worker → Issues),
+activé dans `wrangler.toml` pour la production et la préversion. Gratuit pendant sa bêta, sans
+bibliothèque ni table en base. Le détail d'une erreur reste 7 jours.
+
+| Erreur                                              | Comment elle arrive dans Issues                                        |
+| --------------------------------------------------- | ---------------------------------------------------------------------- |
+| Serveur (exception, réponse 5xx, `console.error`)   | Toute seule                                                            |
+| App (écran « Oups », script, promesse sans `catch`) | `src/lib/errorReport.ts` → `POST /api/client-errors` → `console.error` |
+
+- Hors connexion, les erreurs de l'app attendent sur l'appareil (10 au plus) et partent au retour
+  du réseau ou au prochain lancement. Il faut être connecté à son compte pour qu'elles partent.
+- Les erreurs attendues (pas de réseau, requête annulée, son refusé par l'iPhone) sont ignorées.
+- Les paramètres des adresses sont retirés : ils peuvent contenir un code d'invitation ou de mot
+  de passe. Aucun nom de compte n'est envoyé.
+- Le champ `build` est le commit de l'app installée. Son code est compressé : pour retrouver la
+  ligne d'origine, reconstruire ce commit avec `npx vite build --sourcemap`.
+- **Être prévenu** : Issues → Automations (webhook, messagerie…). À régler dans Cloudflare.
 
 ## Sauvegardes et restauration
 

@@ -6,6 +6,7 @@ import type { AppEnv } from './env'
 import { aiRoutes } from './routes/ai'
 import { accountRoutes, authRoutes, inviteRoutes } from './routes/auth'
 import { backupRoutes } from './routes/backup'
+import { clientErrorRoutes } from './routes/clientErrors'
 import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
 import { importRoutes } from './routes/import'
@@ -74,6 +75,7 @@ export function createApp() {
   app.route('/import', importRoutes)
   app.route('/dev', devRoutes)
   app.route('/ai', aiRoutes)
+  app.route('/client-errors', clientErrorRoutes)
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
 

@@ -19,8 +19,20 @@ function version(): string {
   }
 }
 
+/**
+ * Le commit construit, joint aux erreurs envoyées par l'app (voir src/lib/errorReport.ts). Jamais
+ * montré à l'écran, donc gardé en production.
+ */
+function build(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim()
+  } catch {
+    return process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? ''
+  }
+}
+
 export default defineConfig({
-  define: { __VERSION__: JSON.stringify(version()) },
+  define: { __VERSION__: JSON.stringify(version()), __BUILD__: JSON.stringify(build()) },
   plugins: [
     react(),
     VitePWA({

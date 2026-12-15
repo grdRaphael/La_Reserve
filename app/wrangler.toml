@@ -12,6 +12,15 @@ not_found_handling = "single-page-application"
 # Seules les routes de l'API passent par le Worker.
 run_worker_first = ["/api/*"]
 
+# Suivi des erreurs, dans l'offre gratuite (Cloudflare → le Worker → Issues). Vaut aussi pour la
+# préversion. Les paramètres des adresses sont masqués : certains liens contiennent un code secret.
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.issues]
+enabled = true
+
 [vars]
 APP_ENV = "production"
 

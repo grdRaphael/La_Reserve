@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react'
+import { reportError } from '../lib/errorReport'
 
 type Props = { children: ReactNode }
 type State = { error: unknown }
@@ -20,6 +21,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error('Écran planté', error, info.componentStack)
+    reportError(error, 'render', info.componentStack)
   }
 
   render() {
