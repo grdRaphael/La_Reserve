@@ -53,6 +53,10 @@ class ApiClient:
             except requests.RequestException as err:
                 last_error = err
             else:
+                if response.status_code == 507:
+                    raise ApiError(
+                        "La place réservée aux photos est pleine : l'import s'arrête pour rester gratuit."
+                    )
                 if response.status_code < 500 and response.status_code != 429:
                     if not response.ok:
                         raise ApiError(f"{method} {path} → {response.status_code} {response.text[:300]}")

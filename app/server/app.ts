@@ -15,6 +15,7 @@ import { imageRoutes, photoRoutes } from './routes/photos'
 import { progressRoutes } from './routes/progress'
 import { settingsRoutes } from './routes/settings'
 import { tagRoutes } from './routes/tags'
+import { DemoReadOnlyError, readOnlyBucket } from './storageGuard'
 
 /**
  * API de La Réserve. Toutes les routes vivent sous /api et passent par la connexion privée
@@ -24,6 +25,13 @@ export function createApp() {
   const app = new Hono<AppEnv>().basePath('/api')
 
   app.use('*', requireLogin())
+  // Garde-fou des coûts : un visiteur de la démonstration ne peut que lire l'espace photos.
+  // L'import garde l'accès complet, il exige déjà sa clé.
+  app.use('*', async (c, next) => {
+    if (c.get('viewer')?.kind === 'demo' && !c.req.path.startsWith('/api/import/'))
+      c.env = { ...c.env, PHOTOS: readOnlyBucket(c.env.PHOTOS) }
+    return next()
+  })
   app.route('/auth', authRoutes)
   app.route('/invites', inviteRoutes)
   app.route('/accounts', accountRoutes)
@@ -80,6 +88,7 @@ export function createApp() {
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
 
   app.onError((err, c) => {
+    if (err instanceof DemoReadOnlyError) return c.json({ error: 'Read-only demo' }, 403)
     console.error(err)
     return c.json({ error: 'Internal error' }, 500)
   })

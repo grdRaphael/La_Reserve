@@ -15,6 +15,7 @@ import {
   utcDay,
 } from './ai'
 import type { Env } from './env'
+import { DemoReadOnlyError } from './storageGuard'
 
 /**
  * Le côté « base et réseau » des suggestions IA (ticket n°43) : analyse des photos,
@@ -91,13 +92,17 @@ async function subjectVectors(env: Env, ai: Ai, now: Date): Promise<SubjectVecto
       const vector = known.get(`${entry.id}=${entry.prompt}`)
       return vector ? [{ ...entry, vector }] : []
     })
-    await env.PHOTOS.put(
-      SUBJECT_VECTORS_KEY,
-      JSON.stringify({ model: AI_MODEL, items } satisfies StoredSubjects),
-      {
-        httpMetadata: { contentType: 'application/json' },
-      },
-    )
+    // Ce fichier évite seulement de recalculer : s'il ne peut pas être rangé (démonstration en
+    // lecture seule), l'analyse continue, et la tâche planifiée le rangera.
+    try {
+      await env.PHOTOS.put(
+        SUBJECT_VECTORS_KEY,
+        JSON.stringify({ model: AI_MODEL, items } satisfies StoredSubjects),
+        { httpMetadata: { contentType: 'application/json' } },
+      )
+    } catch (error) {
+      if (!(error instanceof DemoReadOnlyError)) throw error
+    }
   }
   const items = wanted.flatMap((entry) => {
     const vector = known.get(`${entry.id}=${entry.prompt}`)

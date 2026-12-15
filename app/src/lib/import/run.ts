@@ -54,6 +54,11 @@ async function request(
           'Ta session a expiré. Reconnecte-toi, puis relance l’import : il reprendra où il en était.',
         )
       }
+      if (response.status === 507) {
+        throw new ImportStopped(
+          'La place réservée aux photos est pleine : l’import s’arrête pour rester gratuit.',
+        )
+      }
       if (response.ok) return response
       if (response.status < 500 && response.status !== 429) {
         throw new Error(`le serveur a refusé (${response.status})`)

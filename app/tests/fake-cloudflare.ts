@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { createApp } from '../server/app'
 import type { Env } from '../server/env'
+import { resetStorageMeter } from '../server/storageGuard'
 import { createTestDb } from './db-helpers'
 
 /**
@@ -104,12 +105,16 @@ export function fakeR2(): R2Bucket & { objects: Map<string, StoredObject> } {
       })
       return null
     },
-    async list(options?: { prefix?: string }) {
+    async list(options?: { prefix?: string; cursor?: string; limit?: number }) {
       const prefix = options?.prefix ?? ''
       const listed = [...objects.entries()]
         .filter(([key]) => key.startsWith(prefix))
         .map(([key, stored]) => ({ key, size: stored.body.byteLength, uploaded: stored.uploaded }))
-      return { objects: listed, truncated: false }
+      const start = Number(options?.cursor ?? 0)
+      const end = start + (options?.limit ?? 1000)
+      return end < listed.length
+        ? { objects: listed.slice(start, end), truncated: true, cursor: String(end) }
+        : { objects: listed.slice(start), truncated: false }
     },
     async delete(keys: string | string[]) {
       for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key)
@@ -143,6 +148,7 @@ export function createTestApi(overrides: Partial<Env> = {}) {
     ...overrides,
   }
   const app = createApp()
+  resetStorageMeter()
 
   const request = (path: string, init: RequestInit = {}) => app.request(path, init, env)
   const json = (method: string, path: string, body: unknown, headers: Record<string, string> = {}) =>

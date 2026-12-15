@@ -20,6 +20,8 @@ import { validate } from '../validate'
 export const backupRoutes = new Hono<AppEnv>()
 
 const PREFIX = 'backups/'
+/** Une sauvegarde compressée pèse bien moins : au-delà, c'est une erreur (garde-fou des coûts). */
+const MAX_BACKUP_BYTES = 20 * 1024 * 1024
 
 const exportQuery = z.object({
   after: z.coerce.number().int().min(0).default(0),
@@ -67,6 +69,7 @@ backupRoutes.put('/backups/:name', async (c) => {
   if (!BACKUP_NAME.test(name)) return c.json({ error: 'Invalid backup name' }, 400)
   const body = await c.req.arrayBuffer()
   if (body.byteLength === 0) return c.json({ error: 'Empty backup' }, 400)
+  if (body.byteLength > MAX_BACKUP_BYTES) return c.json({ error: 'Backup too large' }, 413)
   await c.env.PHOTOS.put(PREFIX + name, body, { httpMetadata: { contentType: 'application/gzip' } })
 
   const listed = await c.env.PHOTOS.list({ prefix: PREFIX })

@@ -202,6 +202,25 @@ bibliothèque ni table en base. Le détail d'une erreur reste 7 jours.
   ligne d'origine, reconstruire ce commit avec `npx vite build --sourcemap`.
 - **Être prévenu** : Issues → Automations (webhook, messagerie…). À régler dans Cloudflare.
 
+## Garde-fou des coûts
+
+Le compte Cloudflare est sur l'offre **Workers gratuite** : Workers, D1, Workers AI et les journaux
+s'arrêtent à leur limite, sans facture. **R2 est le seul service facturé au-delà de son offre
+gratuite**, partagée par tous les espaces du compte :
+
+| Par mois            | Gratuit     | Ce qui empêche de dépasser                                                     |
+| ------------------- | ----------- | ------------------------------------------------------------------------------ |
+| Place               | 10 Go       | L'import s'arrête à `MAX_STORAGE_GB` (7 en production, 0,5 sur la démo)        |
+| Écritures et listes | 1 million   | Réservées aux comptes et à la clé d'import : la démo publique ne peut que lire |
+| Lectures            | 10 millions | 100 000 requêtes par jour au plus pour tout le compte (offre gratuite)         |
+
+- Le code est dans `server/storageGuard.ts`. L'import refusé répond `507`.
+- Les espaces ne sont jamais publics (`r2.dev` désactivé) : tout passe par le Worker, donc par sa
+  limite de requêtes. **Ne pas activer l'accès public.**
+- Passer à **Workers Paid** change tout : Workers, D1 et l'IA deviennent facturables. Revoir ce
+  garde-fou avant.
+- Dans la démo, « Ma roue » est donc gardée sur l'appareil, plus en ligne.
+
 ## Sauvegardes et restauration
 
 Trois filets, du plus rapide au plus sûr :

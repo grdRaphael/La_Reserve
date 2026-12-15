@@ -105,9 +105,11 @@ export function saveWheelConfig(config: WheelConfig) {
 export async function resetWheelConfig() {
   set({ config: defaultWheelConfig(), custom: false, pending: false, loaded: true })
   try {
-    await fetch('/api/settings/wheel', { method: 'DELETE' })
+    const res = await fetch('/api/settings/wheel', { method: 'DELETE' })
+    if (!res.ok) throw new ApiError(res.status)
   } catch {
-    // hors ligne : la roue de départ reste sur le téléphone
+    // hors ligne, ou démonstration en lecture seule : la roue de départ reste sur le téléphone
+    set({ ...current(), pending: true })
   }
 }
 

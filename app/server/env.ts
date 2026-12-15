@@ -24,6 +24,8 @@ export interface Env {
    * (préversion seulement, jamais en production : voir auth.ts).
    */
   PUBLIC_DEMO?: string
+  /** Place autorisée dans l'espace photos, en Go (garde-fou des coûts, voir storageGuard.ts). */
+  MAX_STORAGE_GB?: string
 }
 
 export type AppEnv = { Bindings: Env; Variables: AuthVariables }

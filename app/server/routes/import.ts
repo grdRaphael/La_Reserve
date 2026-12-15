@@ -13,6 +13,7 @@ import { photo, photoSuggestion, tag } from '../db/schema'
 import type { AppEnv } from '../env'
 import { regroup } from '../groups'
 import { isImageKey } from '../images'
+import { maxStorageBytes, storageMeter } from '../storageGuard'
 import { validate } from '../validate'
 import { restoreRoutes } from './backup'
 
@@ -171,6 +172,12 @@ importRoutes.put('/files/*', async (c) => {
     return c.json({ error: 'Invalid image size' }, 413)
   }
 
+  // Garde-fou des coûts : au-delà de 10 Go, l'espace photos devient payant.
+  if (!(await storageMeter.fits(c.env.PHOTOS, body.byteLength, maxStorageBytes(c.env)))) {
+    return c.json({ error: 'Storage limit reached' }, 507)
+  }
+
   await c.env.PHOTOS.put(key, body, { httpMetadata: { contentType } })
+  storageMeter.add(body.byteLength)
   return c.json({ key, size: body.byteLength }, 201)
 })
