@@ -7327,7 +7327,7 @@ body:has(.library) .wheel-edit-toast {
   height: 24px;
 }
 
-/* La visionneuse (PhotoSwipe) : fond noir, infos du tri en bas. */
+/* « Voir en grand » pendant le tri (PhotoSwipe) : fond noir. */
 .pswp-reserve {
   --pswp-bg: #000;
   font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
@@ -7337,103 +7337,262 @@ body:has(.library) .wheel-edit-toast {
   top: env(safe-area-inset-top);
 }
 
-.pswp-reserve .pswp__reserve-info {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 16px 18px max(env(safe-area-inset-bottom), 18px);
-  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.85) 30%);
-  color: #fff;
-  pointer-events: auto;
-  transition: opacity 250ms ease;
+/* ── La visionneuse de la galerie (retour du 15/12), sur le modèle de Photos d'iOS 26 ── */
+
+.pswp-viewer {
+  --pswp-bg: #000;
+  /* En attendant une miniature : du noir, pas un rectangle gris. */
+  --pswp-placeholder-bg: transparent;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
 }
 
-/* Les infos arrivent avec les boutons de PhotoSwipe ; toucher la photo les cache. */
-.pswp-reserve:not(.pswp--ui-visible) .pswp__reserve-info {
-  opacity: 0;
+/* La photo s'en va : on peut la rattraper, et déjà toucher la grille autour. */
+.pswp-viewer.is-leaving {
   pointer-events: none;
 }
 
-.pswp-info-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+.pswp-viewer.is-leaving .pswp__zoom-wrap {
+  pointer-events: auto;
 }
 
-.pswp-info-lines {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 15px;
+.viewer-chrome {
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
-.pswp-info-tags {
+.pswp--ui-visible .viewer-chrome {
+  opacity: 1;
+}
+
+.pswp-viewer.is-leaving .viewer-chrome,
+.pswp-viewer.is-zoomed .viewer-chrome {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 0s 120ms;
+}
+
+.viewer-top,
+.viewer-bottom {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+/* Un voile léger garde le texte lisible sur une photo claire. */
+.viewer-top {
+  top: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
+  align-items: center;
+  gap: 10px;
+  padding: max(10px, var(--safe-top)) 14px 28px;
+  background: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0));
 }
 
-.pswp-info-tag {
+.viewer-bottom {
+  bottom: 0;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 36px 0 max(env(safe-area-inset-bottom), 16px);
+  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.55));
+}
+
+.viewer-round,
+.viewer-bar,
+.viewer-chip {
+  border: 0.5px solid rgb(255 255 255 / 0.16);
+  background: rgb(44 44 48 / 0.58);
+  color: #fff;
+  font: inherit;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.14);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+}
+
+.viewer-round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+/* Autant de place à droite que le bouton à gauche : le titre est vraiment au centre. */
+.viewer-balance {
+  flex: none;
+  width: 46px;
+}
+
+.viewer-heading {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.45);
+}
+
+.viewer-title,
+.viewer-date {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.viewer-date {
+  color: rgb(255 255 255 / 0.78);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-chips {
+  display: flex;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+
+.viewer-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.viewer-chips:empty {
+  display: none;
+}
+
+.viewer-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 6px;
-  padding: 5px 11px;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.12);
-  font-size: 14px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.pswp-info-dot {
+/* Juste une info, sans photos derrière : pas de pastille de verre, donc pas l'air d'un bouton. */
+.viewer-chip.is-plain {
+  padding: 0 6px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.viewer-dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
 }
 
-.pswp-info-actions {
+.viewer-bar {
   display: flex;
-  gap: 10px;
-  margin-top: 14px;
+  padding: 4px;
+  border-radius: 32px;
 }
 
-.pswp-info-action {
-  flex: 1;
-  height: 48px;
+.viewer-action {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 96px;
+  height: 54px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 24px;
+  border-radius: 27px;
+  background: none;
+  color: #fff;
   font: inherit;
-  font-size: 16px;
-  font-weight: 700;
   cursor: pointer;
 }
 
-.pswp-info-action.is-light {
-  background: #fff;
-  color: #000;
+.viewer-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
-.pswp-info-action.is-soft {
-  background: rgb(255 255 255 / 0.16);
-  color: #fff;
-}
-
-.pswp-info-action:disabled {
-  opacity: 0.6;
-}
-
-.pswp-info-action.is-danger {
-  background: rgb(255 138 122 / 0.16);
+.viewer-action.is-danger {
   color: var(--ko);
 }
 
-@media (min-width: 700px) {
-  .pswp-reserve .pswp__reserve-info {
-    right: auto;
-    left: 50%;
-    width: min(560px, 100%);
-    transform: translateX(-50%);
+.viewer-action:disabled {
+  opacity: 0.6;
+}
+
+.viewer-round,
+.viewer-chip,
+.viewer-action {
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition:
+    scale 160ms ease,
+    background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.viewer-round,
+button.viewer-chip {
+  cursor: pointer;
+}
+
+.viewer-round:active,
+button.viewer-chip:active,
+.viewer-action:active:not(:disabled) {
+  scale: 0.94;
+  background-color: rgb(255 255 255 / 0.2);
+  transition-duration: 60ms;
+}
+
+.pswp:not(.pswp--ui-visible) .viewer-chrome *,
+.pswp-viewer.is-leaving .viewer-chrome * {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .viewer-round,
+  .viewer-bar,
+  .viewer-chip {
+    background: #2c2c30;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
+}
+
+/* Les photos d'une étiquette, ouvertes par-dessus la grille. */
+.trail {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.trail .panel {
+  padding-bottom: max(env(safe-area-inset-bottom), 20px);
 }
 
 /* ── Écran « Oups » à la place d'une page blanche (revue qualité, lot 1) ── */

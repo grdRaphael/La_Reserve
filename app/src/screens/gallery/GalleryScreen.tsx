@@ -1,5 +1,6 @@
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
+  LibraryChip,
   LibraryFolder,
   LibraryGroup,
   LibraryOverviewResponse,
@@ -17,18 +18,29 @@ import {
   GROUPS,
   inkFor,
 } from '../../lib/library'
-import { photoContext } from '../../lib/photoContext'
+import { photoDate, photoPlace } from '../../lib/photoContext'
 import { record } from '../../lib/sortSession'
 import { useHistory } from '../../lib/useHistory'
 import { useTopColor } from '../../lib/usePageColor'
 import { ChevronLeftIcon, SearchIcon } from '../settings/SettingsIcons'
 import { duration, Flip, gsap, reducedMotion, SPRING } from './motion'
-import { PhotoPanel } from './PhotoPanel'
-import { openViewer, type ViewerAction } from './viewer'
+import { type PanelSource, PhotoPanel } from './PhotoPanel'
+import { openViewer, type PhotoInfo, type ViewerAction, type ViewerGrid } from './viewer'
 
 export type GalleryTab = 'folders' | 'all' | 'rejected'
 
 type Open = { folder: LibraryFolder; color: string; ink: 'dark' | 'light'; state: Flip.FlipState | null }
+
+/** Des photos ouvertes depuis une étiquette, par-dessus la grille où l'on était. */
+type Trail = {
+  id: string
+  source: PanelSource
+  title: string
+  eyebrow: string
+  color?: string
+  ink?: 'dark' | 'light'
+  chips?: LibraryChip[]
+}
 
 const TABS = [
   ['folders', 'Dossiers'],
@@ -68,6 +80,7 @@ export function GalleryScreen({
   // Le haut de l'iPhone reste noir : la carte du dossier flotte en dessous (retour du 13/12).
   useTopColor('var(--bg)')
   const [version, setVersion] = useState(0)
+  const [trail, setTrail] = useState<Trail[]>([])
   const { remove: removeFromHistory } = useHistory()
   const root = useRef<HTMLElement>(null)
   const tabsRef = useRef<HTMLElement>(null)
@@ -101,7 +114,8 @@ export function GalleryScreen({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('.pswp')) return
-      if (open) closeFolder()
+      if (trail.length > 0) closeTrail()
+      else if (open) closeFolder()
       else onClose()
     }
     window.addEventListener('keydown', onKey)
@@ -268,35 +282,116 @@ export function GalleryScreen({
   }, [overview, group, tab])
 
   const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
-  const describe = useCallback(
-    (photo: LibraryPhoto) => {
-      const lines = [
-        photo.love ? `Coup de cœur : ${LOVES[photo.love]}` : null,
-        photo.sharpness ? SHARPNESS[photo.sharpness] : null,
-        CATEGORIES.find((c) => c.id === photo.category)?.label ?? null,
-        ...photo.usages.filter((u) => u !== 'archive').map((u) => (u === 'expo' ? 'Expo' : 'Insta')),
-      ].filter((line): line is string => line !== null)
-      return {
-        title: photoContext(photo),
-        lines,
-        tags: photo.tagIds.flatMap((id) => {
-          const tag = tagById.get(id)
-          return tag && !tag.hidden ? [{ label: tag.label, color: tag.color ?? '#8D99AE' }] : []
-        }),
-      }
-    },
-    [tagById],
-  )
+  /** Toucher une étiquette : ses photos s'ouvrent par-dessus, et « retour » ramène ici. */
+  const follow = (next: Trail) => {
+    // Déjà ouvert plus bas : on y revient, au lieu d'empiler deux fois les mêmes photos.
+    if (open && next.id === flipIdOf(open.folder)) return setTrail([])
+    setTrail((before) => {
+      const known = before.findIndex((step) => step.id === next.id)
+      return known >= 0 ? before.slice(0, known + 1) : [...before, next]
+    })
+  }
+  const followFolder = (group: LibraryGroup, key: string): (() => void) | undefined => {
+    const folder = overview?.folders.find((f) => f.group === group && f.key === key)
+    if (!overview || !folder) return undefined
+    const color = folderColor(folder, foldersOf(overview.folders, group, '').indexOf(folder))
+    return () =>
+      follow({
+        id: flipIdOf(folder),
+        source: { status: 'sorted', group, key },
+        title: folder.label,
+        eyebrow: GROUPS.find((g) => g.id === group)?.one ?? '',
+        color,
+        ink: inkFor(color),
+      })
+  }
+  const closeTrail = () => {
+    const panel = root.current?.querySelector<HTMLElement>('.trail:last-of-type')
+    const id = trail.at(-1)?.id
+    const drop = () => setTrail((before) => before.filter((step) => step.id !== id))
+    if (!panel) return drop()
+    gsap.to(panel, {
+      x: window.innerWidth,
+      duration: duration(0.28),
+      ease: 'power2.in',
+      onComplete: drop,
+    })
+  }
+
+  // Les photos d'une étiquette arrivent de la droite, comme une page de plus.
+  const depth = useRef(0)
+  useLayoutEffect(() => {
+    const deeper = trail.length > depth.current
+    depth.current = trail.length
+    const panel = root.current?.querySelector<HTMLElement>('.trail:last-of-type')
+    if (deeper && panel)
+      gsap.from(panel, {
+        x: reducedMotion() ? 0 : window.innerWidth * 0.3,
+        opacity: 0,
+        duration: duration(0.38),
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      })
+  }, [trail])
+
+  const describe = (photo: LibraryPhoto): PhotoInfo => {
+    const tagChips = photo.tagIds.flatMap((id) => {
+      const tag = tagById.get(id)
+      if (!tag || tag.hidden) return []
+      const open = followFolder('subject', id) ?? followFolder('tag', id)
+      return [{ label: tag.label, color: tag.color ?? '#8D99AE', open }]
+    })
+    const category = CATEGORIES.find((c) => c.id === photo.category)?.label
+    const sharpness = photo.sharpness ? SHARPNESS[photo.sharpness] : undefined
+    const love = photo.love ? LOVES[photo.love] : undefined
+    return {
+      title: photoPlace(photo),
+      date: photoDate(photo).toLowerCase(),
+      chips: [
+        ...tagChips,
+        // La catégorie ne sert que si aucun sujet ne la précise (« Lion » dit déjà « Animaux »).
+        ...(category && tagChips.length === 0 ? [{ label: category }] : []),
+        ...(love
+          ? [{ label: love, icon: 'star' as const, open: followFolder('love', String(photo.love)) }]
+          : []),
+        ...photo.usages
+          .filter((usage) => usage !== 'archive')
+          .map((usage) => ({
+            label: usage === 'expo' ? 'Expo' : 'Insta',
+            open: followFolder('usage', usage),
+          })),
+        ...(sharpness
+          ? [
+              {
+                label: sharpness,
+                open:
+                  photo.sharpness === 3
+                    ? () =>
+                        follow({
+                          id: 'chip:sharp',
+                          source: { status: 'sorted' },
+                          title: 'Toutes les photos',
+                          eyebrow: 'Netteté',
+                          chips: ['sharp'],
+                        })
+                    : undefined,
+              },
+            ]
+          : []),
+      ],
+    }
+  }
 
   const changed = () => {
     forgetPhotos()
     setVersion((v) => v + 1)
   }
   const keptActions: ViewerAction[] = [
-    { label: 'Retrier', tone: 'soft', run: (photo) => onReopen(photo) },
+    { label: 'Retrier', icon: 'resort', run: (photo) => onReopen(photo) },
     {
       label: 'Écarter',
-      tone: 'danger',
+      icon: 'reject',
+      danger: true,
       run: (photo) => {
         record({ type: 'photo.reject', photoId: photo.id })
         changed()
@@ -306,7 +401,7 @@ export function GalleryScreen({
   const rejectedActions: ViewerAction[] = [
     {
       label: 'Remettre dans le tri',
-      tone: 'light',
+      icon: 'restore',
       run: (photo) => {
         record({ type: 'photo.restore', photoId: photo.id })
         removeFromHistory(photo.id)
@@ -317,8 +412,8 @@ export function GalleryScreen({
 
   const onOpenPhoto =
     (actions: ViewerAction[], share = false) =>
-    (photos: LibraryPhoto[], index: number, thumbFor: (id: string) => HTMLElement | null) =>
-      openViewer({ photos, index, thumbFor, describe, actions, share })
+    (photos: LibraryPhoto[], index: number, grid: ViewerGrid) =>
+      openViewer({ photos, index, grid, describe, actions, share })
 
   const shown = overview ? foldersOf(overview.folders, group, search) : []
   const groupLabel = GROUPS.find((g) => g.id === group)
@@ -459,7 +554,34 @@ export function GalleryScreen({
         />
       )}
 
-      <nav className={`gallery-tabs ${open ? 'is-hidden' : ''}`} aria-label="Galerie" ref={tabsRef}>
+      {trail.map((step, index) => (
+        <div
+          key={step.id}
+          className="trail"
+          inert={index < trail.length - 1}
+          aria-hidden={index < trail.length - 1}
+        >
+          <PhotoPanel
+            source={step.source}
+            title={step.title}
+            eyebrow={step.eyebrow}
+            color={step.color}
+            ink={step.ink}
+            withChips
+            initialChips={step.chips}
+            version={version}
+            onDragClose={closeTrail}
+            onBack={closeTrail}
+            onOpenPhoto={onOpenPhoto(keptActions, true)}
+          />
+        </div>
+      ))}
+
+      <nav
+        className={`gallery-tabs ${open || trail.length > 0 ? 'is-hidden' : ''}`}
+        aria-label="Galerie"
+        ref={tabsRef}
+      >
         <span className="gallery-tabs-pill" aria-hidden="true" />
         {TABS.map(([id, label]) => (
           <button

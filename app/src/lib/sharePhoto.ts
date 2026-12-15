@@ -6,14 +6,44 @@
  */
 import type { PhotoCard } from '../../shared/api'
 import { download } from './backupClient'
+import type { JpegRequest, JpegResult } from './jpeg.worker'
 import { deliver, type ShareResult } from './shareDelivery'
 
 type Shareable = Pick<PhotoCard, 'id' | 'displayUrl'>
 
 const JPEG_QUALITY = 0.92
 
-async function toJpeg(photo: Shareable): Promise<File> {
-  const response = await fetch(photo.displayUrl)
+let worker: Worker | null = null
+let requests = 0
+
+/** La conversion dans un fil à part ; rien si le téléphone ne sait pas faire. */
+function convertAside(url: string): Promise<Blob | null> {
+  if (typeof OffscreenCanvas === 'undefined') return Promise.resolve(null)
+  worker ??= new Worker(new URL('./jpeg.worker.ts', import.meta.url), { type: 'module' })
+  const aside = worker
+  requests += 1
+  const id = requests
+  return new Promise((resolve) => {
+    const finish = (blob: Blob | null) => {
+      aside.removeEventListener('message', onMessage)
+      aside.removeEventListener('error', onError)
+      resolve(blob)
+    }
+    const onMessage = (event: MessageEvent<JpegResult>) => {
+      if (event.data.id === id) finish(event.data.blob)
+    }
+    const onError = () => {
+      worker = null
+      finish(null)
+    }
+    aside.addEventListener('message', onMessage)
+    aside.addEventListener('error', onError)
+    aside.postMessage({ id, url, quality: JPEG_QUALITY } satisfies JpegRequest)
+  })
+}
+
+async function convertHere(url: string): Promise<Blob> {
+  const response = await fetch(url)
   if (!response.ok) throw new Error(`Photo indisponible (${response.status})`)
   const image = await createImageBitmap(await response.blob())
   const canvas = document.createElement('canvas')
@@ -25,6 +55,12 @@ async function toJpeg(photo: Shareable): Promise<File> {
   image.close()
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY))
   if (!blob) throw new Error('Conversion impossible')
+  return blob
+}
+
+async function toJpeg(photo: Shareable): Promise<File> {
+  const url = new URL(photo.displayUrl, location.href).href
+  const blob = (await convertAside(url)) ?? (await convertHere(url))
   return new File([blob], `la-reserve-${photo.id.slice(0, 8)}.jpg`, { type: 'image/jpeg' })
 }
 

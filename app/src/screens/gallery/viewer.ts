@@ -1,153 +1,96 @@
-import PhotoSwipeLightbox from 'photoswipe/lightbox'
+import PhotoSwipe from 'photoswipe'
 import 'photoswipe/style.css'
 import type { LibraryPhoto } from '../../../shared/api'
 import { displaySize } from '../../lib/library'
-import { preparePhoto, sharePhoto } from '../../lib/sharePhoto'
+import { buildChrome, type PhotoInfo, type ViewerAction } from './viewerChrome'
+import { attachMotion, type ViewerMotion } from './viewerMotion'
 
-export type ViewerAction = {
-  label: string
-  tone: 'light' | 'soft' | 'danger'
-  run: (photo: LibraryPhoto) => void
+export type { PhotoInfo, ViewerAction } from './viewerChrome'
+
+/** La grille d'où vient la photo. */
+export type ViewerGrid = {
+  /** La vignette, pour que la photo s'ouvre depuis elle et y retourne. */
+  tileFor: (photoId: string) => HTMLElement | null
+  /** Amener la vignette à l'écran, pendant qu'elle est cachée derrière la photo. */
+  reveal: (photoId: string) => void
 }
 
 export type ViewerOptions = {
   photos: LibraryPhoto[]
   index: number
-  /** La vignette de la grille, pour que la photo s'ouvre en grandissant depuis elle. */
-  thumbFor: (photoId: string) => HTMLElement | null
-  /** Titre et lignes d'infos de la photo, et ses tags (texte et couleur). */
-  describe: (photo: LibraryPhoto) => {
-    title: string
-    lines: string[]
-    tags: { label: string; color: string }[]
-  }
+  grid: ViewerGrid
+  describe: (photo: LibraryPhoto) => PhotoInfo
   actions: ViewerAction[]
   /** Le bouton « Partager » (photos gardées). */
   share?: boolean
 }
 
+/** La visionneuse à l'écran : une photo touchée pendant qu'elle se ferme la remplace. */
+let shown: ViewerMotion | null = null
+
 /**
- * La visionneuse plein écran (PhotoSwipe) : glisser pour passer d'une photo à l'autre, pincer
- * pour zoomer, glisser vers le bas pour fermer. En bas, les infos du tri et les actions.
+ * La visionneuse plein écran : glisser pour passer d'une photo à l'autre, pincer pour zoomer,
+ * tirer vers le bas pour fermer, toucher pour ne voir que la photo. PhotoSwipe gère les gestes
+ * de zoom et la file de photos ; `viewerMotion` les mouvements, `viewerChrome` l'habillage.
  */
-export function openViewer({ photos, index, thumbFor, describe, actions, share }: ViewerOptions): void {
-  const lightbox = new PhotoSwipeLightbox({
+export function openViewer({ photos, index, grid, describe, actions, share = false }: ViewerOptions): void {
+  shown?.finish()
+  const tileFor = (at: number) => {
+    const photo = photos[at]
+    return photo ? grid.tileFor(photo.id) : null
+  }
+  const pswp = new PhotoSwipe({
+    index,
     dataSource: photos.map((photo) => ({
       src: photo.displayUrl,
       msrc: photo.thumbUrl,
       ...displaySize(photo.width, photo.height),
       alt: '',
     })),
-    pswpModule: () => import('photoswipe'),
     bgOpacity: 1,
-    showHideAnimationType: 'zoom',
-    padding: { top: 64, bottom: 196, left: 0, right: 0 },
+    showHideAnimationType: 'none',
+    closeOnVerticalDrag: false,
+    loop: false,
+    spacing: 0.06,
+    preload: [1, 2],
+    close: false,
     counter: false,
     zoom: false,
-    closeTitle: 'Fermer',
     arrowPrevTitle: 'Photo précédente',
     arrowNextTitle: 'Photo suivante',
     errorMsg: "La photo n'a pas pu être chargée.",
-    mainClass: 'pswp-reserve',
+    mainClass: 'pswp-viewer',
   })
 
-  lightbox.addFilter('thumbEl', (thumbEl, _data, i) => {
-    const photo = photos[i]
-    return ((photo && thumbFor(photo.id)) || thumbEl) as HTMLElement
+  // Chaque photo montre sa miniature en attendant : jamais de rectangle gris en glissant.
+  pswp.addFilter('placeholderSrc', (_src, content) => content.data.msrc ?? false)
+
+  const motion = attachMotion(pswp, { tileFor, onTarget: (at) => chrome.show(at) })
+  const chrome = buildChrome({
+    photos,
+    describe,
+    actions,
+    share,
+    onClose: () => pswp.close(),
+    onLeave: motion.fadeAway,
   })
-
-  lightbox.on('uiRegister', () => {
-    const pswp = lightbox.pswp
-    if (!pswp) return
-    pswp.ui?.registerElement({
-      name: 'reserve-info',
-      appendTo: 'root',
-      onInit: (el) => {
-        let soon: ReturnType<typeof setTimeout> | undefined
-        const render = () => {
-          const photo = photos[pswp.currIndex]
-          if (!photo) return
-          renderInfo(el, photo, describe, actions, () => pswp.close(), share)
-          // Prête avant le tap, mais seulement si on s'arrête sur la photo.
-          clearTimeout(soon)
-          if (share) soon = setTimeout(() => void preparePhoto(photo).catch(() => undefined), 400)
-        }
-        render()
-        pswp.on('change', render)
-        pswp.on('destroy', () => clearTimeout(soon))
-      },
-    })
+  pswp.on('afterInit', () => {
+    pswp.element?.append(chrome.element)
+    chrome.show(pswp.currIndex)
   })
-  lightbox.on('destroy', () => setTimeout(() => lightbox.destroy(), 0))
-
-  lightbox.init()
-  void lightbox.loadAndOpen(index)
-}
-
-/** Le panneau d'infos, construit sans HTML brut (les noms de tags viennent de la base). */
-function renderInfo(
-  root: HTMLElement,
-  photo: LibraryPhoto,
-  describe: ViewerOptions['describe'],
-  actions: ViewerAction[],
-  close: () => void,
-  share = false,
-): void {
-  const info = describe(photo)
-  const el = (tag: string, className: string, text?: string) => {
-    const node = document.createElement(tag)
-    node.className = className
-    if (text !== undefined) node.textContent = text
-    return node
-  }
-  root.replaceChildren()
-  root.append(el('p', 'pswp-info-title', info.title))
-  if (info.lines.length > 0) root.append(el('p', 'pswp-info-lines', info.lines.join(' · ')))
-  if (info.tags.length > 0) {
-    const tags = el('div', 'pswp-info-tags')
-    for (const tag of info.tags) {
-      const chip = el('span', 'pswp-info-tag')
-      const dot = el('span', 'pswp-info-dot')
-      dot.style.background = tag.color
-      chip.append(dot, document.createTextNode(tag.label))
-      tags.append(chip)
-    }
-    root.append(tags)
-  }
-  if (actions.length > 0 || share) {
-    const row = el('div', 'pswp-info-actions')
-    if (share) row.append(shareButton(photo))
-    for (const action of actions) {
-      const button = el('button', `pswp-info-action is-${action.tone}`, action.label) as HTMLButtonElement
-      button.type = 'button'
-      button.addEventListener('click', () => {
-        close()
-        action.run(photo)
-      })
-      row.append(button)
-    }
-    root.append(row)
-  }
-}
-
-/** « Partager » garde la photo ouverte : on y revient après Instagram. */
-function shareButton(photo: LibraryPhoto): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'pswp-info-action is-light'
-  button.textContent = 'Partager'
-  button.addEventListener('click', async () => {
-    if (button.disabled) return
-    button.disabled = true
-    button.textContent = 'Un instant…'
-    let label = 'Partager'
-    try {
-      if ((await sharePhoto(photo)) === 'retry') label = 'Touche encore'
-    } catch {
-      label = 'Réessayer'
-    }
-    button.disabled = false
-    button.textContent = label
+  pswp.on('change', () => {
+    chrome.show(pswp.currIndex)
+    const photo = photos[pswp.currIndex]
+    if (photo) grid.reveal(photo.id)
   })
-  return button
+  // Zoomé, on regarde la photo : l'habillage s'efface, et revient avec la photo entière.
+  pswp.on('zoomPanUpdate', ({ slide }) => {
+    pswp.element?.classList.toggle('is-zoomed', slide.currZoomLevel > slide.zoomLevels.initial * 1.05)
+  })
+  pswp.on('destroy', () => {
+    chrome.destroy()
+    if (shown === motion) shown = null
+  })
+  shown = motion
+  pswp.init()
 }

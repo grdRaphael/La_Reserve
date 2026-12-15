@@ -8,12 +8,13 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Virtualizer } from 'virtua'
+import { Virtualizer, type VirtualizerHandle } from 'virtua'
 import type { LibraryChip, LibraryGroup, LibraryPhoto, LibraryPhotosResponse } from '../../../shared/api'
 import { CHIPS, fetchPhotos, gridItems, photosUrl, seenPhotos } from '../../lib/library'
 import { ChevronLeftIcon } from '../settings/SettingsIcons'
 import { StarIcon } from '../sort/Icons'
 import { duration, Flip, gsap, reducedMotion, SPRING } from './motion'
+import type { ViewerGrid } from './viewer'
 
 export type PanelSource = { status: 'sorted' | 'rejected'; group?: LibraryGroup; key?: string }
 
@@ -27,6 +28,8 @@ type Props = {
   /** Identifiant partagé avec la carte du dossier, pour l'animation d'ouverture. */
   flipId?: string
   withChips: boolean
+  /** Puces déjà choisies à l'ouverture (« Nettes », touchée sur une photo). */
+  initialChips?: LibraryChip[]
   /** Un geste a changé des photos (écartée, retriée) : on recharge. */
   version: number
   hint?: ReactNode
@@ -35,7 +38,7 @@ type Props = {
   /** Tirer le dossier vers le bas, ou depuis le bord gauche, le referme (comme l'App Store). */
   onDragClose?: () => void
   onBack: () => void
-  onOpenPhoto: (photos: LibraryPhoto[], index: number, thumbFor: (id: string) => HTMLElement | null) => void
+  onOpenPhoto: (photos: LibraryPhoto[], index: number, grid: ViewerGrid) => void
 }
 
 type Page = Pick<LibraryPhotosResponse, 'total' | 'counts' | 'nextOffset'> & { photos: LibraryPhoto[] }
@@ -49,6 +52,7 @@ export function PhotoPanel({
   ink = 'light',
   flipId,
   withChips,
+  initialChips = NO_CHIPS,
   version,
   hint,
   enterDelay = 0,
@@ -58,8 +62,9 @@ export function PhotoPanel({
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
+  const rows = useRef<VirtualizerHandle>(null)
   const [headerHeight, setHeaderHeight] = useState(0)
-  const [chips, setChips] = useState<LibraryChip[]>([])
+  const [chips, setChips] = useState<LibraryChip[]>(initialChips)
   const [page, setPage] = useState<Page | null>(null)
   const [error, setError] = useState(false)
   const loading = useRef(false)
@@ -68,11 +73,12 @@ export function PhotoPanel({
   const beforeFilter = useRef<Flip.FlipState | null>(null)
   const revealed = useRef(false)
 
+  const { status, group, key } = source
   const load = useCallback(
     async (offset: number, reset: boolean) => {
       if (loading.current && !reset) return
       loading.current = true
-      const url = photosUrl({ ...source, chips, offset })
+      const url = photosUrl({ status, group, key, chips, offset })
       // Déjà vue : affichée tout de suite, puis remise à jour sans attendre.
       const known = reset ? seenPhotos(url) : undefined
       if (known) setPage(known)
@@ -88,7 +94,8 @@ export function PhotoPanel({
         loading.current = false
       }
     },
-    [source, chips],
+    // Pas `source` : recréé à chaque affichage, il ferait recharger la grille depuis le début.
+    [status, group, key, chips],
   )
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: on recharge aussi après un geste (version).
@@ -203,8 +210,18 @@ export function PhotoPanel({
     () => gridItems(photos, columns, source.status === 'sorted' && source.group !== 'outing'),
     [photos, columns, source.status, source.group],
   )
-  const thumbFor = (id: string) =>
-    scroller.current?.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"] img`) ?? null
+  const tileFor = (id: string) =>
+    scroller.current?.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"]`) ?? null
+  /** Derrière la photo en grand, la grille suit : en fermant, la photo retrouve sa place. */
+  const reveal = (id: string) => {
+    const root = scroller.current
+    const box = tileFor(id)?.getBoundingClientRect()
+    const view = root?.getBoundingClientRect()
+    if (box && view && box.top > view.top + 90 && box.bottom < view.bottom - 110) return
+    const row = items.findIndex((item) => item.type === 'row' && item.photos.some((p) => p.photo.id === id))
+    if (row >= 0) rows.current?.scrollToIndex(row, { align: 'center' })
+  }
+  const grid: ViewerGrid = { tileFor, reveal }
 
   const choose = (next: (previous: LibraryChip[]) => LibraryChip[]) => {
     const root = scroller.current
@@ -303,7 +320,7 @@ export function PhotoPanel({
       )}
 
       <div className="panel-body">
-        <Virtualizer scrollRef={scroller} startMargin={headerHeight} data={items}>
+        <Virtualizer ref={rows} scrollRef={scroller} startMargin={headerHeight} data={items}>
           {(item) =>
             item.type === 'header' ? (
               <h2 key={item.key} className="panel-section">
@@ -319,7 +336,7 @@ export function PhotoPanel({
                     className="panel-tile"
                     data-photo-id={photo.id}
                     data-flip-id={`photo:${photo.id}`}
-                    onClick={() => onOpenPhoto(photos, index, thumbFor)}
+                    onClick={() => onOpenPhoto(photos, index, grid)}
                     aria-label="Voir la photo"
                   >
                     <img
@@ -346,6 +363,8 @@ export function PhotoPanel({
     </div>
   )
 }
+
+const NO_CHIPS: LibraryChip[] = []
 
 /** Les chiffres de l'en-tête, avant que la liste n'arrive : la place est déjà prise. */
 const PLACEHOLDER_STATS = [
