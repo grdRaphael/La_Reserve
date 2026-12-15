@@ -101,6 +101,8 @@ export function buildChrome({
 
   const bottom = el('footer', 'viewer-bottom')
   const chips = el('div', 'viewer-chips')
+  // Au pavé tactile, PhotoSwipe prendrait le défilement pour lui.
+  chips.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true })
   const bar = el('div', 'viewer-bar')
   bottom.append(chips, bar)
   root.append(top, bottom)

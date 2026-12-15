@@ -7346,6 +7346,14 @@ body:has(.library) .wheel-edit-toast {
   font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
 }
 
+/*
+ * Retour du 15/12 : l'indicateur de chargement de PhotoSwipe, invisible, recouvrait notre bouton
+ * retour et prenait le toucher. La miniature montre déjà la photo en attendant.
+ */
+.pswp-viewer .pswp__top-bar {
+  display: none;
+}
+
 /* La photo s'en va : on peut la rattraper, et déjà toucher la grille autour. */
 .pswp-viewer.is-leaving {
   pointer-events: none;
@@ -7463,8 +7471,12 @@ body:has(.library) .wheel-edit-toast {
   box-sizing: border-box;
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   padding: 0 16px;
   scrollbar-width: none;
+  /* La bande elle-même reçoit le doigt : sans ça, l'iPhone ne la fait pas glisser. */
+  pointer-events: auto;
+  touch-action: pan-x;
 }
 
 .viewer-chips::-webkit-scrollbar {
