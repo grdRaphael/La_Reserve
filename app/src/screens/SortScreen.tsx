@@ -44,6 +44,9 @@ import {
   decides,
   type Flight,
   flightOf,
+  type Reach,
+  reachesLove,
+  reachFrom,
   readSwipe,
   SWIPE_LOOK,
   type SwipeAction,
@@ -160,7 +163,16 @@ type Gesture = {
   timer: ReturnType<typeof setTimeout> | null
   /** Les derniers points du doigt, pour sa vitesse au lâcher. */
   samples: { x: number; y: number; t: number }[]
+  /** Les distances de « garder » et « Waouh », selon l'écran et l'endroit où le doigt s'est posé. */
+  reach: Reach
+  /** « Waouh » est annoncé à l'écran : c'est ce qui compte au lâcher. */
+  loved: boolean
+  /** Le doigt s'arrête sans lever : on relit sa vitesse. */
+  still: ReturnType<typeof setTimeout> | null
 }
+
+/** Sans nouveau mouvement pendant ce temps, le doigt est arrêté (ms). */
+const STILL_MS = 90
 
 /** Au clavier : passe à la case suivante (ou précédente) de l'éventail ouvert ; 0 = la première. */
 function moveWheelFocus(step: number) {
@@ -268,6 +280,8 @@ export function SortScreen({
   /** Glissement en cours : décalage de la photo, en pixels. */
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
+  /** Pendant un glissement : où sont « garder » et « Waouh », et si « Waouh » est atteint. */
+  const [aim, setAim] = useState<{ reach: Reach; loved: boolean } | null>(null)
   /** L'envol de la photo décidée, jusqu'à la suivante. */
   const [flight, setFlight] = useState<Flight | null>(null)
   /** Rangée des sujets de l'appui long : position et bulle sous le doigt. */
@@ -876,6 +890,9 @@ export function SortScreen({
         mode: 'pending',
         timer: null,
         samples: [{ x: event.clientX, y: event.clientY, t: event.timeStamp }],
+        reach: reachFrom(event.clientX, window.innerWidth),
+        loved: false,
+        still: null,
       }
       started.timer = setTimeout(() => {
         if (gesture.current !== started || started.mode !== 'pending') return
@@ -899,7 +916,18 @@ export function SortScreen({
         started.mode = 'swipe'
         setDragging(true)
       }
-      if (started.mode === 'swipe') setOffset({ x: dx, y: dy })
+      if (started.mode === 'swipe') {
+        const aim = (speed: number) => {
+          started.loved = reachesLove(dx, speed, started.reach, started.loved)
+          setAim({ reach: started.reach, loved: started.loved })
+        }
+        setOffset({ x: dx, y: dy })
+        aim(velocityOf(started.samples).x)
+        if (started.still) clearTimeout(started.still)
+        started.still = setTimeout(() => {
+          if (gesture.current === started) aim(0)
+        }, STILL_MS)
+      }
       // La loupe suit le doigt : on explore la photo en le déplaçant.
       if (started.mode === 'loupe') setLoupe({ x: event.clientX, y: event.clientY })
     },
@@ -908,6 +936,7 @@ export function SortScreen({
       gesture.current = null
       if (!started) return
       if (started.timer) clearTimeout(started.timer)
+      if (started.still) clearTimeout(started.still)
       if (started.mode === 'loupe') {
         setLoupe(null)
         return
@@ -923,13 +952,14 @@ export function SortScreen({
         ...started.samples,
         { x: event.clientX, y: event.clientY, t: event.timeStamp },
       ])
-      const reading = readSwipe(released.x, released.y)
+      const reading = readSwipe(released.x, released.y, started.reach, started.loved)
       if (reading.action && decides(reading, released, velocity))
         commit(reading.action, null, { offset: released, velocity })
       else setOffset({ x: 0, y: 0 })
     },
     onPointerCancel: () => {
       if (gesture.current?.timer) clearTimeout(gesture.current.timer)
+      if (gesture.current?.still) clearTimeout(gesture.current.still)
       gesture.current = null
       setDragging(false)
       setLoupe(null)
@@ -1096,7 +1126,7 @@ export function SortScreen({
       recycling.current = false
     })()
   }, [done, endlessOff, queue])
-  const reading = dragging ? readSwipe(offset.x, offset.y) : null
+  const reading = dragging ? readSwipe(offset.x, offset.y, aim?.reach, aim?.loved) : null
   const look = reading?.action ? SWIPE_LOOK[reading.action] : null
   const stickers: Sticker[] = (draft?.subjects ?? []).flatMap((chosen, index) => {
     const subject = subjects.find((item) => item.id === chosen.id)
@@ -1190,6 +1220,15 @@ export function SortScreen({
               <Emoji char={look.emoji} className="swipe-hint-emoji" />
             )}
             <span>{look.label}</span>
+            {/* Le chemin qui reste jusqu'à « Waouh » : il change avec l'écran et la place du doigt. */}
+            {(reading.action === 'keep' || reading.action === 'love') && aim && (
+              <span
+                className="love-gauge"
+                style={{ '--love': Math.min(1, offset.x / aim.reach.love) } as CSSProperties}
+              >
+                <Emoji char="😍" />
+              </span>
+            )}
           </p>
         )}
         {/* La règle photo juste sous la photo : le paquet lui garde sa place (retour du 07/12). */}

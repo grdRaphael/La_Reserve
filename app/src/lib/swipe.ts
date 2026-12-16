@@ -15,10 +15,48 @@ export type SwipeAction = 'reject' | 'keep' | 'love' | 'expo' | 'insta' | 'both'
 
 /** Distance (px) à partir de laquelle un glissement relâché décide. */
 export const COMMIT_DISTANCE = 100
-/** Vers la droite, au-delà de cette distance : coup de cœur au lieu de « garder ». */
+/** Vers la droite, au-delà de cette distance : coup de cœur au lieu de « garder », sur tous les écrans. */
 export const LONG_DISTANCE = 210
 /** En dessous, le doigt n'a pas bougé : c'est un tap (ou un appui long). */
 export const TAP_DISTANCE = 8
+
+/**
+ * Le trajet vers la droite (retour du 16/12) : 210 px pour « Waouh » obligeaient à finir au bord
+ * d'un iPhone 14 ou 15, voire au-delà quand le pouce partait de la droite de la photo. La distance
+ * suit donc la largeur de l'écran et la place qui reste au doigt ; « garder » raccourcit avec elle,
+ * pour qu'il reste toujours une vraie zone entre les deux.
+ */
+export type Reach = { keep: number; love: number }
+
+const FULL_REACH: Reach = { keep: COMMIT_DISTANCE, love: LONG_DISTANCE }
+/** « Waouh » au plus loin, en part de la largeur de l'écran. */
+const LOVE_SHARE = 0.42
+/** Le doigt n'a pas à toucher le bord de l'écran. */
+const EDGE_MARGIN = 20
+/** « Waouh » au plus près : en dessous, il se confondrait avec « garder ». */
+const LOVE_MIN = 110
+const KEEP_SHARE = 0.62
+
+export function reachFrom(startX: number, screenWidth: number): Reach {
+  const room = screenWidth - startX - EDGE_MARGIN
+  const love = Math.round(Math.max(LOVE_MIN, Math.min(LONG_DISTANCE, screenWidth * LOVE_SHARE, room)))
+  return { keep: Math.min(COMMIT_DISTANCE, Math.round(love * KEEP_SHARE)), love }
+}
+
+/** Plus vite (px/ms), on lance la photo pour la garder, sans viser « Waouh ». */
+export const HURRY_SPEED = 1.2
+/** Un doigt qui tremble au seuil ne fait pas clignoter l'annonce. */
+const LOVE_SLACK = 14
+
+/**
+ * « Waouh » est-il atteint ? Un geste vif qui dépasse la distance raccourcie reste « garder » :
+ * il faut ralentir pour choisir « Waouh », ou aller aussi loin qu'avant.
+ */
+export function reachesLove(dx: number, speed: number, reach: Reach, already: boolean): boolean {
+  if (dx >= LONG_DISTANCE) return true
+  if (already) return dx >= reach.love - LOVE_SLACK
+  return dx >= reach.love && speed < HURRY_SPEED
+}
 
 export type SwipeReading = {
   /** Action annoncée à l'écran pendant le glissement (même avant le seuil). */
@@ -34,7 +72,12 @@ export const UP_LEAN_DEGREES = 20
 /** Vers le haut, on reste dans la famille « usages » jusqu'à cet angle (au-delà : gauche ou droite). */
 const UP_FAMILY_DEGREES = 55
 
-export function readSwipe(dx: number, dy: number): SwipeReading {
+export function readSwipe(
+  dx: number,
+  dy: number,
+  reach: Reach = FULL_REACH,
+  loved = dx >= reach.love,
+): SwipeReading {
   if (Math.hypot(dx, dy) < TAP_DISTANCE) return { action: null, progress: 0, committed: false }
   // Vers le haut : on regarde l'inclinaison par rapport à la verticale.
   const lean = (Math.atan2(dx, -dy) * 180) / Math.PI
@@ -49,14 +92,9 @@ export function readSwipe(dx: number, dy: number): SwipeReading {
   }
   const horizontal = Math.abs(dx) >= Math.abs(dy)
   const distance = horizontal ? Math.abs(dx) : Math.abs(dy)
-  const action: SwipeAction = horizontal
-    ? dx < 0
-      ? 'reject'
-      : dx >= LONG_DISTANCE
-        ? 'love'
-        : 'keep'
-    : 'later'
-  return { action, progress: Math.min(1, distance / COMMIT_DISTANCE), committed: distance >= COMMIT_DISTANCE }
+  const action: SwipeAction = horizontal ? (dx < 0 ? 'reject' : loved ? 'love' : 'keep') : 'later'
+  const commit = action === 'keep' || action === 'love' ? reach.keep : COMMIT_DISTANCE
+  return { action, progress: Math.min(1, distance / commit), committed: distance >= commit }
 }
 
 /** Une pichenette (retour du 07/12) : assez vive (px/ms), elle décide sans aller jusqu'au seuil. */

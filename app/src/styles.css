@@ -1197,6 +1197,56 @@ h1 {
   line-height: 1;
 }
 
+/* Sous « GARDER » : le chemin qui reste jusqu'à « Waouh » (retour du 16/12). */
+.love-gauge {
+  position: relative;
+  width: 112px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.28);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.love-gauge::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #ff78be;
+  content: "";
+  transform: scaleX(var(--love, 0));
+  transform-origin: 0 50%;
+}
+
+.love-gauge > * {
+  position: absolute;
+  top: 50%;
+  right: -11px;
+  translate: 0 -50%;
+}
+
+/* « Waouh » atteint : le grand emoji a pris le relais. La place reste, le mot ne saute pas. */
+.swipe-hint.love .love-gauge {
+  visibility: hidden;
+}
+
+.swipe-hint.love .swipe-hint-emoji {
+  animation: love-pop 260ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes love-pop {
+  from {
+    scale: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-hint.love .swipe-hint-emoji {
+    animation: none;
+  }
+}
+
 .usage-tiles {
   display: flex;
   gap: 10px;

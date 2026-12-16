@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { COMMIT_DISTANCE, decides, flightOf, LONG_DISTANCE, readSwipe } from '../src/lib/swipe'
+import {
+  COMMIT_DISTANCE,
+  decides,
+  flightOf,
+  HURRY_SPEED,
+  LONG_DISTANCE,
+  reachesLove,
+  reachFrom,
+  readSwipe,
+} from '../src/lib/swipe'
 
 describe('glissements de la photo (ticket n°30)', () => {
   it('une direction = une décision, une fois le seuil passé', () => {
@@ -25,6 +34,47 @@ describe('glissements de la photo (ticket n°30)', () => {
   it("suit l'axe dominant d'un glissement en diagonale", () => {
     expect(readSwipe(140, 90).action).toBe('keep')
     expect(readSwipe(140, 60).action).toBe('keep')
+  })
+})
+
+describe('« Waouh » à portée de pouce sur tous les écrans (retour du 16/12)', () => {
+  const screens = [320, 375, 390, 393, 402, 428, 440]
+
+  it('reste dans l’écran, même quand le pouce part des deux tiers de la photo', () => {
+    for (const width of screens.filter((w) => w >= 375))
+      for (const share of [0.1, 0.3, 0.5, 0.6, 0.65]) {
+        const start = width * share
+        expect(start + reachFrom(start, width).love).toBeLessThan(width - 10)
+      }
+  })
+
+  it('demande moins de chemin qu’avant sur un téléphone, et autant sur un ordinateur', () => {
+    for (const width of screens) expect(reachFrom(40, width).love).toBeLessThan(LONG_DISTANCE)
+    expect(reachFrom(200, 1440)).toEqual({ keep: COMMIT_DISTANCE, love: LONG_DISTANCE })
+  })
+
+  it('laisse toujours une vraie zone pour « garder »', () => {
+    for (const width of screens)
+      for (let start = 0; start <= width; start += 10) {
+        const { keep, love } = reachFrom(start, width)
+        expect(love - keep).toBeGreaterThanOrEqual(40)
+        expect(readSwipe(keep + 1, 0, { keep, love })).toMatchObject({ action: 'keep', committed: true })
+      }
+  })
+
+  it('un geste vif garde la photo, un geste qui ralentit la choisit', () => {
+    const reach = reachFrom(230, 390)
+    expect(reachesLove(reach.love + 5, HURRY_SPEED + 0.5, reach, false)).toBe(false)
+    expect(reachesLove(reach.love + 5, 0.4, reach, false)).toBe(true)
+    // Aussi loin qu'avant : « Waouh », même vite.
+    expect(reachesLove(LONG_DISTANCE, 3, reach, false)).toBe(true)
+  })
+
+  it('ne clignote pas au seuil, mais on peut revenir à « garder »', () => {
+    const reach = reachFrom(100, 390)
+    expect(reachesLove(reach.love - 8, 0, reach, true)).toBe(true)
+    expect(reachesLove(reach.love - 8, 0, reach, false)).toBe(false)
+    expect(reachesLove(reach.love - 30, 0, reach, true)).toBe(false)
   })
 })
 
