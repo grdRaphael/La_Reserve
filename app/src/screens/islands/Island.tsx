@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import type { IslandId } from '../../../shared/islandLook'
 import { animateWater } from './water'
 import './island.css'
 
@@ -8,6 +9,8 @@ import './island.css'
  * PNG d'origine sont devenus des WebP sans perte, identiques au pixel près.
  */
 const art = (name: string) => `/api/islands/art/${name}`
+/** Le détourage d'une île : le dessin reste intact, ce masque cache son fond rose (scripts/island_masks.py). */
+const cutout = (src: string) => src.replace(/\.webp$/, '-masque.webp')
 const sprout = art('02-La-pousse.webp')
 const shade = art('03-La-premiere-ombre.webp')
 const river = art('04-Les-deux-rives.webp')
@@ -32,21 +35,45 @@ export type Animal = keyof typeof animals
 // Point d’appui au sol (centre, bas), puis largeur dans le dessin original.
 type Positions = Partial<Record<Animal, [number, number, number]>>
 // bg : la couleur du fond du dessin, reprise par la page pour que le cadre de l'image ne se voie pas.
-type Scene = { name: string; level: string; art: string; bg: string; spots: Positions }
+// box : là où l'île est dessinée (gauche, droite, haut, bas, en fractions du dessin), d'après son masque.
+type Scene = {
+  id: IslandId
+  name: string
+  level: string
+  art: string
+  bg: string
+  box: [number, number, number, number]
+  /** Une grande île : sa taille se règle sur la largeur de l'écran, qu'elle occupe presque toute. */
+  wide?: true
+  spots: Positions
+}
 export const scenes: Scene[] = [
-  { name: 'La pousse', bg: '#eecef2', level: 'Niveau 1', art: sprout, spots: { lion: [462, 783, 255] } },
   {
+    id: 'pousse',
+    name: 'La pousse',
+    bg: '#eecef2',
+    level: 'Niveau 1',
+    art: sprout,
+    box: [0.2705, 0.7285, 0.431, 0.5983],
+    spots: { lion: [462, 783, 255] },
+  },
+  {
+    id: 'ombre',
     name: 'La première ombre',
     bg: '#eacaed',
     level: 'Niveau 2',
     art: shade,
+    box: [0.1025, 0.8955, 0.1947, 0.7812],
     spots: { zebre: [365, 817, 305], lion: [665, 915, 315] },
   },
   {
+    id: 'baobab',
     name: 'Le baobab',
     bg: '#eac7ee',
     level: 'Niveau 3',
     art: tree,
+    box: [0.0176, 0.9873, 0.0078, 0.9831],
+    wide: true,
     spots: {
       girafe: [230, 681, 218],
       zebre: [780, 862, 306],
@@ -55,10 +82,13 @@ export const scenes: Scene[] = [
     },
   },
   {
+    id: 'rives',
     name: 'Les deux rives',
     bg: '#ecc9ee',
     level: 'Variante · Niveau 3',
     art: river,
+    box: [0.0127, 0.9883, 0.0111, 0.9805],
+    wide: true,
     spots: {
       girafe: [268, 574, 199],
       zebre: [799, 825, 279],
@@ -67,10 +97,13 @@ export const scenes: Scene[] = [
     },
   },
   {
+    id: 'refuge',
     name: 'Le refuge du baobab',
     bg: '#ebc6ef',
     level: 'Niveau ultime',
     art: lodge,
+    box: [0.0176, 0.9863, 0.0078, 0.9824],
+    wide: true,
     spots: {
       girafe: [403, 619, 176],
       zebre: [781, 849, 296],
@@ -105,17 +138,42 @@ type Props = {
   zoom: boolean
   visible?: (id: Animal) => boolean
   onSelect?: (id: Animal) => void
+  /** Sur un ciel : l'île détourée, sans son fond rose. */
+  cut?: boolean
+  /** La taille de l'île, en % de sa taille d'origine (réglages « Apparence de la Réserve »). */
+  size?: number
 }
-export function Island({ index, playing, fauna, zoom, visible, onSelect }: Props) {
+export function Island({ index, playing, fauna, zoom, visible, onSelect, cut = false, size = 100 }: Props) {
   const scene = scenes[index]
   const [loaded, setLoaded] = useState('')
   const ready = loaded === scene.art
+  const [, , top, bottom] = scene.box
+  // Le dessin reste centré dans sa zone ; trop grand, il garde son sommet visible et descend
+  // derrière le choix de l'île (voir journal.css).
+  const frame = {
+    '--zoom': size / 100,
+    '--c': (top + bottom) / 2,
+    '--t': top,
+  } as CSSProperties
+  const land = cut
+    ? ({
+        maskImage: `url(${cutout(scene.art)})`,
+        WebkitMaskImage: `url(${cutout(scene.art)})`,
+      } as CSSProperties)
+    : undefined
   return (
-    <div className="island-frame" data-detail={zoom}>
+    <div
+      className="island-frame"
+      data-detail={zoom}
+      data-cut={cut}
+      data-wide={scene.wide === true}
+      style={frame}
+    >
       <div className="island-art">
         <img
           key={scene.name}
           className="island-land"
+          style={land}
           src={scene.art}
           alt={scene.name}
           onLoad={() => setLoaded(scene.art)}

@@ -1,0 +1,169 @@
+/*
+ * Le décor des îles (prototype « Ciels de la pousse », 18/12) : le ciel remplit tout l'écran,
+ * encoche et barre du bas comprises ; les nuages et les rochers flottent chacun à son rythme.
+ * Tout s'arrête avec la pause, les réglages ouverts ou « réduire les animations ».
+ */
+.island-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.island-sky-image {
+  position: absolute;
+  inset: -1.6% -3%;
+  background-size: cover;
+  background-position: center top;
+}
+[data-sky="azur"] .island-sky {
+  background: #fffaf0;
+}
+[data-sky="azur"] .island-sky-image {
+  background-image: url("/api/islands/art/Ciel-Azur.webp");
+  opacity: 0.87;
+}
+[data-sky="archipel"] .island-sky-image {
+  background-color: #c3b2e8;
+  background-image: url("/api/islands/art/Ciel-Archipel.webp");
+}
+[data-sky="lilas"] .island-sky-image {
+  background: linear-gradient(175deg, #b2b7f5 0, #e8cef3 42%, #ffe4cd 79%, #f3bfd8);
+}
+.island-clouds {
+  position: absolute;
+  inset: 0;
+}
+.island-clouds svg {
+  position: absolute;
+  height: auto;
+}
+.island-cloud-1 {
+  width: 58%;
+  left: -24%;
+  top: 16%;
+  opacity: 0.94;
+}
+.island-cloud-2 {
+  width: 38%;
+  right: -12%;
+  top: 27%;
+  opacity: 0.78;
+  --t: 32s;
+  --d: -23s;
+}
+.island-cloud-3 {
+  width: 32%;
+  left: -11%;
+  top: 53%;
+  opacity: 0.74;
+  --t: 19s;
+}
+.island-cloud-4 {
+  width: 63%;
+  right: -27%;
+  top: 57%;
+  opacity: 0.96;
+  --t: 29s;
+  --d: -14s;
+}
+.island-cloud-5 {
+  width: 105%;
+  left: -64%;
+  top: 72%;
+  opacity: 0.78;
+}
+.island-cloud-6 {
+  width: 23%;
+  left: 36%;
+  top: 23%;
+  opacity: 0.38;
+  --t: 43s;
+}
+.island-wisp-1 {
+  width: 36%;
+  top: 35%;
+  right: -11%;
+  opacity: 0.58;
+  --d: -19s;
+}
+.island-wisp-2 {
+  width: 43%;
+  top: 59%;
+  left: -10%;
+  opacity: 0.68;
+  --t: 21s;
+  --d: -5s;
+}
+
+/* Les rochers, derrière l'île : dans la zone entre le titre et le choix de l'île. */
+.island-rocks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.island-rock {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  min-width: 9px;
+  opacity: var(--o);
+  translate: -50% -50%;
+}
+.island-rock svg {
+  display: block;
+  width: 100%;
+  transform: rotate(var(--r));
+}
+
+/* Le mouvement : le vent dans le ciel, les nuages qui passent, l'île et les rochers qui flottent. */
+[data-decor="on"] .island-sky-image {
+  animation: island-wind 37s ease-in-out infinite alternate;
+}
+[data-decor="on"] .island-clouds svg {
+  animation: island-drift var(--t, 26s) ease-in-out var(--d, -7s) infinite alternate;
+}
+[data-decor="on"] .island-rock {
+  animation: island-float var(--t) ease-in-out var(--d) infinite;
+}
+.island-journal:not([data-sky="original"])[data-decor="on"] .island-art {
+  animation: island-float 7s ease-in-out infinite;
+}
+@keyframes island-wind {
+  from {
+    transform: translateX(-1.6%);
+  }
+  to {
+    transform: translateX(1.6%);
+  }
+}
+@keyframes island-drift {
+  from {
+    transform: translateX(-12%);
+  }
+  to {
+    transform: translateX(14%);
+  }
+}
+@keyframes island-float {
+  0%,
+  100% {
+    transform: translateY(calc(-1 * var(--amp, 3px)));
+  }
+  50% {
+    transform: translateY(var(--amp, 3px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .island-journal :is(.island-sky-image, .island-clouds svg, .island-rock, .island-art) {
+    animation: none !important;
+  }
+}
+
+/* Le nom de l'île peut passer devant le bas d'une grande île : un halo clair le garde lisible. */
+.island-journal:not([data-sky="original"]) nav [aria-live] {
+  text-shadow:
+    0 0 4px #fff8f1,
+    0 0 10px #fff8f1,
+    0 0 16px #fff8f1;
+}

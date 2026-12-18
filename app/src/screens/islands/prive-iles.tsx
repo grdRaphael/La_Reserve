@@ -9,6 +9,9 @@ import { useSortSession } from '../../lib/useSortSession'
 import { SettingsPage, type SettingsTarget } from '../settings/SettingsPage'
 import { type Animal, refuge, scenes } from './Island'
 import { Journal } from './Journal'
+import { LookGroup } from './LookGroup'
+import { loadIslandLook, useIslandLook } from './look'
+import { SKY_EDGES } from './Sky'
 
 /** L'île regardée : on la retrouve en revenant d'un dossier ou du tri (le refuge au lancement). */
 let lastIsland = refuge
@@ -36,8 +39,14 @@ export default function IslandHome({
   const { session } = useSortSession()
   const play = useRef<HTMLButtonElement>(null)
   const sheet = useRef<HTMLDialogElement>(null)
-  usePageColor(scenes[index].bg)
-  useTopColor(scenes[index].bg)
+  const { sky } = useIslandLook()
+  // Le ciel descend jusque sous l'encoche et la barre du bas : la page reprend ses couleurs.
+  usePageColor(sky === 'original' ? scenes[index].bg : SKY_EDGES[sky].bottom)
+  useTopColor(sky === 'original' ? scenes[index].bg : SKY_EDGES[sky].top)
+
+  useEffect(() => {
+    loadIslandLook()
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -62,53 +71,57 @@ export default function IslandHome({
   const finished = known !== null && known.total > 0 && known.toSort === 0
   const started = isActive(session) || (known !== null && known.total > known.toSort)
 
+  // Les réglages s'ouvrent à côté de l'accueil, qui se fige derrière eux : pas dedans, sinon
+  // ils se figeraient aussi (aucun réglage ne répondait au toucher).
   return (
-    <main inert={settings}>
-      <Journal
-        index={index}
-        blocked={settings || stats}
-        playRef={play}
-        actions={{
-          tokens: known ? known.tokens.toLocaleString('fr-FR') : '…',
-          label: finished ? 'Voir mes dossiers' : started ? 'Continuer le tri' : 'Commencer le tri',
-          // Juste après ce toucher : la vibration de l'iPhone a besoin que le bouton soit encore là.
-          start: () => setTimeout(() => (finished ? onOpen('gallery') : onStart())),
-          folders: () => onOpen('gallery'),
-          settings: () => setSettings(true),
-          stats: () => setStats(true),
-          choose: (next) => {
-            lastIsland = next
-            setIndex(next)
-          },
-          subject: onSubject,
-        }}
-      />
-      <dialog
-        ref={sheet}
-        className="island-sheet"
-        aria-labelledby="island-sheet-title"
-        onClose={() => setStats(false)}
-      >
-        <h2 id="island-sheet-title">
-          <span className="island-coin" aria-hidden="true">
-            ✦
-          </span>{' '}
-          {known ? `${known.tokens.toLocaleString('fr-FR')} jeton${known.tokens > 1 ? 's' : ''}` : 'Jetons'}
-        </h2>
-        <p>
-          {progress === 'offline'
-            ? 'Pas de connexion pour l’instant'
-            : known
-              ? progressText(known)
-              : 'Chargement…'}
-        </p>
-        <p>Gagnés à chaque palier de photos triées. Bientôt, ils achèteront de nouvelles îles.</p>
-        <small>{scenes.length} îles à découvrir</small>
-        <button type="button" onClick={() => setStats(false)}>
-          Fermer
-        </button>
-      </dialog>
-      {settings && <SettingsPage onClose={() => setSettings(false)} onOpen={onOpen} />}
-    </main>
+    <>
+      <main inert={settings}>
+        <Journal
+          index={index}
+          blocked={settings || stats}
+          playRef={play}
+          actions={{
+            tokens: known ? known.tokens.toLocaleString('fr-FR') : '…',
+            label: finished ? 'Voir mes dossiers' : started ? 'Continuer le tri' : 'Commencer le tri',
+            // Juste après ce toucher : la vibration de l'iPhone a besoin que le bouton soit encore là.
+            start: () => setTimeout(() => (finished ? onOpen('gallery') : onStart())),
+            folders: () => onOpen('gallery'),
+            settings: () => setSettings(true),
+            stats: () => setStats(true),
+            choose: (next) => {
+              lastIsland = next
+              setIndex(next)
+            },
+            subject: onSubject,
+          }}
+        />
+        <dialog
+          ref={sheet}
+          className="island-sheet"
+          aria-labelledby="island-sheet-title"
+          onClose={() => setStats(false)}
+        >
+          <h2 id="island-sheet-title">
+            <span className="island-coin" aria-hidden="true">
+              ✦
+            </span>{' '}
+            {known ? `${known.tokens.toLocaleString('fr-FR')} jeton${known.tokens > 1 ? 's' : ''}` : 'Jetons'}
+          </h2>
+          <p>
+            {progress === 'offline'
+              ? 'Pas de connexion pour l’instant'
+              : known
+                ? progressText(known)
+                : 'Chargement…'}
+          </p>
+          <p>Gagnés à chaque palier de photos triées. Bientôt, ils achèteront de nouvelles îles.</p>
+          <small>{scenes.length} îles à découvrir</small>
+          <button type="button" onClick={() => setStats(false)}>
+            Fermer
+          </button>
+        </dialog>
+      </main>
+      {settings && <SettingsPage onClose={() => setSettings(false)} onOpen={onOpen} extra={<LookGroup />} />}
+    </>
   )
 }

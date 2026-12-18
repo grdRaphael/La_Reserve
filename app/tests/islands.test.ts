@@ -3,6 +3,7 @@ import { createPrivateAssets } from '../server/app'
 import { SESSION_COOKIE } from '../server/auth'
 import type { Env } from '../server/env'
 import { hashPassword } from '../server/password'
+import { DEFAULT_ISLAND_LOOK, type IslandLook } from '../shared/islandLook'
 import type { MeResponse } from '../shared/me'
 import { createTestApi } from './fake-cloudflare'
 
@@ -66,6 +67,29 @@ describe('accueil des îles, en essai privé pour le compte admin (ticket n°78)
     const me = (await (await api.request('/api/me', { headers: api.admin })).json()) as MeResponse
     expect(me.islands).toBe(false)
     expect((await api.request(art, { headers: api.admin })).status).toBe(404)
+  })
+
+  it('garde l’apparence de l’accueil sur le compte admin seulement', async () => {
+    const api = await productionApi()
+    const look = async (headers: Record<string, string>) =>
+      (await (await api.request('/api/islands/look', { headers })).json()) as IslandLook
+    expect(await look(api.admin)).toEqual(DEFAULT_ISLAND_LOOK)
+    expect(DEFAULT_ISLAND_LOOK.sky).toBe('archipel')
+
+    const chosen = {
+      ...DEFAULT_ISLAND_LOOK,
+      sky: 'lilas',
+      sizes: { ...DEFAULT_ISLAND_LOOK.sizes, pousse: 133 },
+    }
+    const put = await api.json('PUT', '/api/islands/look', chosen, api.admin)
+    expect(put.status).toBe(200)
+    expect(await look(api.admin)).toEqual(chosen)
+
+    expect((await api.json('PUT', '/api/islands/look', { sky: 'rose' }, api.admin)).status).toBe(400)
+    expect((await api.request('/api/islands/look', { headers: api.member })).status).toBe(404)
+    expect((await api.json('PUT', '/api/islands/look', chosen, api.member)).status).toBe(404)
+    const demo = createTestApi({ APP_ENV: 'preview', PUBLIC_DEMO: 'true' })
+    expect((await demo.request('/api/islands/look')).status).toBe(404)
   })
 
   it('ne sert le code de l’accueil des îles qu’au compte admin', async () => {

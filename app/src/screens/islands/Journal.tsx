@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { type Animal, Island, scenes, useMotion } from './Island'
+import { useIslandLook } from './look'
+import { Rocks, Sky } from './Sky'
 import './journal.css'
+import './sky.css'
 
 export type JournalActions = {
   tokens: string
@@ -31,10 +34,20 @@ export function Journal({
 }) {
   const [pause, setPause] = useState(false)
   const motion = useMotion()
+  const look = useIslandLook()
   const scene = scenes[index]
+  const sky = look.sky
+  const playing = !blocked && motion && !pause
   const change = (delta: number) => actions.choose((index + delta + scenes.length) % scenes.length)
   return (
-    <div className="island-journal" style={{ background: scene.bg }}>
+    <div
+      className="island-journal"
+      data-sky={sky}
+      // Le décor bouge s'il est allumé, et s'arrête avec la pause, les réglages ouverts ou « réduire les animations ».
+      data-decor={look.decor && playing ? 'on' : 'off'}
+      style={sky === 'original' ? { background: scene.bg } : undefined}
+    >
+      {sky !== 'original' && <Sky sky={sky} />}
       <header>
         <h1>La Réserve</h1>
         <button type="button" aria-label={`${actions.tokens} jetons et progression`} onClick={actions.stats}>
@@ -60,12 +73,15 @@ export function Journal({
         </button>
       </header>
       <div className="island-stage">
+        {sky !== 'original' && <Rocks island={scene.id} rocks={look.rocks} />}
         <Island
           index={index}
           zoom={false}
-          playing={!blocked && motion && !pause}
+          playing={playing}
           fauna
           onSelect={actions.subject}
+          cut={sky !== 'original'}
+          size={look.sizes[scene.id]}
         />
       </div>
       <footer>

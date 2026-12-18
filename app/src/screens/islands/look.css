@@ -1,0 +1,45 @@
+/* « Apparence de la Réserve » : des boutons segmentés et des curseurs, dans le style des réglages. */
+.settings-row.look-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.look-segment {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--set-cell-active);
+}
+.look-segment button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--set-label);
+  font: inherit;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.look-segment button[aria-checked="true"] {
+  background: #636366;
+}
+.look-segment button:focus-visible {
+  outline: 2px solid #0a84ff;
+  outline-offset: 1px;
+}
+.look-size-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.look-size input[type="range"] {
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  accent-color: #bf5af2;
+}

@@ -83,11 +83,14 @@ export function SettingsPage({
   onClose,
   onOpen,
   onReplayTutorial,
+  extra,
 }: {
   onClose: () => void
   onOpen: (target: SettingsTarget) => void
   /** Depuis le tri : le tutoriel se relance tout de suite. Sinon : au prochain tri. */
   onReplayTutorial?: () => void
+  /** Une section en tête de la première page, apportée par l'écran qui ouvre les réglages. */
+  extra?: ReactNode
 }) {
   const [page, setPage] = useState<Page>('root')
   useTopColor('var(--bg)')
@@ -128,7 +131,10 @@ export function SettingsPage({
       </header>
       <div key={page} className={`settings-scroll is-${direction}`}>
         {page === 'root' ? (
-          <RootPage onPage={go} onOpen={onOpen} onClose={onClose} onReplayTutorial={onReplayTutorial} />
+          <>
+            {extra}
+            <RootPage onPage={go} onOpen={onOpen} onClose={onClose} onReplayTutorial={onReplayTutorial} />
+          </>
         ) : page === 'wheel-style' ? (
           <WheelStylePage />
         ) : page === 'ball-style' ? (

@@ -27,6 +27,13 @@
     linear-gradient(to right, transparent, #000 .8%, #000 99.2%, transparent);
   mask-composite: intersect;
 }
+.island-frame[data-cut="true"] .island-land {
+  mask-composite: add;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+}
 .island-frame[data-detail="true"] .island-art {
   width: 224.5614%;
   height: 252.63158%;

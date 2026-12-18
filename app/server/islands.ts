@@ -19,3 +19,8 @@ export const ISLAND_ART_NAME = /^[A-Za-z0-9-]{1,64}\.(webp|svg)$/
 
 /** Le code de l'accueil des îles, construit à part (voir vite.config.ts). */
 export const PRIVATE_ASSET_PREFIX = '/assets/prive-'
+
+/** L'apparence de l'accueil des îles d'un compte (le ciel, les rochers, la taille des îles). */
+export function islandLookKey(username: string): string {
+  return `settings/island-look/${encodeURIComponent(username)}.json`
+}
