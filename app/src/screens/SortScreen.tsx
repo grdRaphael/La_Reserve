@@ -80,6 +80,7 @@ import {
 import { caseKey } from '../lib/wheelEdit'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
+import { LoveFlask } from '../ui/LoveFlask'
 import { VersionTag } from '../ui/VersionTag'
 import { GalleryScreen } from './gallery/GalleryScreen'
 import { GearIcon } from './settings/SettingsIcons'
@@ -1222,12 +1223,7 @@ export function SortScreen({
             <span>{look.label}</span>
             {/* Le chemin qui reste jusqu'à « Waouh » : il change avec l'écran et la place du doigt. */}
             {(reading.action === 'keep' || reading.action === 'love') && aim && (
-              <span
-                className="love-gauge"
-                style={{ '--love': Math.min(1, offset.x / aim.reach.love) } as CSSProperties}
-              >
-                <Emoji char="😍" />
-              </span>
+              <LoveFlask level={offset.x / aim.reach.love} full={reading.action === 'love'} />
             )}
           </p>
         )}
