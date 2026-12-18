@@ -14,6 +14,20 @@ watchErrors()
 watchDisplayMode()
 watchSignedOut()
 
+/**
+ * Après une mise en ligne, une page restée ouverte peut demander un morceau d'écran (tri
+ * simplifié, îles…) qui n'existe plus : le serveur répond alors par la page d'accueil et l'écran
+ * plante (vu le 18/12 dans le simulateur). On recharge une fois pour prendre la nouvelle version ;
+ * pas plus d'une fois toutes les 30 s, pour ne jamais boucler.
+ */
+const STALE_RELOAD_KEY = 'reserve:stale-chunk-reload'
+window.addEventListener('vite:preloadError', () => {
+  const last = Number(sessionStorage.getItem(STALE_RELOAD_KEY) ?? 0)
+  if (Date.now() - last < 30_000) return
+  sessionStorage.setItem(STALE_RELOAD_KEY, String(Date.now()))
+  window.location.reload()
+})
+
 const root = document.getElementById('root')
 if (!root) throw new Error('Élément #root introuvable')
 
