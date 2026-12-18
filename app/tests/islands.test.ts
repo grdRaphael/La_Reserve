@@ -73,8 +73,13 @@ describe('accueil des îles, en essai privé pour le compte admin (ticket n°78)
     const served: string[] = []
     const ASSETS = {
       fetch: async (request: Request) => {
-        served.push(new URL(request.url).pathname)
-        return new Response('code', { headers: { 'Cache-Control': 'public, max-age=0' } })
+        const path = new URL(request.url).pathname
+        served.push(path)
+        if (path.includes('ancien'))
+          return new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } })
+        return new Response('code', {
+          headers: { 'Content-Type': 'text/javascript', 'Cache-Control': 'public, max-age=0' },
+        })
       },
     } as unknown as Fetcher
     const env = { ...api.env, ASSETS }
@@ -87,5 +92,14 @@ describe('accueil des îles, en essai privé pour le compte admin (ticket n°78)
     expect((await assets.request(file, { headers: api.member }, env)).status).toBe(404)
     expect((await assets.request(file, {}, env)).status).toBe(401)
     expect(served).toEqual(['/assets/prive-iles-abc123.js'])
+
+    // Un ancien fichier disparu au déploiement suivant : introuvable, pas la page d'accueil gardée un an.
+    const gone = await assets.request(
+      'http://localhost/assets/prive-iles-ancien.js',
+      { headers: api.admin },
+      env,
+    )
+    expect(gone.status).toBe(404)
+    expect(gone.headers.get('Cache-Control') ?? '').not.toContain('immutable')
   })
 })

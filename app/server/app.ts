@@ -115,6 +115,12 @@ export function createPrivateAssets() {
   return new Hono<AppEnv>().use('*', requireLogin()).get('*', async (c) => {
     if (!islandsAllowed(c.get('viewer'), c.env) || !c.env.ASSETS) return c.notFound()
     const file = await c.env.ASSETS.fetch(c.req.raw)
+    // Un fichier disparu au déploiement suivant revient en page d'accueil HTML (mode SPA) :
+    // on répond « introuvable » pour que l'app retombe sur l'accueil classique sans rien garder en cache.
+    if (!file.ok || file.headers.get('Content-Type')?.startsWith('text/html')) {
+      await file.body?.cancel()
+      return c.notFound()
+    }
     const res = new Response(file.body, file)
     res.headers.set('Cache-Control', 'private, max-age=31536000, immutable')
     return res
