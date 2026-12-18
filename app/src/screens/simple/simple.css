@@ -1,0 +1,431 @@
+/*
+ * Tri simplifié (expérimentation du 18/12). Par défaut : l'univers actuel du jeu (violet, verre).
+ * Avec la nouvelle direction artistique, refuge.css remplace ces couleurs par celles du Refuge.
+ */
+.simple {
+  --simple-bg: #5b4b9a;
+  --simple-text: #fff;
+  --simple-muted: rgb(255 255 255 / 0.72);
+  --simple-panel: rgb(255 255 255 / 0.16);
+  --simple-line: rgb(255 255 255 / 0.22);
+  --simple-shadow: rgb(0 0 0 / 0.3);
+  --simple-frame: #fff;
+  --simple-drop: #e76f51;
+  --simple-keep: #2a9d8f;
+  --simple-waouh: #f2a93b;
+  --simple-on-action: #fff;
+  --simple-primary: #1fc267;
+  --simple-on-primary: #fff;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background-color: var(--simple-bg);
+  background-image: linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.38));
+  color: var(--simple-text);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Seulement les boutons de ce tri : les fenêtres ouvertes par-dessus gardent leur style. */
+:is(.simple-bar, .simple-choices, .simple-end) button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.simple-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.simple-round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--simple-line);
+  border-radius: 50%;
+  background: var(--simple-panel);
+}
+
+.simple-round svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.simple-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.simple-title h1 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.simple-title p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--simple-muted);
+}
+
+.simple-tokens {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--simple-line);
+  border-radius: 999px;
+  background: var(--simple-panel);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.simple-deck {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+.simple-card {
+  position: relative;
+  aspect-ratio: var(--ratio);
+  max-width: 100%;
+  max-height: 100%;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--simple-frame);
+  box-shadow: 0 12px 24px var(--simple-shadow);
+  touch-action: none;
+  cursor: grab;
+  transition: transform 180ms ease;
+}
+
+.simple-card:active {
+  transition: none;
+}
+
+.simple-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 13px;
+  pointer-events: none;
+}
+
+.simple-card.is-kept {
+  cursor: default;
+}
+
+.simple-mark {
+  position: absolute;
+  top: 8%;
+  left: 7%;
+  padding: 4px 12px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 18px;
+}
+
+.simple-mark.is-drop {
+  background: #ab3937;
+}
+
+.simple-mark.is-keep {
+  left: auto;
+  right: 7%;
+  background: #245442;
+}
+
+.simple-loved {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--simple-waouh);
+  color: #4e2818;
+  font-size: 24px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.25);
+  animation: simple-pop 300ms ease-out;
+}
+
+.simple-choices {
+  flex: none;
+  display: grid;
+  gap: 12px;
+  min-height: 160px;
+  align-content: end;
+  text-align: center;
+}
+
+.simple-hint {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--simple-muted);
+}
+
+.simple-row {
+  display: flex;
+  gap: 12px;
+}
+
+.simple-row > * {
+  flex: 1;
+}
+
+.simple-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 2px solid var(--simple-line);
+  border-radius: 999px;
+  background: var(--simple-panel);
+  font-size: 20px;
+  font-weight: 800;
+  transition:
+    translate 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.simple-row.is-small .simple-pill {
+  min-height: 46px;
+  font-size: 16px;
+}
+
+.simple-pill.is-drop {
+  background: var(--simple-drop);
+  color: var(--simple-on-action);
+}
+
+.simple-pill.is-keep {
+  background: var(--simple-keep);
+  color: var(--simple-on-action);
+}
+
+.simple-pill.is-waouh.is-on {
+  background: var(--simple-waouh);
+  color: #4e2818;
+}
+
+.simple-undo {
+  justify-self: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--simple-muted);
+}
+
+.simple-undo:disabled {
+  opacity: 0.35;
+}
+
+/* L'éventail des dossiers : les mieux placés pour la photo, puis « Autre… ». */
+.simple-fan {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 -8px;
+  padding-top: 4px;
+}
+
+.simple-folder {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 84px;
+  min-height: 96px;
+  padding: 8px 3px 6px;
+  align-content: start;
+  border: 2px solid rgb(0 0 0 / 0.25);
+  border-radius: 14px;
+  background: var(--folder, var(--simple-panel));
+  color: #1b1b1b;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.3);
+  rotate: var(--tilt);
+  translate: 0 var(--drop);
+  animation: simple-deal 220ms ease-out backwards;
+}
+
+.simple-folder:nth-child(2) {
+  animation-delay: 30ms;
+}
+.simple-folder:nth-child(3) {
+  animation-delay: 60ms;
+}
+.simple-folder:nth-child(4) {
+  animation-delay: 90ms;
+}
+.simple-folder:nth-child(5) {
+  animation-delay: 120ms;
+}
+.simple-folder:nth-child(6) {
+  animation-delay: 150ms;
+}
+
+.simple-folder.is-more {
+  background: var(--simple-panel);
+  color: var(--simple-text);
+  border-style: dashed;
+}
+
+.simple-folder-art {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 32px;
+  line-height: 1;
+}
+
+.simple-folder-art img {
+  width: 40px;
+  height: 40px;
+}
+
+.simple-folder-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: normal;
+}
+
+.simple-pill:active,
+.simple-folder:active {
+  translate: 0 calc(var(--drop, 0px) + 2px);
+  box-shadow: none;
+}
+
+.simple-notice {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 58px);
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  max-width: 90%;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 200ms;
+}
+
+.simple-notice:empty {
+  opacity: 0;
+}
+
+.simple-end {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.simple-end h2 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.simple-end-emoji {
+  margin: 0;
+  font-size: 64px;
+}
+
+.simple-primary {
+  min-width: 240px;
+  min-height: 60px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--simple-primary);
+  color: var(--simple-on-primary);
+  font-size: 21px;
+  font-weight: 900;
+  box-shadow: 0 5px 0 rgb(0 0 0 / 0.3);
+}
+
+@keyframes simple-deal {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.85);
+  }
+}
+
+@keyframes simple-pop {
+  0% {
+    scale: 0.3;
+    opacity: 0;
+  }
+  60% {
+    scale: 1.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simple *,
+  .simple *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-height: 700px) {
+  .simple-choices {
+    min-height: 140px;
+    gap: 9px;
+  }
+  .simple-folder {
+    min-height: 82px;
+  }
+}

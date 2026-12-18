@@ -6,6 +6,8 @@ import { watchErrors } from './lib/errorReport'
 import { watchSignedOut } from './lib/signIn'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import './styles.css'
+// La palette du Refuge (expérimentation du 18/12) : sans effet tant que le thème n'est pas posé.
+import './refuge.css'
 
 // En premier : une erreur au démarrage doit être suivie aussi.
 watchErrors()

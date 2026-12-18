@@ -3,6 +3,7 @@ import type { HealthResponse } from '../shared/health'
 import type { MeResponse } from '../shared/me'
 import { requireLogin } from './auth'
 import type { AppEnv } from './env'
+import { experimentsAllowed } from './experiments'
 import { islandsAllowed } from './islands'
 import { aiRoutes } from './routes/ai'
 import { accountRoutes, authRoutes, inviteRoutes } from './routes/auth'
@@ -10,6 +11,7 @@ import { backupRoutes } from './routes/backup'
 import { clientErrorRoutes } from './routes/clientErrors'
 import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
+import { experimentRoutes } from './routes/experiments'
 import { importRoutes } from './routes/import'
 import { islandRoutes } from './routes/islands'
 import { libraryRoutes } from './routes/library'
@@ -75,8 +77,16 @@ export function createApp() {
             isAdmin: viewer.role === 'admin',
             demo: false,
             islands: islandsAllowed(viewer, c.env),
+            experiments: experimentsAllowed(viewer, c.env),
           }
-        : { username: null, canImport: false, isAdmin: false, demo: true, islands: false }
+        : {
+            username: null,
+            canImport: false,
+            isAdmin: false,
+            demo: true,
+            islands: false,
+            experiments: experimentsAllowed(viewer, c.env),
+          }
     return c.json(body, 200, { 'Cache-Control': 'no-store' })
   })
 
@@ -87,6 +97,7 @@ export function createApp() {
   app.route('/events', eventRoutes)
   app.route('/progress', progressRoutes)
   app.route('/islands', islandRoutes)
+  app.route('/experiments', experimentRoutes)
   app.route('/settings', settingsRoutes)
   app.route('/', backupRoutes)
   app.route('/import', importRoutes)

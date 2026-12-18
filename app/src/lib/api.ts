@@ -90,7 +90,7 @@ export async function recyclePhotos(): Promise<boolean> {
 }
 
 /** Envoie du JSON à l'API et lit la réponse (erreur si le serveur refuse). */
-async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

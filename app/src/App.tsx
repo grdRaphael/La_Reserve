@@ -3,6 +3,7 @@ import { SUBJECTS } from '../shared/catalog'
 import type { MeResponse } from '../shared/me'
 import { ApiError, apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
+import { startExperiments, stopExperiments, useExperiment } from './lib/experiments'
 import { setPendingReopen } from './lib/library'
 import { isOverlayPop } from './lib/overlayHistory'
 import { SIGNED_OUT_EVENT } from './lib/signIn'
@@ -25,6 +26,9 @@ const IslandHome = lazy(() =>
     ),
   })),
 )
+
+/** Le tri en deux temps (expérimentation du 18/12), chargé seulement quand il est allumé. */
+const SimpleSortScreen = lazy(() => import('./screens/simple/SimpleSortScreen'))
 
 type Screen = 'home' | 'sort' | 'gallery' | 'trash' | 'wheel' | 'import' | 'lightroom'
 
@@ -82,12 +86,16 @@ export function App() {
   const [demo, setDemo] = useState(false)
   const [islands, setIslands] = useState(false)
   useEffect(() => {
-    const out = () => setSignedIn(false)
+    const out = () => {
+      stopExperiments()
+      setSignedIn(false)
+    }
     window.addEventListener(SIGNED_OUT_EVENT, out)
     apiGet<MeResponse>('/api/me')
       .then((me) => {
         setDemo(me.demo)
         setIslands(me.islands)
+        startExperiments(me)
         setSignedIn(true)
       })
       .catch((err: unknown) => setSignedIn(!(err instanceof ApiError && err.status === 401)))
@@ -101,6 +109,9 @@ export function App() {
     const timer = setTimeout(() => void autoBackup(), 4000)
     return () => clearTimeout(timer)
   }, [signedIn, demo])
+
+  /** Le tri en deux temps (expérimentation du 18/12), à la place du tri actuel. */
+  const simpleSort = useExperiment('simpleSort')
 
   const go = useCallback((target: Screen, subject?: string) => {
     window.history.pushState(subject ? { subject } : null, '', PATHS[target] + window.location.search)
@@ -116,7 +127,14 @@ export function App() {
   if (signedIn === null) return null
   // Un lien de réinitialisation s'ouvre même si l'appareil est encore connecté.
   if (!signedIn || new URLSearchParams(window.location.search).has('reinitialisation')) return <LoginScreen />
-  if (screen === 'sort') return <SortScreen onClose={() => go('home')} onOpen={go} />
+  if (screen === 'sort')
+    return simpleSort ? (
+      <Suspense fallback={null}>
+        <SimpleSortScreen onClose={() => go('home')} onOpen={go} />
+      </Suspense>
+    ) : (
+      <SortScreen onClose={() => go('home')} onOpen={go} />
+    )
   // La corbeille est devenue l'onglet « Écartées » de la galerie.
   if (screen === 'gallery' || screen === 'trash')
     return (

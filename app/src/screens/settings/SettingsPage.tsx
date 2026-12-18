@@ -6,6 +6,7 @@ import type { MeResponse } from '../../../shared/me'
 import { useAiStore } from '../../lib/aiStore'
 import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson, lastFullDownload } from '../../lib/backupClient'
+import { setExperiment, useExperiments } from '../../lib/experiments'
 import { offsiteDue } from '../../lib/exportData'
 import { createInvite, createResetLink, fetchAccounts, signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
@@ -167,6 +168,7 @@ function RootPage({
 
   return (
     <>
+      <ExperimentsGroup />
       <Group title="Roue" footer="Pendant le tri, garde le doigt sur une bulle pour modifier la roue.">
         <Row
           icon={<PaletteIcon />}
@@ -756,6 +758,37 @@ function AboutGroup() {
 }
 
 // ── Les briques : un groupe arrondi et ses lignes ──────────────────────────
+
+/**
+ * Expérimentations (demande du 18/12) : deux essais indépendants, éteints par défaut. La section
+ * n'existe que pour les comptes qui y ont droit (voir server/experiments.ts) ; on revient à
+ * l'app actuelle d'un geste, sans rien perdre : rien n'est changé dans les photos ni les dossiers.
+ */
+function ExperimentsGroup() {
+  const { allowed, flags } = useExperiments()
+  if (!allowed) return null
+  return (
+    <Group
+      title="Expérimentations"
+      footer="Des essais à comparer, éteints par défaut. Les éteindre ramène l’app actuelle, sans rien perdre."
+    >
+      <Row
+        icon={<PaletteIcon />}
+        tone="violet"
+        label="Nouvelle direction artistique"
+        detail="Les couleurs du Refuge : lilas, crème et framboise"
+        toggle={{ checked: flags.refuge, onChange: (on) => setExperiment('refuge', on) }}
+      />
+      <Row
+        icon={<HandIcon />}
+        tone="violet"
+        label="Tri simplifié"
+        detail="Écarter ou Garder, puis toucher le dossier"
+        toggle={{ checked: flags.simpleSort, onChange: (on) => setExperiment('simpleSort', on) }}
+      />
+    </Group>
+  )
+}
 
 export function Group({
   title,

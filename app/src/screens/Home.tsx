@@ -3,6 +3,7 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { ProgressResponse } from '../../shared/api'
 import { ambientCss, ambientEdgeCss, DEFAULT_AMBIENT } from '../lib/ambient'
 import { apiGet } from '../lib/api'
+import { REFUGE_LILAC, useExperiment } from '../lib/experiments'
 import { homeCards, progressText } from '../lib/home'
 import { isActive } from '../lib/session'
 import { usePageColor, useTopColor } from '../lib/usePageColor'
@@ -22,8 +23,10 @@ export function Home({ onStart, onOpen }: { onStart: () => void; onOpen: (target
   const [progress, setProgress] = useState<ProgressResponse | null | 'offline'>(null)
   const { session } = useSortSession()
   const play = useRef<HTMLButtonElement>(null)
-  usePageColor(ambientEdgeCss(DEFAULT_AMBIENT))
-  useTopColor(ambientCss(DEFAULT_AMBIENT))
+  // Avec la palette du Refuge (expérimentation du 18/12), le haut et le bas restent lilas.
+  const refuge = useExperiment('refuge')
+  usePageColor(refuge ? REFUGE_LILAC : ambientEdgeCss(DEFAULT_AMBIENT))
+  useTopColor(refuge ? REFUGE_LILAC : ambientCss(DEFAULT_AMBIENT))
 
   useEffect(() => {
     let live = true

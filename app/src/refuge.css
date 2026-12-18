@@ -1,0 +1,379 @@
+/*
+ * Nouvelle direction artistique « Palette du Refuge » (expérimentation du 18/12, d'après la
+ * planche de Codex : Palette.html et Refuge.css). Tout ici ne s'applique que sous
+ * [data-theme="refuge"], posé sur la racine par src/lib/experiments.ts pour un compte qui y a
+ * droit et l'a allumé. Purement visuel : aucune règle du jeu ne change.
+ *
+ * « On joue en couleur, on range en noir » : l'accueil, le tri, les paliers et les fenêtres du
+ * jeu passent au lilas et à la crème ; galeries, visionneuse et réglages restent noirs, avec la
+ * sélection en orchidée. Les couleurs des dossiers (sujets) ne changent jamais.
+ */
+:root[data-theme="refuge"] {
+  --lr-lilas: #eccbed;
+  --lr-creme: #fff2d6;
+  --lr-chocolat: #4e2818;
+  --lr-framboise: #942e61;
+  --lr-prune: #591839;
+  --lr-miel: #efa315;
+
+  --lr-menthe: #9be1bc;
+  --lr-corail: #ffab94;
+  --lr-soleil: #ffdb70;
+  --lr-lagon: #9ee3ed;
+
+  --lr-noir: #000;
+  --lr-ardoise: #1c1c1e;
+  --lr-blanc: #fff;
+  --lr-brume: #bdbac5;
+  --lr-orchidee: #f6b4d9;
+  --lr-alerte: #ff968e;
+  --lr-sur-framboise: #fff8e6;
+  --lr-titre: #fff4d6;
+  --lr-trait-titre: #4e2917;
+  --lr-trait-bouton: #502b18;
+  --lr-ombre: #5e301e;
+  --lr-police: ui-rounded, "Avenir Next", "SF Pro Rounded", system-ui, sans-serif;
+  --lr-arrondi: 32px;
+
+  /* L'univers « nuit » (galeries, réglages, visionneuse) : la sélection passe en orchidée. */
+  --accent: var(--lr-orchidee);
+  font-family: var(--lr-police);
+}
+
+:root[data-theme="refuge"] body {
+  font-family: var(--lr-police);
+}
+
+/* ── Écrans du jeu : fond lilas, texte chocolat ───────────────────────────── */
+
+[data-theme="refuge"] .game-bg,
+[data-theme="refuge"] .sort {
+  background-color: var(--lr-lilas);
+  background-image: none;
+  color: var(--lr-chocolat);
+}
+
+/* « On range en noir » : les fenêtres sombres ouvertes par-dessus le jeu
+   (recherche, catégories, rafales, historique…) gardent leur texte blanc. */
+[data-theme="refuge"]
+  :is(
+    .subject-search,
+    .category-sheet,
+    .create-sheet,
+    .history-sheet,
+    .burst-sheet,
+    .burst-confirm-layer,
+    .keys-help-layer,
+    .dev-layer,
+    .loupe,
+    .tutorial,
+    .settings,
+    .gallery
+  ) {
+  color: #fff;
+}
+
+/* Boutons ronds et pilules : crème, contour chocolat, ombre franche, enfoncés au toucher. */
+[data-theme="refuge"]
+  :is(.game-bg, .sort)
+  .glass-round:not(
+    :is(
+        .subject-search,
+        .category-sheet,
+        .create-sheet,
+        .history-sheet,
+        .burst-sheet,
+        .burst-confirm-layer,
+        .keys-help-layer,
+        .dev-layer,
+        .loupe,
+        .tutorial,
+        .settings,
+        .gallery
+      )
+      *
+  ),
+[data-theme="refuge"]
+  :is(.game-bg, .sort)
+  .glass:not(
+    :is(
+        .subject-search,
+        .category-sheet,
+        .create-sheet,
+        .history-sheet,
+        .burst-sheet,
+        .burst-confirm-layer,
+        .keys-help-layer,
+        .dev-layer,
+        .loupe,
+        .tutorial,
+        .settings,
+        .gallery
+      )
+      *
+  ) {
+  border: 2px solid var(--lr-trait-bouton);
+  background: var(--lr-creme);
+  color: var(--lr-chocolat);
+  box-shadow: 0 3px 0 var(--lr-ombre);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+[data-theme="refuge"]
+  :is(.game-bg, .sort)
+  .glass-round:active:not(
+    :disabled,
+    :is(
+        .subject-search,
+        .category-sheet,
+        .create-sheet,
+        .history-sheet,
+        .burst-sheet,
+        .burst-confirm-layer,
+        .keys-help-layer,
+        .dev-layer,
+        .loupe,
+        .tutorial,
+        .settings,
+        .gallery
+      )
+      *
+  ) {
+  translate: 0 2px;
+  box-shadow: none;
+}
+
+/* Le gros bouton : framboise, relief prune. */
+[data-theme="refuge"] .play-button {
+  --lip: var(--lr-prune);
+  background: var(--lr-prune);
+  box-shadow: 0 5px 0 var(--lr-prune);
+  color: var(--lr-sur-framboise);
+}
+
+[data-theme="refuge"] .play-face {
+  background: var(--lr-framboise);
+  border: 2px solid var(--lr-prune);
+  box-shadow: inset 0 3px rgb(255 255 255 / 0.19);
+  color: var(--lr-sur-framboise);
+  text-shadow: none;
+}
+
+[data-theme="refuge"] .play-button:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--lr-prune);
+}
+
+/* Le bouton secondaire (« Pas maintenant », choix d'une partie) : crème et chocolat. */
+[data-theme="refuge"] .play-button.quiet {
+  --lip: var(--lr-ombre);
+  background: var(--lr-ombre);
+  box-shadow: 0 4px 0 var(--lr-ombre);
+}
+
+[data-theme="refuge"] .play-button.quiet .play-face {
+  background: var(--lr-creme);
+  border-color: var(--lr-trait-bouton);
+  color: var(--lr-chocolat);
+}
+
+/* ── Accueil ──────────────────────────────────────────────────────────────── */
+
+[data-theme="refuge"] .home-title h1 {
+  color: var(--lr-titre);
+  -webkit-text-stroke: 7px var(--lr-trait-titre);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--lr-trait-titre);
+  letter-spacing: -0.03em;
+}
+
+[data-theme="refuge"] .home-title p,
+[data-theme="refuge"] .home-progress p,
+[data-theme="refuge"] .home-progress .home-tokens-about,
+[data-theme="refuge"] .home-hint {
+  color: var(--lr-prune);
+}
+
+[data-theme="refuge"] .home-bar {
+  border: 2px solid var(--lr-trait-bouton);
+  background: var(--lr-creme);
+  box-shadow: 0 2px 0 var(--lr-ombre);
+}
+
+[data-theme="refuge"] .home-bar span {
+  background: var(--lr-framboise);
+}
+
+[data-theme="refuge"] .home-tokens,
+[data-theme="refuge"] .sort-tokens {
+  border: 2px solid var(--lr-trait-bouton);
+  border-radius: 999px;
+  background: var(--lr-creme);
+  box-shadow: 0 3px 0 var(--lr-ombre);
+  color: var(--lr-chocolat);
+}
+
+[data-theme="refuge"] .sort-tokens {
+  padding: 2px 10px;
+}
+
+/* ── Tri ──────────────────────────────────────────────────────────────────── */
+
+[data-theme="refuge"] .sort-stats,
+[data-theme="refuge"] .sort-remaining,
+[data-theme="refuge"] .sort-message,
+[data-theme="refuge"] .sort-question {
+  color: var(--lr-chocolat);
+}
+
+/* La règle sous la photo : traits chocolat, aiguille framboise. */
+[data-theme="refuge"] .dial,
+[data-theme="refuge"] .dial.adjusted {
+  --needle: var(--lr-framboise);
+}
+
+/* Les petites légendes « Écartées · À trier · Gardées ». */
+[data-theme="refuge"] .sort-remaining small,
+[data-theme="refuge"] .pile-text small {
+  color: var(--lr-prune);
+}
+
+[data-theme="refuge"] .dial-tool-name {
+  color: var(--lr-prune);
+}
+
+[data-theme="refuge"] .dial-value small {
+  color: var(--lr-chocolat);
+}
+
+[data-theme="refuge"] .dial-tooth {
+  background: rgb(78 40 24 / 0.45);
+}
+
+[data-theme="refuge"] .dial-tooth.outside {
+  background: rgb(78 40 24 / 0.16);
+}
+
+[data-theme="refuge"] .dial-tooth.major {
+  background: var(--lr-chocolat);
+}
+
+[data-theme="refuge"] .dial-needle {
+  box-shadow: 0 0 0 1px var(--lr-creme);
+}
+
+/* Les tas « écartées » et « gardées » : feuilles bordées de chocolat. */
+[data-theme="refuge"] .pile-sheet {
+  border-color: var(--lr-chocolat);
+}
+
+[data-theme="refuge"] .pile-sheet.empty {
+  border-color: rgb(78 40 24 / 0.35);
+}
+
+[data-theme="refuge"] .pile.rejected .pile-badge {
+  background: var(--lr-corail);
+  color: var(--lr-chocolat);
+}
+
+[data-theme="refuge"] .pile.kept .pile-badge {
+  background: var(--lr-menthe);
+  color: var(--lr-chocolat);
+}
+
+/* Le bouton de version (préversion seulement). */
+[data-theme="refuge"] .dev-button span,
+[data-theme="refuge"] .version-tag {
+  color: rgb(78 40 24 / 0.7);
+}
+
+/* ── Fenêtres du jeu : partie, bilan, paliers ─────────────────────────────── */
+
+[data-theme="refuge"] .session-sub,
+[data-theme="refuge"] .celebration-sub,
+[data-theme="refuge"] .session-dialog > .sort-link {
+  color: var(--lr-prune);
+}
+
+[data-theme="refuge"] .session-tiles li {
+  border: 2px solid var(--lr-trait-bouton);
+  background: var(--lr-creme);
+  box-shadow: 0 3px 0 var(--lr-ombre);
+  color: var(--lr-chocolat);
+}
+
+[data-theme="refuge"] .celebration h2,
+[data-theme="refuge"] .session-dialog h2 {
+  color: var(--lr-chocolat);
+}
+
+/* ── Tri simplifié, dans les couleurs du Refuge ───────────────────────────── */
+
+[data-theme="refuge"] .simple {
+  --simple-bg: var(--lr-lilas);
+  --simple-text: var(--lr-chocolat);
+  --simple-muted: var(--lr-prune);
+  --simple-panel: var(--lr-creme);
+  --simple-line: var(--lr-trait-bouton);
+  --simple-shadow: rgb(78 40 24 / 0.22);
+  --simple-frame: var(--lr-creme);
+  --simple-drop: var(--lr-corail);
+  --simple-keep: var(--lr-menthe);
+  --simple-waouh: var(--lr-soleil);
+  --simple-on-action: var(--lr-chocolat);
+  --simple-primary: var(--lr-framboise);
+  --simple-on-primary: var(--lr-sur-framboise);
+  background-image: none;
+}
+
+[data-theme="refuge"] .simple-card {
+  border: 2px solid var(--lr-chocolat);
+}
+
+[data-theme="refuge"] :is(.simple-round, .simple-tokens, .simple-pill, .simple-folder) {
+  border: 2px solid var(--lr-trait-bouton);
+  box-shadow: 0 3px 0 var(--lr-ombre);
+}
+
+[data-theme="refuge"] .simple-folder {
+  color: var(--lr-chocolat);
+}
+
+/* Le nom du dossier sur un cartouche crème, lisible quelle que soit sa couleur. */
+[data-theme="refuge"] .simple-folder-name {
+  padding: 1px 2px;
+  border-radius: 7px;
+  background: var(--lr-creme);
+}
+
+[data-theme="refuge"] .simple-folder.is-more {
+  border-style: dashed;
+}
+
+[data-theme="refuge"] .simple-pill.is-undo {
+  background: var(--lr-lagon);
+}
+
+[data-theme="refuge"] .simple-primary {
+  border: 2px solid var(--lr-prune);
+  box-shadow:
+    inset 0 3px rgb(255 255 255 / 0.19),
+    0 4px 0 var(--lr-prune);
+}
+
+[data-theme="refuge"] .simple-notice {
+  background: var(--lr-creme);
+  color: var(--lr-chocolat);
+  border: 2px solid var(--lr-trait-bouton);
+}
+
+/* ── Univers « nuit » : réglages, galeries, visionneuse ───────────────────── */
+
+[data-theme="refuge"] .settings-switch {
+  accent-color: var(--lr-framboise);
+}
+
+[data-theme="refuge"] :focus-visible {
+  outline-color: var(--lr-orchidee);
+}

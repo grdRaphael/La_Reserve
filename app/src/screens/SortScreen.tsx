@@ -15,6 +15,7 @@ import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } 
 import { createTag, fetchSomeBurst, recyclePhotos } from '../lib/api'
 import { type BurstMark, burstMarks } from '../lib/burstMarks'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
+import { REFUGE_LILAC, useExperiment } from '../lib/experiments'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
 import { takePendingReopen } from '../lib/library'
@@ -340,8 +341,9 @@ export function SortScreen({
     }
   }, [current, upcoming])
 
-  usePageColor(ambientEdgeCss(ambient))
-  useTopColor(ambientCss(ambient))
+  const refuge = useExperiment('refuge')
+  usePageColor(refuge ? REFUGE_LILAC : ambientEdgeCss(ambient))
+  useTopColor(refuge ? REFUGE_LILAC : ambientCss(ambient))
 
   // Nouvelle photo : fiche vierge, ou celle laissée en plein milieu (reprise exacte, ticket n°29).
   if (current && draft?.photoId !== current.id) {

@@ -30,6 +30,8 @@ export interface Env {
   ASSETS?: Fetcher
   /** « off » : coupe l'accueil des îles, même pour l'admin (retour en arrière, voir islands.ts). */
   ISLANDS?: string
+  /** « off » : coupe les expérimentations (thème du Refuge, tri simplifié), voir experiments.ts. */
+  EXPERIMENTS?: string
 }
 
 export type AppEnv = { Bindings: Env; Variables: AuthVariables }

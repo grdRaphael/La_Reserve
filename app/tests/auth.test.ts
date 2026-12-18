@@ -62,6 +62,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
       isAdmin: false,
       demo: false,
       islands: false,
+      experiments: false,
     })
 
     const [row] = api.sqlite.prepare('SELECT token_hash, expires_at FROM session').all() as {
@@ -163,6 +164,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
       isAdmin: false,
       demo: true,
       islands: false,
+      experiments: true,
     })
     expect((await api.request('/api/import/photos')).status).toBe(401)
   })
@@ -184,6 +186,7 @@ describe('connexion privée par identifiant et mot de passe (ticket n°11)', () 
       isAdmin: true,
       demo: false,
       islands: true,
+      experiments: true,
     })
   })
 })
@@ -206,6 +209,7 @@ describe('création de compte avec invitation (ticket n°11)', () => {
       isAdmin: true,
       demo: false,
       islands: true,
+      experiments: true,
     })
     const after = (await (await api.request('/api/auth/status')).json()) as AuthStatusResponse
     expect(after.firstAccount).toBe(false)

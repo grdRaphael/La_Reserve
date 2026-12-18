@@ -10,6 +10,8 @@ export type MeResponse = {
   demo: boolean
   /** L'accueil des îles, en essai privé : le compte admin seulement (ticket n°78). */
   islands: boolean
+  /** La section « Expérimentations » des réglages : compte admin et démonstration (demande du 18/12). */
+  experiments: boolean
 }
 
 /** Réponse d'erreur de POST /api/auth/login. */
