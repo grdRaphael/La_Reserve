@@ -34,6 +34,7 @@
     "src/lib/fireworks.ts",
     "src/lib/session.ts",
     "src/lib/ambient.ts",
+    "src/lib/usePageColor.ts",
     "src/lib/photoContext.ts",
     "src/lib/wheel.ts",
     "src/lib/throw.ts",

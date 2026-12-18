@@ -1,18 +1,58 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+
+/**
+ * Les couleurs de la page et de la barre de l'heure s'empilent : chaque écran ouvert pose sa
+ * couche par-dessus la précédente, et la retire en se fermant. Une couche qui change de couleur
+ * garde sa place (18/12 : la palette du Refuge, allumée depuis les réglages ouverts sur
+ * l'accueil, laissait sinon l'ancienne couleur de l'accueil à la fermeture des réglages).
+ */
+type Layer = { paint: (below: string | null) => string }
+
+export function layerStack(apply: (color: string | null) => void) {
+  const layers: Layer[] = []
+  const refresh = () => apply(layers.reduce<string | null>((below, layer) => layer.paint(below), null))
+  return {
+    refresh,
+    push(layer: Layer) {
+      layers.push(layer)
+      refresh()
+      return () => {
+        layers.splice(layers.indexOf(layer), 1)
+        refresh()
+      }
+    },
+  }
+}
+
+function useLayer(stack: ReturnType<typeof layerStack>, paint: Layer['paint'], key: string) {
+  const layer = useRef<Layer>({ paint })
+  layer.current.paint = paint
+  useLayoutEffect(() => stack.push(layer.current), [stack])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: la clé résume la couleur peinte.
+  useLayoutEffect(() => stack.refresh(), [stack, key])
+}
+
+let firstThemeColor: string | null | undefined
+
+const pageStack = layerStack((color) => {
+  const root = document.documentElement
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (firstThemeColor === undefined) firstThemeColor = meta?.getAttribute('content') ?? null
+  if (color) root.style.setProperty('--page-bg', color)
+  else root.style.removeProperty('--page-bg')
+  const themeColor = color ?? firstThemeColor
+  if (themeColor) meta?.setAttribute('content', themeColor)
+})
+
+const topStack = layerStack((color) => {
+  const root = document.documentElement
+  if (color) root.style.setProperty('--top-bg', color)
+  else root.style.removeProperty('--top-bg')
+})
 
 /** La page et la barre de l'iPhone prennent la couleur du bas de l'écran (retour du 04/12). */
 export function usePageColor(color: string) {
-  useEffect(() => {
-    const root = document.documentElement
-    const meta = document.querySelector('meta[name="theme-color"]')
-    const previous = meta?.getAttribute('content') ?? null
-    root.style.setProperty('--page-bg', color)
-    meta?.setAttribute('content', color)
-    return () => {
-      root.style.removeProperty('--page-bg')
-      if (previous) meta?.setAttribute('content', previous)
-    }
-  }, [color])
+  useLayer(pageStack, () => color, color)
 }
 
 /**
@@ -21,15 +61,7 @@ export function usePageColor(color: string) {
  * posé par-dessus un autre la reprend, et rend la précédente en se fermant.
  */
 export function useTopColor(color: string) {
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    const previous = root.style.getPropertyValue('--top-bg')
-    root.style.setProperty('--top-bg', color)
-    return () => {
-      if (previous) root.style.setProperty('--top-bg', previous)
-      else root.style.removeProperty('--top-bg')
-    }
-  }, [color])
+  useLayer(topStack, () => color, color)
 }
 
 /**
@@ -37,13 +69,9 @@ export function useTopColor(color: string) {
  * avec lui, sinon elle resterait vive au-dessus du voile.
  */
 export function useTopShade(shade: string, percent: number) {
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    const previous = root.style.getPropertyValue('--top-bg')
-    root.style.setProperty('--top-bg', `color-mix(in srgb, ${shade} ${percent}%, ${previous || 'var(--bg)'})`)
-    return () => {
-      if (previous) root.style.setProperty('--top-bg', previous)
-      else root.style.removeProperty('--top-bg')
-    }
-  }, [shade, percent])
+  useLayer(
+    topStack,
+    (below) => `color-mix(in srgb, ${shade} ${percent}%, ${below || 'var(--bg)'})`,
+    `${shade} ${percent}`,
+  )
 }
