@@ -56,6 +56,8 @@ export default defineConfig({
       workbox: {
         // Les données de l'API ne sont jamais servies depuis le cache de l'app.
         navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
+        // Le code de l'accueil des îles reste hors du cache : seul le compte admin peut le charger.
+        globIgnores: ['**/prive-*'],
         runtimeCaching: [
           {
             // Icônes Fluent 3D (retour du 06/12) : téléchargées une fois, puis gardées.

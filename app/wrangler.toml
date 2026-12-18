@@ -7,10 +7,11 @@ compatibility_date = "2026-11-01"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 # L'app est une SPA : toute URL inconnue renvoie index.html.
 not_found_handling = "single-page-application"
-# Seules les routes de l'API passent par le Worker.
-run_worker_first = ["/api/*"]
+# Passent par le Worker : l'API, et le code de l'accueil des îles, réservé au compte admin.
+run_worker_first = ["/api/*", "/assets/prive-*"]
 
 # Suivi des erreurs, dans l'offre gratuite (Cloudflare → le Worker → Issues). Vaut aussi pour la
 # préversion. Les paramètres des adresses sont masqués : certains liens contiennent un code secret.

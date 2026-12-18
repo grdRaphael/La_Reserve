@@ -1,0 +1,213 @@
+.island-journal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 8px;
+  overflow: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  font:
+    700 16px ui-rounded,
+    "Avenir Next",
+    system-ui,
+    sans-serif;
+  background: #eccbed;
+  transition: background-color 0.3s;
+  color: #4e2818;
+  padding: calc(10px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom));
+}
+.island-journal header,
+.island-journal footer,
+.island-journal nav,
+.island-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.island-journal header,
+.island-journal footer {
+  width: min(100%, 480px);
+  padding: 0 15px;
+}
+.island-journal h1 {
+  font-size: clamp(26px, 7vw, 35px);
+  margin: 0 auto 0 0;
+  letter-spacing: -0.025em;
+  color: #fff4d6;
+  font-weight: 830;
+  -webkit-text-stroke: 0.115em #4e2917;
+  paint-order: stroke fill;
+}
+.island-journal :is(header, footer) button {
+  border: 2px solid #502b18;
+  background: #fff2d6;
+  color: #4e2818;
+  font: inherit;
+  border-radius: 32px;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  padding: 0 14px;
+  box-shadow: 0 3px 0 #5e301e;
+  touch-action: manipulation;
+}
+.island-journal :is(header, footer) button:active {
+  translate: 0 2px;
+  box-shadow: none;
+}
+.island-journal :is(header, footer) button[aria-label]:not(:has(span)) {
+  padding: 0;
+}
+.island-journal :is(header, footer) button:focus-visible {
+  outline: 3px solid #89234d;
+  outline-offset: 3px;
+}
+.island-journal .island-coin {
+  border-radius: 50%;
+  border: 2px solid #be7114;
+  background: #efa315;
+  color: #fff1b1;
+  width: 24px;
+}
+.island-stage {
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.island-journal footer {
+  flex-direction: column;
+  gap: 13px;
+}
+.island-journal nav {
+  width: min(100%, 365px);
+  justify-content: space-between;
+  text-align: center;
+}
+.island-journal small {
+  display: block;
+  color: #83355c;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.island-journal strong {
+  font-size: clamp(16px, 4vw, 20px);
+}
+.island-journal nav button {
+  font: 800 30px / 1 system-ui;
+  padding: 0 0 5px;
+}
+.island-journal .island-go,
+.island-journal .island-zoom {
+  background: #942e61;
+  color: #fff8e6;
+  border-color: #591839;
+  box-shadow:
+    0 3px 0 #591839,
+    inset 0 3px #ffffff30;
+}
+.island-journal .island-go {
+  width: min(90%, 340px);
+  font-size: 22px;
+  min-height: 56px;
+}
+.island-tools {
+  min-height: 44px;
+  justify-content: center;
+}
+.island-journal .island-tools button:first-child:not(.island-zoom):not([aria-pressed]) {
+  min-width: 186px;
+}
+@media (max-width: 370px) {
+  .island-journal {
+    font-size: 14px;
+  }
+  .island-journal :is(header, footer) button {
+    padding: 0 9px;
+  }
+  .island-journal header,
+  .island-journal footer {
+    padding: 0 9px;
+    gap: 7px;
+  }
+  .island-tools {
+    gap: 6px;
+  }
+  .island-journal h1 {
+    font-size: 24px;
+  }
+}
+@media (max-height: 500px) {
+  .island-journal {
+    grid-template-rows: auto 310px auto;
+  }
+}
+.reserve-home.island-layer {
+  display: contents;
+}
+/* Les jetons et la progression, dans le style de l'île (crème, trait brun). */
+.island-sheet {
+  width: min(88vw, 340px);
+  border: 3px solid #502b18;
+  border-radius: 26px;
+  padding: 22px 20px 18px;
+  background: #fff2d6;
+  color: #4e2818;
+  text-align: center;
+  font:
+    700 16px ui-rounded,
+    "Avenir Next",
+    system-ui,
+    sans-serif;
+  box-shadow: 0 5px 0 #5e301e;
+}
+.island-sheet::backdrop {
+  background: #3b1a2c66;
+}
+.island-sheet h2 {
+  margin: 0 0 10px;
+  font-size: 26px;
+}
+.island-sheet p {
+  margin: 0 0 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.island-sheet small {
+  display: block;
+  margin-bottom: 14px;
+  color: #83355c;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.island-sheet .island-coin {
+  display: inline-block;
+  border-radius: 50%;
+  border: 2px solid #be7114;
+  background: #efa315;
+  color: #fff1b1;
+  width: 30px;
+  line-height: 26px;
+}
+.island-sheet button {
+  min-width: 140px;
+  min-height: 48px;
+  border: 2px solid #591839;
+  border-radius: 32px;
+  background: #942e61;
+  color: #fff8e6;
+  font: inherit;
+  font-size: 18px;
+  box-shadow: 0 3px 0 #591839;
+  cursor: pointer;
+}

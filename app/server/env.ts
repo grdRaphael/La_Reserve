@@ -26,6 +26,10 @@ export interface Env {
   PUBLIC_DEMO?: string
   /** Place autorisée dans l'espace photos, en Go (garde-fou des coûts, voir storageGuard.ts). */
   MAX_STORAGE_GB?: string
+  /** Les fichiers de l'app (dist/), pour ceux qui passent d'abord par le Worker. */
+  ASSETS?: Fetcher
+  /** « off » : coupe l'accueil des îles, même pour l'admin (retour en arrière, voir islands.ts). */
+  ISLANDS?: string
 }
 
 export type AppEnv = { Bindings: Env; Variables: AuthVariables }

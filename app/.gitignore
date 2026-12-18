@@ -6,3 +6,6 @@ dev-dist/
 *.tsbuildinfo
 .prod.vars
 .preview.vars
+
+# Illustrations privées (accueil des îles) : jamais dans le dépôt public, envoyées dans R2.
+private/

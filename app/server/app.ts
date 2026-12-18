@@ -3,6 +3,7 @@ import type { HealthResponse } from '../shared/health'
 import type { MeResponse } from '../shared/me'
 import { requireLogin } from './auth'
 import type { AppEnv } from './env'
+import { islandsAllowed } from './islands'
 import { aiRoutes } from './routes/ai'
 import { accountRoutes, authRoutes, inviteRoutes } from './routes/auth'
 import { backupRoutes } from './routes/backup'
@@ -10,6 +11,7 @@ import { clientErrorRoutes } from './routes/clientErrors'
 import { devRoutes } from './routes/dev'
 import { eventRoutes } from './routes/events'
 import { importRoutes } from './routes/import'
+import { islandRoutes } from './routes/islands'
 import { libraryRoutes } from './routes/library'
 import { imageRoutes, photoRoutes } from './routes/photos'
 import { progressRoutes } from './routes/progress'
@@ -67,8 +69,14 @@ export function createApp() {
     const viewer = c.get('viewer')
     const body: MeResponse =
       viewer.kind === 'member'
-        ? { username: viewer.username, canImport: true, isAdmin: viewer.role === 'admin', demo: false }
-        : { username: null, canImport: false, isAdmin: false, demo: true }
+        ? {
+            username: viewer.username,
+            canImport: true,
+            isAdmin: viewer.role === 'admin',
+            demo: false,
+            islands: islandsAllowed(viewer, c.env),
+          }
+        : { username: null, canImport: false, isAdmin: false, demo: true, islands: false }
     return c.json(body, 200, { 'Cache-Control': 'no-store' })
   })
 
@@ -78,6 +86,7 @@ export function createApp() {
   app.route('/tags', tagRoutes)
   app.route('/events', eventRoutes)
   app.route('/progress', progressRoutes)
+  app.route('/islands', islandRoutes)
   app.route('/settings', settingsRoutes)
   app.route('/', backupRoutes)
   app.route('/import', importRoutes)
@@ -97,3 +106,19 @@ export function createApp() {
 }
 
 export const app = createApp()
+
+/**
+ * Le code de l'accueil des îles (dist/assets/prive-*) passe par ici avant d'être servi : le compte
+ * admin le reçoit, les autres un 404 (ou 401 sans connexion). Voir run_worker_first dans wrangler.toml.
+ */
+export function createPrivateAssets() {
+  return new Hono<AppEnv>().use('*', requireLogin()).get('*', async (c) => {
+    if (!islandsAllowed(c.get('viewer'), c.env) || !c.env.ASSETS) return c.notFound()
+    const file = await c.env.ASSETS.fetch(c.req.raw)
+    const res = new Response(file.body, file)
+    res.headers.set('Cache-Control', 'private, max-age=31536000, immutable')
+    return res
+  })
+}
+
+export const privateAssets = createPrivateAssets()

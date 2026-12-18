@@ -7,7 +7,7 @@ import type {
   LibraryPhoto,
   TagsResponse,
 } from '../../../shared/api'
-import { CATEGORIES } from '../../../shared/catalog'
+import { CATEGORIES, type Subject } from '../../../shared/catalog'
 import { apiGet } from '../../lib/api'
 import {
   fetchPhotos,
@@ -63,11 +63,14 @@ export function GalleryScreen({
   onClose,
   onReopen,
   initialTab = 'folders',
+  initialSubject,
 }: {
   onClose: () => void
   /** Retrier une photo : elle repasse en tête du tri. */
   onReopen: (photo: LibraryPhoto) => void
   initialTab?: GalleryTab
+  /** Ouvrir directement le dossier de ce sujet (un animal touché sur l'accueil des îles). */
+  initialSubject?: Subject
 }) {
   const [tab, setTab] = useState<GalleryTab>(initialTab)
   const [group, setGroup] = useState<LibraryGroup>('subject')
@@ -414,6 +417,27 @@ export function GalleryScreen({
     (actions: ViewerAction[], share = false) =>
     (photos: LibraryPhoto[], index: number, grid: ViewerGrid) =>
       openViewer({ photos, index, grid, describe, actions, share })
+
+  // Un animal de l'île mène droit à son dossier, même vide ; « retour » revient à l'île (Codex, 18/12).
+  if (initialSubject) {
+    const color = initialSubject.color
+    return (
+      <main className="gallery gallery-open">
+        <PhotoPanel
+          source={{ status: 'sorted', group: 'subject', key: initialSubject.id }}
+          title={initialSubject.label}
+          eyebrow="Sujet"
+          color={color}
+          ink={inkFor(color)}
+          withChips
+          version={version}
+          onDragClose={onClose}
+          onBack={onClose}
+          onOpenPhoto={onOpenPhoto(keptActions, true)}
+        />
+      </main>
+    )
+  }
 
   const shown = overview ? foldersOf(overview.folders, group, search) : []
   const groupLabel = GROUPS.find((g) => g.id === group)

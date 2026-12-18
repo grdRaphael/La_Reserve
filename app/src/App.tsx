@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { SUBJECTS } from '../shared/catalog'
 import type { MeResponse } from '../shared/me'
 import { ApiError, apiGet } from './lib/api'
 import { autoBackup } from './lib/backupClient'
@@ -12,6 +13,18 @@ import { LightroomScreen } from './screens/LightroomScreen'
 import { LoginScreen } from './screens/LoginScreen'
 import { SortScreen } from './screens/SortScreen'
 import { LibraryScreen } from './screens/wheel/Library'
+
+/**
+ * L'accueil des îles (ticket n°78), chargé seulement pour le compte admin : son code n'est servi
+ * qu'à lui (voir server/islands.ts). S'il ne se charge pas, l'accueil actuel prend le relais.
+ */
+const IslandHome = lazy(() =>
+  import('./screens/islands/prive-iles').catch(() => ({
+    default: ({ onStart, onOpen }: ComponentProps<typeof Home> & { onSubject: (id: string) => void }) => (
+      <Home onStart={onStart} onOpen={onOpen} />
+    ),
+  })),
+)
 
 type Screen = 'home' | 'sort' | 'gallery' | 'trash' | 'wheel' | 'import' | 'lightroom'
 
@@ -67,12 +80,14 @@ export function App() {
   // Sans réseau, on laisse l'app s'ouvrir : chaque écran sait dire qu'il est hors ligne.
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [demo, setDemo] = useState(false)
+  const [islands, setIslands] = useState(false)
   useEffect(() => {
     const out = () => setSignedIn(false)
     window.addEventListener(SIGNED_OUT_EVENT, out)
     apiGet<MeResponse>('/api/me')
       .then((me) => {
         setDemo(me.demo)
+        setIslands(me.islands)
         setSignedIn(true)
       })
       .catch((err: unknown) => setSignedIn(!(err instanceof ApiError && err.status === 401)))
@@ -87,8 +102,8 @@ export function App() {
     return () => clearTimeout(timer)
   }, [signedIn, demo])
 
-  const go = useCallback((target: Screen) => {
-    window.history.pushState(null, '', PATHS[target] + window.location.search)
+  const go = useCallback((target: Screen, subject?: string) => {
+    window.history.pushState(subject ? { subject } : null, '', PATHS[target] + window.location.search)
     depth.current += 1
     setScreen(target)
   }, [])
@@ -107,6 +122,7 @@ export function App() {
     return (
       <GalleryScreen
         initialTab={screen === 'trash' ? 'rejected' : 'folders'}
+        initialSubject={SUBJECTS.find(({ id }) => id === window.history.state?.subject)}
         onClose={back}
         onReopen={(photo) => {
           setPendingReopen(photo)
@@ -117,5 +133,11 @@ export function App() {
   if (screen === 'wheel') return <LibraryScreen onClose={back} />
   if (screen === 'import') return <ImportScreen onClose={back} onStart={() => go('sort')} />
   if (screen === 'lightroom') return <LightroomScreen onClose={back} />
+  if (islands)
+    return (
+      <Suspense fallback={null}>
+        <IslandHome onStart={() => go('sort')} onOpen={go} onSubject={(id) => go('gallery', id)} />
+      </Suspense>
+    )
   return <Home onStart={() => go('sort')} onOpen={go} />
 }

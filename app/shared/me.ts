@@ -8,6 +8,8 @@ export type MeResponse = {
   isAdmin: boolean
   /** Version de démonstration, ouverte aux visiteurs du portfolio, avec des photos d'exemple. */
   demo: boolean
+  /** L'accueil des îles, en essai privé : le compte admin seulement (ticket n°78). */
+  islands: boolean
 }
 
 /** Réponse d'erreur de POST /api/auth/login. */

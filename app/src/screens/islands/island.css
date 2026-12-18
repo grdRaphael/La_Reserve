@@ -1,0 +1,87 @@
+.island-frame {
+  position: relative;
+  width: min(100cqw, 66.665cqh);
+  aspect-ratio: 2 / 3;
+  isolation: isolate;
+}
+.island-frame[data-detail="true"] {
+  width: min(96cqw, 72cqh);
+  aspect-ratio: 3 / 4;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 4px #fff5d5,
+    0 6px 20px #57224333;
+}
+.island-art,
+.island-land {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.island-land {
+  mask-image:
+    linear-gradient(to bottom, transparent, #000 1%, #000 99%, transparent),
+    linear-gradient(to right, transparent, #000 .8%, #000 99.2%, transparent);
+  mask-composite: intersect;
+}
+.island-frame[data-detail="true"] .island-art {
+  width: 224.5614%;
+  height: 252.63158%;
+  left: -14.91228%;
+  top: -68.75%;
+}
+.island-art canvas {
+  position: absolute;
+  left: 10.9375%;
+  top: 28.125%;
+  width: 39.0625%;
+  height: 39.0625%;
+}
+.island-art .island-animal {
+  display: block;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  pointer-events: auto;
+}
+.island-art button.island-animal {
+  cursor: pointer;
+}
+.island-art button.island-animal::after {
+  content: "";
+  position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  width: 100%;
+  height: 100%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.island-animal img {
+  display: block;
+  width: 100%;
+  height: auto;
+  position: relative;
+  filter: saturate(0.93);
+}
+.island-animal:not([data-id="hippopotame"])::before {
+  content: "";
+  position: absolute;
+  background: radial-gradient(ellipse, #66410c69 24%, #6a481133 60%, transparent 71%);
+  left: 6%;
+  width: 91%;
+  height: 18%;
+  bottom: -1%;
+}
+.island-animal[data-id="girafe"]::before {
+  height: 8%;
+  width: 67%;
+  left: 25%;
+}

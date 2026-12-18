@@ -22,7 +22,8 @@
     "db:migrate:prod": "wrangler d1 migrations apply reserve-db --remote",
     "deploy": "HIDE_VERSION=1 npm run build && wrangler deploy",
     "deploy:preview": "npm run build && wrangler deploy --env preview",
-    "account": "tsx scripts/account.ts"
+    "account": "tsx scripts/account.ts",
+    "island-art": "tsx scripts/islandArt.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
