@@ -99,6 +99,7 @@ import { Celebration } from './sort/Celebration'
 import { DevMenu, type TestBurstChoice } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
+import { HangingTag } from './sort/HangingTag'
 import { ChevronRightIcon, CloseIcon, ExpandIcon, GalleryIcon, UndoIcon } from './sort/Icons'
 import { KeysHelp } from './sort/KeysHelp'
 import { Loupe } from './sort/Loupe'
@@ -109,7 +110,6 @@ import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { Tutorial, tutorialDone } from './sort/Tutorial'
-import { UntaggedToast } from './sort/UntaggedToast'
 import { UsageTiles } from './sort/UsageTiles'
 import { WheelEdit } from './sort/WheelEdit'
 import { type WowChoice, WowPicker } from './sort/WowPicker'
@@ -295,7 +295,9 @@ export function SortScreen({
    */
   const [edit, setEdit] = useState<{ grabbed: string | null } | null>(null)
   /** La photo qui vient d'être gardée sans tag, avec ce qui était déjà réglé dessus. */
-  const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft } | null>(null)
+  const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft; fromCenter: boolean } | null>(
+    null,
+  )
   /** Photo rappelée pour être taguée : les cartes se font remarquer. */
   const [calling, setCalling] = useState<string | null>(null)
   /** « Waouh » vers le haut : la photo dont on choisit la suite (Insta, Expo…). */
@@ -693,7 +695,7 @@ export function SortScreen({
         else if (decided) {
           finish(decided)
           if (action === 'love' && loveUp) setPicking(photo)
-          if (!isTagged(decided)) setUntagged({ photo, draft: complete })
+          if (!isTagged(decided)) setUntagged({ photo, draft: complete, fromCenter: heart !== null })
         }
         if (action !== 'later') bumpCombo()
       }, away.ms)
@@ -1589,9 +1591,10 @@ export function SortScreen({
           </p>
         )}
         {untagged && !picking && !celebrations[0] && (
-          <UntaggedToast
+          <HangingTag
             key={untagged.photo.id}
             photo={untagged.photo}
+            fromCenter={untagged.fromCenter}
             onTag={recallUntagged}
             onClose={() => setUntagged(null)}
           />
