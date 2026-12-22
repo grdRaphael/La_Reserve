@@ -19,6 +19,7 @@ import { setHoldTime, useHoldTime } from '../../lib/useHoldTime'
 import { setLoveGesture, useLoveGesture } from '../../lib/useLoveGesture'
 import { useTopColor } from '../../lib/usePageColor'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
+import { setToastStyle, useToastStyle } from '../../lib/useToastStyle'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
 import { BALL_STYLES, BUBBLE_SIZES, FOLDER_STYLES, WHEEL_STYLES } from '../../lib/wheelStyles'
 import { Emoji } from '../../ui/Emoji'
@@ -885,6 +886,7 @@ function AboutGroup() {
  */
 function ExperimentsGroup() {
   const { allowed, flags } = useExperiments()
+  const toastStyle = useToastStyle()
   if (!allowed) return null
   return (
     <Group
@@ -904,6 +906,16 @@ function ExperimentsGroup() {
         label="Tri simplifié"
         detail="Écarter ou Garder, puis toucher le dossier"
         toggle={{ checked: flags.simpleSort, onChange: (on) => setExperiment('simpleSort', on) }}
+      />
+      <Row
+        icon={<PaletteIcon />}
+        tone="violet"
+        label="Message classique"
+        detail="« Gardée sans tag » en toast simple, sans la bulle"
+        toggle={{
+          checked: toastStyle === 'sonner',
+          onChange: (on) => setToastStyle(on ? 'sonner' : 'sileo'),
+        }}
       />
     </Group>
   )

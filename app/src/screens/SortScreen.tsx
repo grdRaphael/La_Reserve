@@ -1,6 +1,8 @@
 import {
   type CSSProperties,
+  lazy,
   type PointerEvent as ReactPointerEvent,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -70,6 +72,7 @@ import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
+import { useToastStyle } from '../lib/useToastStyle'
 import { useWheelConfig } from '../lib/useWheelConfig'
 import { useWheelStyle } from '../lib/useWheelStyle'
 import {
@@ -99,7 +102,6 @@ import { Celebration } from './sort/Celebration'
 import { DevMenu, type TestBurstChoice } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
 import { cardsInHand, HAND_SIZE, Hand } from './sort/Hand'
-import { HangingTag } from './sort/HangingTag'
 import { ChevronRightIcon, CloseIcon, ExpandIcon, GalleryIcon, UndoIcon } from './sort/Icons'
 import { KeysHelp } from './sort/KeysHelp'
 import { Loupe } from './sort/Loupe'
@@ -116,6 +118,9 @@ import { type WowChoice, WowPicker } from './sort/WowPicker'
 import { ZoomView } from './sort/ZoomView'
 import { freeName } from './wheel/BubbleEditor'
 import { type BubbleFields, BubbleSheet } from './wheel/BubbleSheet'
+
+/** Avec les bibliothèques de toasts : chargé à part, pour ne pas retarder le tri. */
+const UntaggedToast = lazy(() => import('./sort/UntaggedToast'))
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
 
@@ -295,9 +300,8 @@ export function SortScreen({
    */
   const [edit, setEdit] = useState<{ grabbed: string | null } | null>(null)
   /** La photo qui vient d'être gardée sans tag, avec ce qui était déjà réglé dessus. */
-  const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft; fromCenter: boolean } | null>(
-    null,
-  )
+  const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft } | null>(null)
+  const toastStyle = useToastStyle()
   /** Photo rappelée pour être taguée : les cartes se font remarquer. */
   const [calling, setCalling] = useState<string | null>(null)
   /** « Waouh » vers le haut : la photo dont on choisit la suite (Insta, Expo…). */
@@ -676,7 +680,6 @@ export function SortScreen({
       launched.current = []
       const verdict: Verdict | null = action === 'reject' || action === 'later' ? null : action
       const decided = verdict ? decide(complete, verdict, categoryOf(complete, subjects)) : null
-      setUntagged(null)
       setCalling(null)
       flying.current = true
       setDragging(false)
@@ -695,8 +698,9 @@ export function SortScreen({
         else if (decided) {
           finish(decided)
           if (action === 'love' && loveUp) setPicking(photo)
-          if (!isTagged(decided)) setUntagged({ photo, draft: complete, fromCenter: heart !== null })
         }
+        // Le toast suit la dernière photo : il se met à jour, ou s'en va.
+        setUntagged(decided && !isTagged(decided) ? { photo, draft: complete } : null)
         if (action !== 'later') bumpCombo()
       }, away.ms)
     },
@@ -1590,15 +1594,6 @@ export function SortScreen({
             ⏳ Elle reviendra plus tard
           </p>
         )}
-        {untagged && !picking && !celebrations[0] && (
-          <HangingTag
-            key={untagged.photo.id}
-            photo={untagged.photo}
-            fromCenter={untagged.fromCenter}
-            onTag={recallUntagged}
-            onClose={() => setUntagged(null)}
-          />
-        )}
         {feedback && (
           <p
             key={feedback.key}
@@ -1747,6 +1742,14 @@ export function SortScreen({
           onReplayTutorial={() => setShowTutorial(true)}
         />
       )}
+      <Suspense>
+        <UntaggedToast
+          photo={untagged && !picking && !celebrations[0] ? untagged.photo : null}
+          look={toastStyle}
+          onTag={recallUntagged}
+          onClose={() => setUntagged(null)}
+        />
+      </Suspense>
       {showTutorial && current && sessionDialog === null && !celebrations[0] && (
         <Tutorial loveUp={loveUp} onClose={() => setShowTutorial(false)} />
       )}

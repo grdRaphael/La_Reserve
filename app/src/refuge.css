@@ -37,6 +37,10 @@
 
   /* L'univers « nuit » (galeries, réglages, visionneuse) : la sélection passe en orchidée. */
   --accent: var(--lr-orchidee);
+  --toast-fill: var(--lr-creme);
+  --toast-ink: var(--lr-chocolat);
+  --toast-accent: var(--lr-framboise);
+  --toast-on-accent: var(--lr-sur-framboise);
   font-family: var(--lr-police);
 }
 
