@@ -5,6 +5,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -107,6 +108,7 @@ import { Loupe } from './sort/Loupe'
 import { AspectChips, type DialControl, PhotoDial } from './sort/PhotoDial'
 import { PhotoTags } from './sort/PhotoTags'
 import { PileSheet } from './sort/PileSheet'
+import { flyBack } from './sort/photoReturn'
 import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
@@ -302,6 +304,8 @@ export function SortScreen({
   const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft } | null>(null)
   /** Photo rappelée pour être taguée : les cartes se font remarquer. */
   const [calling, setCalling] = useState<string | null>(null)
+  /** « Taguer » : la photo en vol, de la bulle jusqu'au paquet. */
+  const [returning, setReturning] = useState<{ photo: PhotoCard; from: DOMRect } | null>(null)
   /** « Waouh » vers le haut : la photo dont on choisit la suite (Insta, Expo…). */
   const [picking, setPicking] = useState<PhotoCard | null>(null)
   /** Les étiquettes en vol : touchées, pas encore collées. */
@@ -374,6 +378,14 @@ export function SortScreen({
       live = false
     }
   }, [current, upcoming])
+
+  const returned = returning !== null && returning.photo.id === current?.id
+  useLayoutEffect(() => {
+    if (!returning || !returned) return
+    const card = stage.current?.querySelector<HTMLElement>('.sort-card.on-top')
+    if (!card) return
+    return flyBack(returning.from, returning.photo, card, () => setReturning(null))
+  }, [returning, returned])
 
   const refuge = useExperiment('refuge')
   usePageColor(refuge ? REFUGE_LILAC : ambientEdgeCss(ambient))
@@ -667,7 +679,7 @@ export function SortScreen({
   const commit = useCallback(
     (action: SwipeAction, release?: { offset: Point; velocity: Point }) => {
       const photo = queue.getState().current
-      if (!draft || !photo || flying.current) return
+      if (!draft || !photo || flying.current || returned) return
       // Une étiquette encore en vol compte déjà.
       const complete = launched.current
         .filter(
@@ -702,7 +714,7 @@ export function SortScreen({
         if (action !== 'later') bumpCombo()
       }, away.ms)
     },
-    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo, loveUp],
+    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo, loveUp, returned],
   )
   // Le cœur se remplit sans que l'écran change : à la fin, il lui faut la décision du moment.
   const commitRef = useRef(commit)
@@ -828,12 +840,14 @@ export function SortScreen({
   )
 
   /** « Taguer » : la photo gardée sans tag revient, avec ce qui était déjà réglé dessus. */
-  const recallUntagged = () => {
+  const recallUntagged = (from: DOMRect | null) => {
     const entry = untagged && history.find((item) => item.photo.id === untagged.photo.id)
     setUntagged(null)
     if (!entry) return
     saveDraft({ draft: untagged.draft })
     setCalling(entry.photo.id)
+    if (from && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      setReturning({ photo: entry.photo, from })
     reopen(entry)
   }
 
@@ -1002,7 +1016,7 @@ export function SortScreen({
    */
   const stageHandlers = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!queue.getState().current || flying.current || wheel) return
+      if (!queue.getState().current || flying.current || returned || wheel) return
       // Seulement sur la photo (retour du 07/12) : un doigt qui rate la règle ne lance rien.
       if (!onTopPhoto(event.clientX, event.clientY)) return
       capturePointer(event)
@@ -1456,6 +1470,11 @@ export function SortScreen({
               <span />
             )}
           </div>
+          {combo.count >= 2 && (
+            <p key={combo.key} className="combo-badge">
+              <Emoji char="🔥" /> Combo ×{combo.count}
+            </p>
+          )}
           {cards.map((photo) => {
             const onTop = photo.id === state.current?.id
             return (
@@ -1463,6 +1482,7 @@ export function SortScreen({
                 key={photo.id}
                 photo={photo}
                 onTop={onTop}
+                away={returned && onTop}
                 onShown={onShown}
                 offset={onTop ? offset : null}
                 dragging={dragging}
@@ -1575,11 +1595,6 @@ export function SortScreen({
           >
             <FullHeart />
             <span>WAOUH</span>
-          </p>
-        )}
-        {combo.count >= 2 && (
-          <p key={combo.key} className="combo-badge">
-            <Emoji char="🔥" /> Combo ×{combo.count}
           </p>
         )}
         {aiNotice && (
@@ -1790,6 +1805,7 @@ export function SortScreen({
 function SortCard({
   photo,
   onTop,
+  away,
   onShown,
   offset,
   dragging,
@@ -1798,6 +1814,8 @@ function SortCard({
 }: {
   photo: PhotoCard
   onTop: boolean
+  /** Encore en vol vers le paquet (photoReturn.ts). */
+  away: boolean
   onShown: (photo: PhotoCard) => void
   /** Décalage pendant un glissement, ou l'envol après une décision. */
   offset: { x: number; y: number } | null
@@ -1831,7 +1849,7 @@ function SortCard({
   }
 
   return (
-    <div className={onTop ? 'sort-card on-top' : 'sort-card behind'} style={style}>
+    <div className={`sort-card ${onTop ? 'on-top' : 'behind'}${away ? ' away' : ''}`} style={style}>
       <img
         ref={ref}
         className="sort-photo"

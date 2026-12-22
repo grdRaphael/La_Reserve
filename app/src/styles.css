@@ -665,8 +665,14 @@ h1 {
   pointer-events: none;
   transition:
     transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    translate 360ms cubic-bezier(0.3, 1.3, 0.5, 1),
+    scale 360ms cubic-bezier(0.3, 1.3, 0.5, 1),
     filter 260ms ease,
     opacity 260ms ease;
+}
+
+.sort-card.away {
+  visibility: hidden;
 }
 
 .sort-card.on-top {
@@ -2106,6 +2112,13 @@ h1 {
   transform: translateX(-50%);
 }
 
+/* Sur le haut de la photo : dans la rangée des compteurs, il passerait sous la bulle (22/12). */
+.combo-badge {
+  top: calc(var(--card-top) + 14px);
+  left: max(14px, (100cqw - var(--card-h) * var(--ratio)) / 2 + 14px);
+  transition: translate 360ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
 @keyframes badge {
   0% {
     opacity: 0;
@@ -2176,6 +2189,10 @@ body [data-sileo-description] {
 }
 
 body [data-sileo-button] {
+  /* C'est un lien : sans ça, un appui long ouvre l'aperçu de l'iPhone au lieu de taguer. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   height: 44px;
   margin: 0;
   padding: 0 18px;
@@ -2186,44 +2203,117 @@ body [data-sileo-button] {
   text-decoration: none;
 }
 
+/* Sinon Sileo le grise au doigt, et il a l'air éteint. */
+body [data-sileo-button]:hover {
+  background: var(--toast-accent);
+}
+
+body [data-sileo-button]:active {
+  scale: 0.93;
+}
+
 /*
- * Le temps de la bulle, la barre du haut lui laisse sa place (retour du 22/12 : à cheval sur les
- * compteurs et la photo, elle n'appartenait à rien). Les compteurs aussi, s'ils sont trop près.
+ * La sortie (retour du 22/12), l'arrivée à l'envers : la bulle se replie dans sa pastille, qui
+ * prend son élan puis se referme. Sileo la retire au bout de 600 ms.
  */
-.sort-top > *,
+body [data-sileo-toast][data-ready="true"][data-exiting="true"] {
+  opacity: 1;
+  transform: none;
+  transition: height 600ms;
+  animation: toast-out 330ms 250ms cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+}
+
+@keyframes toast-out {
+  35% {
+    opacity: 1;
+    transform: scale(1.1, 0.94);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.12, 0.2);
+  }
+}
+
+/*
+ * Le temps de la bulle, les compteurs lui laissent leur place, et elle seule (retours du 22/12).
+ * Ils reviennent l'un après l'autre quand elle se referme.
+ */
 .sort-stats > * {
   transition:
-    opacity 180ms ease,
-    visibility 180ms,
+    opacity 200ms 380ms ease,
+    scale 420ms 380ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    visibility 0s 380ms,
     transform 120ms ease;
 }
 
-body:has([data-sileo-toast]:not([data-exiting="true"])) .sort-top > *,
-body:has(.over-stats [data-sileo-toast]:not([data-exiting="true"])) .sort-stats > * {
-  visibility: hidden;
-  opacity: 0;
+.sort-stats > :nth-child(2) {
+  transition-delay: 440ms, 440ms, 440ms, 0s;
 }
 
-/* Sur ordinateur, la barre est large : seul ce qui est derrière la bulle s'efface. */
+.sort-stats > :nth-child(3) {
+  transition-delay: 500ms, 500ms, 500ms, 0s;
+}
+
+body:has([data-sileo-toast]:not([data-exiting="true"])) .sort-stats > * {
+  visibility: hidden;
+  opacity: 0;
+  scale: 0.7;
+  transition:
+    opacity 140ms ease,
+    scale 140ms ease,
+    visibility 0s 140ms;
+}
+
+/* Photo en hauteur : elle se fait un peu plus petite, au lieu de passer sous la bulle. */
+body:has([data-sileo-toast]:not([data-exiting="true"])) .sort-deck .sort-card {
+  translate: 0 var(--toast-room, 0px);
+  scale: var(--toast-shrink, 1);
+}
+
+body:has([data-sileo-toast]:not([data-exiting="true"])) .combo-badge {
+  translate: 0 calc(var(--toast-room, 0px) * 2);
+}
+
+/* Sur ordinateur, les deux tas sont loin de la bulle : ils restent. */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  body:has([data-sileo-toast]) .sort-top > :not(.version-tag),
-  body:has(.over-stats [data-sileo-toast]) .sort-stats > :not(.sort-remaining) {
+  body:has([data-sileo-toast]) .sort-stats > :not(.sort-remaining) {
     visibility: visible;
     opacity: 1;
+    scale: 1;
   }
+}
+
+/* « Taguer » : la photo en vol, de la bulle jusqu'au paquet (photoReturn.ts). */
+.photo-return {
+  position: fixed;
+  z-index: 55;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.photo-return img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* Photo rappelée pour être taguée : les cartes sautillent l'une après l'autre. */
 .hand.calling .hand-card {
-  animation: hand-call 520ms 420ms cubic-bezier(0.3, 0, 0.4, 1) 2;
+  animation: hand-call 520ms 720ms cubic-bezier(0.3, 0, 0.4, 1) 2;
 }
 
 .hand.calling .hand-card:nth-child(3n + 2) {
-  animation-delay: 500ms;
+  animation-delay: 800ms;
 }
 
 .hand.calling .hand-card:nth-child(3n) {
-  animation-delay: 580ms;
+  animation-delay: 880ms;
 }
 
 @keyframes hand-call {
