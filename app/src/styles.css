@@ -2126,7 +2126,7 @@ h1 {
   }
 }
 
-/* ── Gardée sans tag (22/12) : les toasts de Sileo et de Sonner, à nos couleurs ─ */
+/* ── Gardée sans tag (22/12) : la bulle de Sileo, à nos couleurs ─ */
 
 :root {
   --toast-fill: #fff;
@@ -2167,7 +2167,7 @@ body [data-sileo-description] {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px 14px;
+  padding: 6px 12px 8px;
 }
 
 .toast-text {
@@ -2186,35 +2186,31 @@ body [data-sileo-button] {
   text-decoration: none;
 }
 
-body [data-sonner-toaster] {
-  --normal-bg: var(--toast-fill) !important;
-  --normal-text: var(--toast-ink) !important;
-  --normal-border: transparent !important;
-  --border-radius: 18px !important;
-  font-family: inherit !important;
+/*
+ * Le temps de la bulle, la barre du haut lui laisse sa place (retour du 22/12 : à cheval sur les
+ * compteurs et la photo, elle n'appartenait à rien). Les compteurs aussi, s'ils sont trop près.
+ */
+.sort-top > *,
+.sort-stats > * {
+  transition:
+    opacity 180ms ease,
+    visibility 180ms,
+    transform 120ms ease;
 }
 
-@media (min-width: 601px) {
-  body [data-sonner-toaster] {
-    left: var(--toast-middle) !important;
+body:has([data-sileo-toast]:not([data-exiting="true"])) .sort-top > *,
+body:has(.over-stats [data-sileo-toast]:not([data-exiting="true"])) .sort-stats > * {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Sur ordinateur, la barre est large : seul ce qui est derrière la bulle s'efface. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  body:has([data-sileo-toast]) .sort-top > :not(.version-tag),
+  body:has(.over-stats [data-sileo-toast]) .sort-stats > :not(.sort-remaining) {
+    visibility: visible;
+    opacity: 1;
   }
-}
-
-body [data-sonner-toast] [data-icon] {
-  width: 44px !important;
-  height: 44px !important;
-  margin: 0 6px 0 0 !important;
-}
-
-body [data-sonner-toast] [data-button] {
-  height: 44px !important;
-  padding: 0 16px !important;
-  border-radius: 14px !important;
-  background: var(--toast-accent) !important;
-  color: var(--toast-on-accent) !important;
-  font: inherit !important;
-  font-size: 15px !important;
-  font-weight: 800 !important;
 }
 
 /* Photo rappelée pour être taguée : les cartes sautillent l'une après l'autre. */

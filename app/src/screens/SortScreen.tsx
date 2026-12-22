@@ -72,7 +72,6 @@ import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
 import { useSortSession } from '../lib/useSortSession'
 import { useSubjects } from '../lib/useSubjects'
-import { useToastStyle } from '../lib/useToastStyle'
 import { useWheelConfig } from '../lib/useWheelConfig'
 import { useWheelStyle } from '../lib/useWheelStyle'
 import {
@@ -119,7 +118,7 @@ import { ZoomView } from './sort/ZoomView'
 import { freeName } from './wheel/BubbleEditor'
 import { type BubbleFields, BubbleSheet } from './wheel/BubbleSheet'
 
-/** Avec les bibliothèques de toasts : chargé à part, pour ne pas retarder le tri. */
+/** Avec la bibliothèque de toasts : chargé à part, pour ne pas retarder le tri. */
 const UntaggedToast = lazy(() => import('./sort/UntaggedToast'))
 
 const showMetrics = new URLSearchParams(window.location.search).has('mesures')
@@ -301,7 +300,6 @@ export function SortScreen({
   const [edit, setEdit] = useState<{ grabbed: string | null } | null>(null)
   /** La photo qui vient d'être gardée sans tag, avec ce qui était déjà réglé dessus. */
   const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft } | null>(null)
-  const toastStyle = useToastStyle()
   /** Photo rappelée pour être taguée : les cartes se font remarquer. */
   const [calling, setCalling] = useState<string | null>(null)
   /** « Waouh » vers le haut : la photo dont on choisit la suite (Insta, Expo…). */
@@ -1745,7 +1743,6 @@ export function SortScreen({
       <Suspense>
         <UntaggedToast
           photo={untagged && !picking && !celebrations[0] ? untagged.photo : null}
-          look={toastStyle}
           onTag={recallUntagged}
           onClose={() => setUntagged(null)}
         />
