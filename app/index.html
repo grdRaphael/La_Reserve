@@ -17,6 +17,35 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" href="/icon-192.png" />
     <title>La Réserve</title>
+    <!--
+      Écran blanc après une mise en ligne (vu le 22/12) : ouverte dans les secondes qui suivent,
+      l'app peut garder l'ancienne page, encore servie par Cloudflare, avec les nouveaux fichiers.
+      Cette page demande un script disparu et resterait blanche jusqu'à la version suivante. Ici, on
+      oublie la page gardée et on la redemande au serveur ; les photos gardées ne bougent pas. Avant
+      tout le reste, et sans dépendre de l'app : c'est elle qui manque.
+    -->
+    <script>
+      addEventListener(
+        'error',
+        async (event) => {
+          const file = event.target?.src || event.target?.href
+          if (!file || !new URL(file).pathname.startsWith('/assets/index-') || !navigator.onLine) return
+          // Cinq essais au plus, de plus en plus espacés, puis on laisse une minute de repos.
+          const key = 'reserve:stale-page'
+          const last = JSON.parse(sessionStorage.getItem(key) || '{"tries":0,"at":0}')
+          const tries = Date.now() - last.at < 60000 ? last.tries + 1 : 1
+          if (tries > 5 || window.staleReload) return
+          window.staleReload = true
+          sessionStorage.setItem(key, JSON.stringify({ tries, at: Date.now() }))
+          try {
+            for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister()
+            for (const name of await caches.keys()) if (name.includes('precache')) await caches.delete(name)
+          } catch {}
+          setTimeout(() => location.reload(), (tries - 1) * 2000)
+        },
+        true,
+      )
+    </script>
   </head>
   <body>
     <div class="status-strip" aria-hidden="true"></div>
