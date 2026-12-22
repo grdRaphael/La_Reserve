@@ -15,10 +15,12 @@ import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } 
 import { createTag, fetchSomeBurst, recyclePhotos } from '../lib/api'
 import { type BurstMark, burstMarks } from '../lib/burstMarks'
 import { DisplayMetrics, type DisplayStats } from '../lib/displayMetrics'
+import { DragHaptics } from '../lib/dragHaptics'
 import { REFUGE_LILAC, useExperiment } from '../lib/experiments'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
 import { takePendingReopen } from '../lib/library'
+import { LoveHold } from '../lib/loveHold'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
 import { digitOf, SHORTCUT_STRIP, sortCommand } from '../lib/shortcuts'
@@ -44,9 +46,11 @@ import {
   capturePointer,
   decides,
   type Flight,
+  flightIntoHeart,
   flightOf,
+  inLoveZone,
+  notched,
   type Reach,
-  reachesLove,
   reachFrom,
   readSwipe,
   SWIPE_LOOK,
@@ -167,14 +171,16 @@ type Gesture = {
   samples: { x: number; y: number; t: number }[]
   /** Les distances de « garder » et « Waouh », selon l'écran et l'endroit où le doigt s'est posé. */
   reach: Reach
-  /** « Waouh » est annoncé à l'écran : c'est ce qui compte au lâcher. */
-  loved: boolean
-  /** Le doigt s'arrête sans lever : on relit sa vitesse. */
-  still: ReturnType<typeof setTimeout> | null
+  /** Où la photo est dessinée : elle accroche au cran, le doigt non. */
+  shown: Point
+  /** Le cœur de « Waouh » : il se remplit tant que le doigt reste dans la zone. */
+  hold: LoveHold
+  /** Quand il sera plein, la photo part dans « Waouh » sans attendre le lâcher. */
+  holdTimer: ReturnType<typeof setTimeout> | null
 }
 
-/** Sans nouveau mouvement pendant ce temps, le doigt est arrêté (ms). */
-const STILL_MS = 90
+/** Le grand cœur qui avale la photo, le temps de le voir (ms). */
+const WOW_MS = 1100
 
 /** Au clavier : passe à la case suivante (ou précédente) de l'éventail ouvert ; 0 = la première. */
 function moveWheelFocus(step: number) {
@@ -194,7 +200,7 @@ function moveWheelFocus(step: number) {
  * écran : on pose les sujets avec les cartes de la main (ou un appui long sur la photo),
  * puis on décide d'un glissement ou d'un bouton :
  *
- * ← écarter · → garder · → loin : Waouh · ↑ Expo · ↓ plus tard.
+ * ← écarter · → garder · → et tenir : Waouh · ↑ Expo · ↓ plus tard.
  *
  * Rien n'est enregistré avant la décision ; tout part alors dans la boîte d'envoi, même
  * sans réseau. Les photos arrivent dans l'ordre tiré au hasard à l'import (ticket n°16).
@@ -282,8 +288,11 @@ export function SortScreen({
   /** Glissement en cours : décalage de la photo, en pixels. */
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
-  /** Pendant un glissement : où sont « garder » et « Waouh », et si « Waouh » est atteint. */
-  const [aim, setAim] = useState<{ reach: Reach; loved: boolean } | null>(null)
+  /** Pendant un glissement : les distances, si on tient la photo dans la zone, et le temps qu'il reste. */
+  const [aim, setAim] = useState<{ reach: Reach; holding: boolean; ms: number } | null>(null)
+  /** « Waouh » validé : le cœur plein avale la photo, à cet endroit de l'écran de tri. */
+  const [wow, setWow] = useState<(Point & { key: number }) | null>(null)
+  const [haptics] = useState(() => new DragHaptics())
   /** L'envol de la photo décidée, jusqu'à la suivante. */
   const [flight, setFlight] = useState<Flight | null>(null)
   /** Rangée des sujets de l'appui long : position et bulle sous le doigt. */
@@ -602,7 +611,8 @@ export function SortScreen({
   const celebrateDecision = useCallback(
     (verdict: Verdict | 'reject' | 'later', decided: Draft | null) => {
       if (verdict === 'reject' || verdict === 'later') return
-      vibrate()
+      if (verdict === 'love') haptics.success()
+      else vibrate()
       if ((verdict === 'love' || verdict === 'expo') && decided) {
         // « Waouh » : grand feu d'artifice aux couleurs des sujets (ticket n°26).
         const colors = mixedColors(
@@ -612,11 +622,17 @@ export function SortScreen({
         )
         const category = CATEGORIES.find((c) => c.id === decided.category)
         const card = document.querySelector('.sort-card.on-top') as HTMLElement | null
-        burstFrom(card, colors.length > 0 ? colors : [category?.color ?? '#FF8FAB', '#FF8FAB'], true)
-        cheer(verdict === 'expo' ? '🖼️' : '😍', '#FF8FAB')
+        const heart = document.querySelector<HTMLElement>('.swipe-hint .love-flask')
+        burstFrom(
+          verdict === 'love' ? (heart ?? card) : card,
+          colors.length > 0 ? colors : [category?.color ?? '#FF8FAB', '#FF8FAB'],
+          true,
+        )
+        // « Waouh » a son grand cœur : pas besoin d'un petit mot en plus.
+        if (verdict === 'expo') cheer('🖼️', '#FF8FAB')
       }
     },
-    [subjects, cheer],
+    [subjects, cheer, haptics],
   )
 
   /**
@@ -636,11 +652,17 @@ export function SortScreen({
       if (verdict && !decided) {
         setOffset({ x: 0, y: 0 })
         setAwaitingCategory(verdict)
+        // Le cœur est plein : on le sent, même s'il reste à dire ce qu'on voit.
+        if (verdict === 'love') haptics.success()
         return
       }
       flying.current = true
       setDragging(false)
-      const away = flightOf(action, { width: window.innerWidth, height: window.innerHeight }, release)
+      const heart = action === 'love' ? heartSpot(stage.current, release?.offset ?? { x: 0, y: 0 }) : null
+      if (heart) setWow((previous) => ({ ...heart.at, key: (previous?.key ?? 0) + 1 }))
+      const away = heart
+        ? flightIntoHeart(heart.fromCard)
+        : flightOf(action, { width: window.innerWidth, height: window.innerHeight }, release)
       setFlight(away)
       setOffset({ x: away.x, y: away.y })
       celebrateDecision(verdict ?? (action as 'reject' | 'later'), decided)
@@ -651,7 +673,23 @@ export function SortScreen({
         if (action !== 'later') bumpCombo()
       }, away.ms)
     },
-    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo],
+    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo, haptics],
+  )
+  // Le cœur se remplit sans que l'écran change : à la fin, il lui faut la décision du moment.
+  const commitRef = useRef(commit)
+  commitRef.current = commit
+
+  useEffect(() => {
+    if (!wow) return
+    const timer = window.setTimeout(() => setWow(null), WOW_MS)
+    return () => window.clearTimeout(timer)
+  }, [wow])
+  // L'écran se ferme pendant qu'on tient la photo : rien ne doit partir après coup.
+  useEffect(
+    () => () => {
+      if (gesture.current?.holdTimer) clearTimeout(gesture.current.holdTimer)
+    },
+    [],
   )
 
   /** Un sujet posé ou retiré (carte, appui long ou recherche) : tampon, son, petit mot. */
@@ -906,9 +944,12 @@ export function SortScreen({
         timer: null,
         samples: [{ x: event.clientX, y: event.clientY, t: event.timeStamp }],
         reach: reachFrom(event.clientX, window.innerWidth),
-        loved: false,
-        still: null,
+        shown: { x: 0, y: 0 },
+        hold: new LoveHold(),
+        holdTimer: null,
       }
+      haptics.down(event.clientX)
+      setAim({ reach: started.reach, holding: false, ms: 0 })
       started.timer = setTimeout(() => {
         if (gesture.current !== started || started.mode !== 'pending') return
         started.mode = 'loupe'
@@ -918,6 +959,7 @@ export function SortScreen({
       gesture.current = started
     },
     onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      haptics.moved()
       const started = gesture.current
       if (!started) return
       const dx = event.clientX - started.x
@@ -932,26 +974,38 @@ export function SortScreen({
         setDragging(true)
       }
       if (started.mode === 'swipe') {
-        const aim = (speed: number) => {
-          started.loved = reachesLove(dx, speed, started.reach, started.loved)
-          setAim({ reach: started.reach, loved: started.loved })
+        const shown = { x: notched(dx, started.reach), y: dy }
+        setOffset(shown)
+        const inside = inLoveZone(dx, dy, started.reach, started.hold.inside)
+        if (inside !== started.hold.inside) {
+          const now = performance.now()
+          const ms = inside ? started.hold.enter(now) : started.hold.leave(now)
+          setAim({ reach: started.reach, holding: inside, ms })
+          if (started.holdTimer) clearTimeout(started.holdTimer)
+          started.holdTimer = null
+          if (inside) {
+            haptics.startRamp(ms)
+            started.holdTimer = setTimeout(() => {
+              if (gesture.current !== started) return
+              gesture.current = null
+              setDragging(false)
+              commitRef.current('love', null, { offset: started.shown, velocity: { x: 0, y: 0 } })
+            }, ms)
+          } else haptics.stopRamp()
         }
-        setOffset({ x: dx, y: dy })
-        aim(velocityOf(started.samples).x)
-        if (started.still) clearTimeout(started.still)
-        started.still = setTimeout(() => {
-          if (gesture.current === started) aim(0)
-        }, STILL_MS)
+        started.shown = shown
       }
       // La loupe suit le doigt : on explore la photo en le déplaçant.
       if (started.mode === 'loupe') setLoupe({ x: event.clientX, y: event.clientY })
     },
     onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
+      haptics.up()
       const started = gesture.current
       gesture.current = null
       if (!started) return
       if (started.timer) clearTimeout(started.timer)
-      if (started.still) clearTimeout(started.still)
+      if (started.holdTimer) clearTimeout(started.holdTimer)
+      if (started.hold.inside) haptics.stopRamp()
       if (started.mode === 'loupe') {
         setLoupe(null)
         return
@@ -967,14 +1021,19 @@ export function SortScreen({
         ...started.samples,
         { x: event.clientX, y: event.clientY, t: event.timeStamp },
       ])
-      const reading = readSwipe(released.x, released.y, started.reach, started.loved)
+      const reading = readSwipe(released.x, released.y, started.reach)
       if (reading.action && decides(reading, released, velocity))
-        commit(reading.action, null, { offset: released, velocity })
+        commit(reading.action, null, {
+          offset: { x: notched(released.x, started.reach), y: released.y },
+          velocity,
+        })
       else setOffset({ x: 0, y: 0 })
     },
     onPointerCancel: () => {
       if (gesture.current?.timer) clearTimeout(gesture.current.timer)
-      if (gesture.current?.still) clearTimeout(gesture.current.still)
+      if (gesture.current?.holdTimer) clearTimeout(gesture.current.holdTimer)
+      haptics.up()
+      haptics.stopRamp()
       gesture.current = null
       setDragging(false)
       setLoupe(null)
@@ -1141,7 +1200,7 @@ export function SortScreen({
       recycling.current = false
     })()
   }, [done, endlessOff, queue])
-  const reading = dragging ? readSwipe(offset.x, offset.y, aim?.reach, aim?.loved) : null
+  const reading = dragging ? readSwipe(offset.x, offset.y, aim?.reach) : null
   const look = reading?.action ? SWIPE_LOOK[reading.action] : null
   const stickers: Sticker[] = (draft?.subjects ?? []).flatMap((chosen, index) => {
     const subject = subjects.find((item) => item.id === chosen.id)
@@ -1228,16 +1287,22 @@ export function SortScreen({
 
       <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
-          <p className={`swipe-hint ${reading.action}`} aria-hidden="true">
+          <p
+            className={`swipe-hint ${reading.action}${reading.action === 'keep' && aim?.holding ? ' holding' : ''}`}
+            aria-hidden="true"
+          >
             {look.tiles ? (
               <UsageTiles tiles={look.tiles} />
             ) : (
               <Emoji char={look.emoji} className="swipe-hint-emoji" />
             )}
             <span>{look.label}</span>
-            {/* Le chemin qui reste jusqu'à « Waouh » : il change avec l'écran et la place du doigt. */}
-            {(reading.action === 'keep' || reading.action === 'love') && aim && (
-              <LoveFlask level={offset.x / aim.reach.love} full={reading.action === 'love'} />
+            {/* « Waouh » : le cœur ne se remplit que si on tient la photo dans la zone. */}
+            {reading.action === 'keep' && aim && (
+              <>
+                <LoveFlask state={aim.holding ? 'filling' : 'idle'} ms={aim.ms} />
+                <small className="love-hold-label">{aim.holding ? 'Maintiens…' : ''}</small>
+              </>
             )}
           </p>
         )}
@@ -1246,6 +1311,8 @@ export function SortScreen({
           className={current && draft ? 'sort-deck with-dial' : 'sort-deck'}
           style={{ '--ratio': photoRatio(current) } as CSSProperties}
         >
+          {/* Sous la photo : l'interrupteur invisible qui fait vibrer l'iPhone pendant le geste. */}
+          <div className="haptic-pad" ref={haptics.attach} aria-hidden="true" />
           {/*
             Entre l'en-tête et la photo (retour du 07/12) : les écartées, ce qu'il reste à trier,
             les gardées. Les deux tas s'ouvrent pour revoir ou annuler les photos de la partie.
@@ -1406,6 +1473,12 @@ export function SortScreen({
             }}
           />
         )}
+        {wow && (
+          <p key={wow.key} className="wow-sent" style={{ left: wow.x, top: wow.y }} role="status">
+            <LoveFlask state="full" />
+            <span>WAOUH</span>
+          </p>
+        )}
         {combo.count >= 2 && (
           <p key={combo.key} className="combo-badge">
             <Emoji char="🔥" /> Combo ×{combo.count}
@@ -1523,6 +1596,7 @@ export function SortScreen({
       )}
       {awaitingCategory && (
         <CategorySheet
+          loved={awaitingCategory === 'love'}
           onPick={(category) => {
             const verdict = awaitingCategory
             setAwaitingCategory(null)
@@ -1644,9 +1718,9 @@ function SortCard({
   }, [onTop, onShown, photo])
 
   const style = { '--ratio': photoRatio(photo) } as CSSProperties
-  if (onTop && offset && (offset.x !== 0 || offset.y !== 0)) {
+  if (onTop && offset && (offset.x !== 0 || offset.y !== 0 || flight)) {
     const angle = Math.max(-16, Math.min(16, offset.x / 18))
-    style.transform = `translate(${offset.x}px, ${offset.y}px) rotate(${angle}deg)`
+    style.transform = `translate(${offset.x}px, ${offset.y}px) rotate(${angle}deg) scale(${flight?.scale ?? 1})`
     if (dragging) style.transition = 'none'
     else if (flight) style.transition = `transform ${flight.ms}ms ${flight.ease}`
   }
@@ -1665,6 +1739,24 @@ function SortCard({
       {children}
     </div>
   )
+}
+
+/**
+ * Le cœur qui avale la photo : là où il se remplissait pendant le geste, sinon (clavier, ou
+ * catégorie choisie après coup) au milieu de la photo. `at` se compte dans l'écran de tri,
+ * `fromCard` depuis la place de la photo au repos.
+ */
+function heartSpot(stage: HTMLElement | null, shown: Point): { at: Point; fromCard: Point } | null {
+  const card = stage?.querySelector('.sort-card.on-top')?.getBoundingClientRect()
+  if (!stage || !card) return null
+  const area = stage.getBoundingClientRect()
+  const rest = { x: card.left + card.width / 2 - shown.x, y: card.top + card.height / 2 - shown.y }
+  const flask = stage.querySelector('.swipe-hint .love-flask')?.getBoundingClientRect()
+  const heart = flask ? { x: flask.left + flask.width / 2, y: flask.top + flask.height / 2 } : rest
+  return {
+    at: { x: heart.x - area.left, y: heart.y - area.top },
+    fromCard: { x: heart.x - rest.x, y: heart.y - rest.y },
+  }
 }
 
 /** Marge autour de la photo où un geste compte encore, en pixels (un pouce déborde un peu). */

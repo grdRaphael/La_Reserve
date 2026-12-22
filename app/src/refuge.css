@@ -222,8 +222,7 @@
 
 [data-theme="refuge"] .sort-stats,
 [data-theme="refuge"] .sort-remaining,
-[data-theme="refuge"] .sort-message,
-[data-theme="refuge"] .sort-question {
+[data-theme="refuge"] .sort-message {
   color: var(--lr-chocolat);
 }
 

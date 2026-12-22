@@ -1,8 +1,8 @@
 /**
  * Les glissements de la photo (ticket n°30) : une direction = une décision.
  *
- * ← écarter (corbeille réversible) · → garder (« Belle ») · → loin : coup de cœur
- * (« Waouh ») · ↓ plus tard (la photo reviendra).
+ * ← écarter (corbeille réversible) · → garder (« Belle ») · → et tenir : coup de cœur
+ * (« Waouh », voir loveHold) · ↓ plus tard (la photo reviendra).
  *
  * Vers le haut (retour du 03/12) : la photo part dans les usages. Tout droit = Expo et
  * Insta ; en penchant vers la gauche (↖) = Insta seulement ; vers la droite (↗) = Expo
@@ -15,7 +15,7 @@ export type SwipeAction = 'reject' | 'keep' | 'love' | 'expo' | 'insta' | 'both'
 
 /** Distance (px) à partir de laquelle un glissement relâché décide. */
 export const COMMIT_DISTANCE = 100
-/** Vers la droite, au-delà de cette distance : coup de cœur au lieu de « garder », sur tous les écrans. */
+/** Vers la droite, la zone où tenir la photo pour un coup de cœur commence au plus loin ici. */
 export const LONG_DISTANCE = 210
 /** En dessous, le doigt n'a pas bougé : c'est un tap (ou un appui long). */
 export const TAP_DISTANCE = 8
@@ -43,19 +43,21 @@ export function reachFrom(startX: number, screenWidth: number): Reach {
   return { keep: Math.min(COMMIT_DISTANCE, Math.round(love * KEEP_SHARE)), love }
 }
 
-/** Plus vite (px/ms), on lance la photo pour la garder, sans viser « Waouh ». */
-export const HURRY_SPEED = 1.2
-/** Un doigt qui tremble au seuil ne fait pas clignoter l'annonce. */
+/** Un doigt qui tremble au bord de la zone n'en sort pas. */
 const LOVE_SLACK = 14
 
-/**
- * « Waouh » est-il atteint ? Un geste vif qui dépasse la distance raccourcie reste « garder » :
- * il faut ralentir pour choisir « Waouh », ou aller aussi loin qu'avant.
- */
-export function reachesLove(dx: number, speed: number, reach: Reach, already: boolean): boolean {
-  if (dx >= LONG_DISTANCE) return true
-  if (already) return dx >= reach.love - LOVE_SLACK
-  return dx >= reach.love && speed < HURRY_SPEED
+/** Le doigt est-il dans la zone où tenir la photo la met dans « Waouh » ? */
+export function inLoveZone(dx: number, dy: number, reach: Reach, already: boolean): boolean {
+  if (readSwipe(dx, dy, reach).action !== 'keep') return false
+  return dx >= reach.love - (already ? LOVE_SLACK : 0)
+}
+
+/** Passé le cran, la photo ne suit plus le doigt que d'un quart : on sent qu'elle accroche. */
+const NOTCH_FOLLOW = 0.25
+
+/** Où se dessine la photo pour un doigt à cette distance : avec un cran à l'entrée de la zone. */
+export function notched(dx: number, reach: Reach): number {
+  return dx <= reach.love ? dx : reach.love + (dx - reach.love) * NOTCH_FOLLOW
 }
 
 export type SwipeReading = {
@@ -72,12 +74,7 @@ export const UP_LEAN_DEGREES = 20
 /** Vers le haut, on reste dans la famille « usages » jusqu'à cet angle (au-delà : gauche ou droite). */
 const UP_FAMILY_DEGREES = 55
 
-export function readSwipe(
-  dx: number,
-  dy: number,
-  reach: Reach = FULL_REACH,
-  loved = dx >= reach.love,
-): SwipeReading {
+export function readSwipe(dx: number, dy: number, reach: Reach = FULL_REACH): SwipeReading {
   if (Math.hypot(dx, dy) < TAP_DISTANCE) return { action: null, progress: 0, committed: false }
   // Vers le haut : on regarde l'inclinaison par rapport à la verticale.
   const lean = (Math.atan2(dx, -dy) * 180) / Math.PI
@@ -92,8 +89,8 @@ export function readSwipe(
   }
   const horizontal = Math.abs(dx) >= Math.abs(dy)
   const distance = horizontal ? Math.abs(dx) : Math.abs(dy)
-  const action: SwipeAction = horizontal ? (dx < 0 ? 'reject' : loved ? 'love' : 'keep') : 'later'
-  const commit = action === 'keep' || action === 'love' ? reach.keep : COMMIT_DISTANCE
+  const action: SwipeAction = horizontal ? (dx < 0 ? 'reject' : 'keep') : 'later'
+  const commit = action === 'keep' ? reach.keep : COMMIT_DISTANCE
   return { action, progress: Math.min(1, distance / commit), committed: distance >= commit }
 }
 
@@ -112,7 +109,7 @@ export function decides(reading: SwipeReading, offset: Point, velocity: Point): 
 }
 
 /** L'envol de la photo : où elle va, en combien de temps, et comment elle accélère. */
-export type Flight = Point & { ms: number; ease: string }
+export type Flight = Point & { ms: number; ease: string; scale?: number }
 
 /** Temps de l'envol avant la photo suivante ; une photo lancée vite part plus vite. */
 const FLY_MS = 200
@@ -155,6 +152,11 @@ export function flightOf(
   const slope = Math.min(1, (speed * ms) / distance)
   const ease = `cubic-bezier(0.35, ${(0.35 * slope).toFixed(3)}, 0.7, ${(0.5 + 0.2 * slope).toFixed(3)})`
   return { ...to, ms, ease }
+}
+
+/** « Waouh » : la photo ne s'envole pas, elle est aspirée par le cœur. `to` : du centre de la photo au cœur. */
+export function flightIntoHeart(to: Point): Flight {
+  return { ...to, ms: 340, ease: 'cubic-bezier(0.55, 0, 0.8, 0.35)', scale: 0.04 }
 }
 
 const AXES = { x: ['x', 'y'], y: ['y', 'x'] } as const

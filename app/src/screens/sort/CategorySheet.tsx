@@ -7,15 +7,23 @@ import { Emoji } from '../../ui/Emoji'
  * demande d'un tap. Avec un sujet, elle vient de lui et cette fenêtre ne s'ouvre jamais.
  */
 export function CategorySheet({
+  loved = false,
   onPick,
   onClose,
 }: {
+  /** « Waouh » vient d'être validé : on le redit, il n'est pas perdu. */
+  loved?: boolean
   onPick: (category: CategoryId) => void
   onClose: () => void
 }) {
   return (
     <div className="category-sheet" role="dialog" aria-label="Thème de la photo">
       <div className="category-sheet-panel glass">
+        {loved && (
+          <p className="category-sheet-loved">
+            <Emoji char="😍" /> C'est un Waouh !
+          </p>
+        )}
         <p className="sort-question">Aucun tag : qu'est-ce qu'on voit ?</p>
         <div className="choice-grid">
           {CATEGORIES.map((category, index) => (

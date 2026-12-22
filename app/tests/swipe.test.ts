@@ -3,9 +3,9 @@ import {
   COMMIT_DISTANCE,
   decides,
   flightOf,
-  HURRY_SPEED,
+  inLoveZone,
   LONG_DISTANCE,
-  reachesLove,
+  notched,
   reachFrom,
   readSwipe,
 } from '../src/lib/swipe'
@@ -18,9 +18,9 @@ describe('glissements de la photo (ticket n°30)', () => {
     expect(readSwipe(-10, COMMIT_DISTANCE + 5)).toMatchObject({ action: 'later', committed: true })
   })
 
-  it('vers la droite, plus loin, devient un coup de cœur', () => {
-    expect(readSwipe(LONG_DISTANCE + 1, 0).action).toBe('love')
-    expect(readSwipe(LONG_DISTANCE - 1, 0).action).toBe('keep')
+  it('vers la droite, aussi loin qu’on aille, un geste lâché garde la photo (retour du 22/12)', () => {
+    for (const dx of [COMMIT_DISTANCE, LONG_DISTANCE, LONG_DISTANCE * 3])
+      expect(readSwipe(dx, 0)).toMatchObject({ action: 'keep', committed: true })
   })
 
   it("annonce l'action avant le seuil, sans décider", () => {
@@ -62,19 +62,25 @@ describe('« Waouh » à portée de pouce sur tous les écrans (retour du 16/12)
       }
   })
 
-  it('un geste vif garde la photo, un geste qui ralentit la choisit', () => {
-    const reach = reachFrom(230, 390)
-    expect(reachesLove(reach.love + 5, HURRY_SPEED + 0.5, reach, false)).toBe(false)
-    expect(reachesLove(reach.love + 5, 0.4, reach, false)).toBe(true)
-    // Aussi loin qu'avant : « Waouh », même vite.
-    expect(reachesLove(LONG_DISTANCE, 3, reach, false)).toBe(true)
+  it('la zone de « Waouh » ne tremble pas, mais on peut en ressortir', () => {
+    const reach = reachFrom(100, 390)
+    expect(inLoveZone(reach.love - 8, 0, reach, true)).toBe(true)
+    expect(inLoveZone(reach.love - 8, 0, reach, false)).toBe(false)
+    expect(inLoveZone(reach.love - 30, 0, reach, true)).toBe(false)
   })
 
-  it('ne clignote pas au seuil, mais on peut revenir à « garder »', () => {
+  it('seulement vers la droite : ni vers le haut, ni vers le bas, ni à gauche', () => {
     const reach = reachFrom(100, 390)
-    expect(reachesLove(reach.love - 8, 0, reach, true)).toBe(true)
-    expect(reachesLove(reach.love - 8, 0, reach, false)).toBe(false)
-    expect(reachesLove(reach.love - 30, 0, reach, true)).toBe(false)
+    expect(inLoveZone(reach.love + 5, -30, reach, false)).toBe(true)
+    expect(inLoveZone(reach.love + 5, -300, reach, false)).toBe(false)
+    expect(inLoveZone(reach.love + 5, 300, reach, true)).toBe(false)
+    expect(inLoveZone(-reach.love - 50, 0, reach, false)).toBe(false)
+  })
+
+  it('la photo accroche au cran sans jamais reculer', () => {
+    const reach = reachFrom(100, 390)
+    expect(notched(reach.love - 1, reach)).toBe(reach.love - 1)
+    expect(notched(reach.love + 40, reach)).toBe(reach.love + 10)
   })
 })
 

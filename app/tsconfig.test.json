@@ -29,6 +29,7 @@
     "src/lib/subjectSuggestions.ts",
     "src/lib/quickTags.ts",
     "src/lib/history.ts",
+    "src/lib/loveHold.ts",
     "src/lib/swipe.ts",
     "src/lib/exportData.ts",
     "src/lib/fireworks.ts",

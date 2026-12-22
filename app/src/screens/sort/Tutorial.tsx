@@ -86,6 +86,9 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       </div>
       <ul className="tutorial-tips">
         <li>
+          <Emoji char="😍" /> Un coup de cœur ? Glisse à droite et maintiens : le cœur se remplit.
+        </li>
+        <li>
           <Emoji char="🃏" /> Touche une carte : son tag se colle sur la photo.
         </li>
         <li>
@@ -97,7 +100,7 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       </ul>
       <p className="sr-only">
         Glisse la photo à droite pour la garder, à gauche pour l'écarter, vers le haut pour Expo ou Insta,
-        vers le bas pour plus tard.
+        vers le bas pour plus tard. À droite, maintiens la photo pour la mettre dans Waouh.
       </p>
       <button ref={button} type="button" className="tutorial-go" onClick={close}>
         C'est parti !

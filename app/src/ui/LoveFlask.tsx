@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { type CSSProperties, useId } from 'react'
 
 /** Un cœur de 48 × 44 : le flacon que le liquide remplit. */
 const HEART =
@@ -8,15 +8,14 @@ const HEART =
 const WAVE = 'M0 0Q12 -3 24 0T48 0T72 0T96 0V60H0Z'
 
 /**
- * Sous « GARDER » : un cœur en verre qui se remplit pendant qu'on glisse vers « Waouh »
- * (retour du 18/12, à la place d'une simple barre). Il n'est plein qu'une fois « Waouh » pris.
+ * Le cœur en verre de « Waouh » (retours des 18 et 22/12). Presque vide tant qu'on glisse, il se
+ * remplit pendant qu'on tient la photo dans la zone, et se vide si on en sort. Le niveau est une
+ * transition CSS : elle repart d'elle-même de l'endroit où le liquide se trouve.
  */
-export function LoveFlask({ level, full }: { level: number; full: boolean }) {
+export function LoveFlask({ state, ms = 0 }: { state: 'idle' | 'filling' | 'full'; ms?: number }) {
   const clip = useId()
-  // Jamais plein tant que « Waouh » n'est pas pris : un geste vif garde un cœur presque plein.
-  const love = full ? 1 : Math.min(0.88, Math.max(0, level))
   return (
-    <span className={full ? 'love-flask full' : 'love-flask'}>
+    <span className={`love-flask ${state}`} style={{ '--pour': `${Math.round(ms)}ms` } as CSSProperties}>
       <svg viewBox="0 0 48 44" width="48" height="44" aria-hidden="true">
         <defs>
           <clipPath id={clip}>
@@ -25,8 +24,7 @@ export function LoveFlask({ level, full }: { level: number; full: boolean }) {
         </defs>
         <path d={HEART} className="love-flask-glass" />
         <g clipPath={`url(#${clip})`}>
-          {/* Le niveau suit le doigt : en bas du cœur à 0, un peu au-dessus du haut à 1. */}
-          <g transform={`translate(0 ${(1 - love) * 44 - 4})`}>
+          <g className="love-flask-level">
             <path d={WAVE} className="love-flask-wave back" />
             <path d={WAVE} className="love-flask-wave front" />
             <circle className="love-flask-bubble" cx="15" cy="16" r="1.6" />
