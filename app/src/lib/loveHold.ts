@@ -5,6 +5,18 @@
  * lâcher avant la fin garde la photo, sans « Waouh ».
  */
 
+/**
+ * Le geste du « Waouh », au choix dans les réglages (demande du 22/12) : vers le haut, puis
+ * Insta, Expo ou les deux ; ou à droite en maintenant, et vers le haut pour les usages.
+ */
+export const LOVE_GESTURES = [
+  { id: 'up', label: 'Vers le haut', hint: 'Puis choisir Insta, Expo ou les deux' },
+  { id: 'hold', label: 'À droite, en maintenant', hint: 'Vers le haut : Expo et Insta directement' },
+] as const
+
+export type LoveGesture = (typeof LOVE_GESTURES)[number]['id']
+export const DEFAULT_LOVE_GESTURE: LoveGesture = 'up'
+
 /** Le temps de remplir le cœur, au choix dans les réglages (demande du 22/12). */
 export const HOLD_TIMES = [
   { id: 'quick', label: 'Rapide', ms: 450, hint: 'Un peu moins d’une demi-seconde' },

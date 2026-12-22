@@ -85,6 +85,15 @@ describe('« Waouh » à portée de pouce sur tous les écrans (retour du 16/12)
 })
 
 describe('vers le haut : Expo et Insta (retour du 03/12)', () => {
+  it('« Waouh » vers le haut : toute la famille du haut, même en biais ; les autres ne changent pas', () => {
+    const read = (dx: number, dy: number) => readSwipe(dx, dy, undefined, 'love')
+    for (const dx of [-70, 0, 70]) expect(read(dx, -120)).toMatchObject({ action: 'love', committed: true })
+    expect(read(0, -50)).toMatchObject({ action: 'love', committed: false })
+    expect(read(150, -60).action).toBe('keep')
+    expect(read(-150, -60).action).toBe('reject')
+    expect(read(0, 130).action).toBe('later')
+  })
+
   it('tout droit = les deux, penché à gauche = Insta, penché à droite = Expo', () => {
     expect(readSwipe(0, -130).action).toBe('both')
     expect(readSwipe(-70, -120).action).toBe('insta')

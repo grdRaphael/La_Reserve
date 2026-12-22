@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { outingLabel } from '../server/routes/library'
-import type { LibraryOverviewResponse, LibraryPhotosResponse, SortEvent } from '../shared/api'
+import {
+  type LibraryOverviewResponse,
+  type LibraryPhotosResponse,
+  type SortEvent,
+  UNTAGGED_KEY,
+} from '../shared/api'
 import { createTestApi } from './fake-cloudflare'
 
 let counter = 0
@@ -92,6 +97,29 @@ describe('galerie des photos triées', () => {
     expect(body.photos[0]).toMatchObject({ love: 4, sharpness: 3, tagIds: ['lion'], usages: ['expo'] })
     expect(body.counts).toEqual({ all: 3, wow: 1, sharp: 2, expo: 1, insta: 0 })
     expect(body.nextOffset).toBeNull()
+  })
+
+  it('réunit les photos gardées sans tag dans un dossier, en tête des sujets', async () => {
+    const api = await sample()
+    const before = (await (await api.request('/api/library')).json()) as LibraryOverviewResponse
+    expect(before.folders.some((f) => f.key === UNTAGGED_KEY)).toBe(false)
+
+    await api.json('POST', '/api/events', {
+      events: [
+        event({ type: 'photo.reset', photoId: 'photo-0002' }),
+        event({ type: 'photo.rate', photoId: 'photo-0002', love: 4, sharpness: 3 }),
+        event({ type: 'photo.complete', photoId: 'photo-0002' }),
+      ],
+    })
+    const after = (await (await api.request('/api/library')).json()) as LibraryOverviewResponse
+    expect(after.sorted).toBe(4)
+    expect(after.folders[0]).toMatchObject({ group: 'subject', key: UNTAGGED_KEY, count: 1, wow: 1 })
+    expect(after.folders[0]?.covers).toHaveLength(1)
+    const photos = (await (
+      await api.request(`/api/library/photos?group=subject&key=${UNTAGGED_KEY}`)
+    ).json()) as LibraryPhotosResponse
+    expect(photos.photos.map((p) => p.id)).toEqual(['photo-0002'])
+    expect(photos.counts).toMatchObject({ all: 1, wow: 1 })
   })
 
   it('cumule les puces et pagine', async () => {

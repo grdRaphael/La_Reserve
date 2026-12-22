@@ -8,6 +8,7 @@ import {
   type LibraryPhoto,
   type LibraryPhotosResponse,
   libraryPhotosQuery,
+  UNTAGGED_KEY,
 } from '../../shared/api'
 import type { Usage } from '../../shared/constants'
 import { getDb } from '../db/client'
@@ -40,6 +41,11 @@ type GroupRow = {
 }
 type CoverRow = { grp: string; key: string; thumb_key: string }
 
+/** Ni thème, ni sujet, ni tag libre (même règle que `isTagged` dans l'app). */
+const untaggedPhoto = sql`p.category is null and not exists (
+  select 1 from photo_tag ut join tag t on t.id = ut.tag_id
+  where ut.photo_id = p.id and t.kind in ('subject', 'free'))`
+
 export const libraryRoutes = new Hono<AppEnv>()
 
 /**
@@ -51,7 +57,7 @@ libraryRoutes.get('/', async (c) => {
   if (!secret) return c.json({ error: 'Images not configured' }, 503)
   const db = getDb(c.env.DB)
 
-  const [tags, outings, usages, loves, covers, totals] = await Promise.all([
+  const [tags, outings, usages, loves, untagged, covers, totals] = await Promise.all([
     db.all<GroupRow>(sql`
       select t.id as key, t.label, t.color, t.emoji, t.kind, count(*) as n,
         sum(p.love = 4) as wow, max(pr.level) as level, null as taken_at
@@ -79,6 +85,11 @@ libraryRoutes.get('/', async (c) => {
       from photo p where p.status = 'sorted' and p.love is not null
       group by p.love
       order by p.love desc`),
+    db.all<GroupRow>(sql`
+      select ${UNTAGGED_KEY} as key, 'Sans tag' as label, '#8D99AE' as color, '🏷️' as emoji, null as kind,
+        count(*) as n, sum(p.love = 4) as wow, null as level, null as taken_at
+      from photo p where p.status = 'sorted' and ${untaggedPhoto}
+      having count(*) > 0`),
     db.all<CoverRow>(sql`
       select grp, key, thumb_key from (
         select 'tag' as grp, pt.tag_id as key, p.thumb_key,
@@ -97,6 +108,9 @@ libraryRoutes.get('/', async (c) => {
         select 'love', cast(p.love as text), p.thumb_key,
           row_number() over (partition by p.love order by ${coverOrder})
         from photo p where p.status = 'sorted' and p.love is not null
+        union all
+        select 'untagged', ${UNTAGGED_KEY}, p.thumb_key, row_number() over (order by ${coverOrder})
+        from photo p where p.status = 'sorted' and ${untaggedPhoto}
       ) where rn <= 3`),
     db.all<{ status: string; n: number }>(
       sql`select status, count(*) as n from photo where status in ('sorted', 'rejected') group by status`,
@@ -131,6 +145,8 @@ libraryRoutes.get('/', async (c) => {
   })
 
   const folders = await Promise.all([
+    // En tête : ce qu'il reste à compléter.
+    ...untagged.map((row) => folder('subject', 'untagged', row)),
     ...tags
       .filter((row) => row.kind === 'subject')
       .map((row) => folder('subject', 'tag', row, { level: Number(row.level ?? 0) })),
@@ -184,6 +200,8 @@ function chipCondition(chip: LibraryChip): SQL {
 /** Condition SQL d'un dossier. */
 function folderCondition(group: LibraryGroup | undefined, key: string | undefined): SQL | undefined {
   if (!group || key === undefined) return undefined
+  if (group === 'subject' && key === UNTAGGED_KEY)
+    return sql`${photo.id} in (select p.id from photo p where ${untaggedPhoto})`
   switch (group) {
     case 'subject':
     case 'tag':

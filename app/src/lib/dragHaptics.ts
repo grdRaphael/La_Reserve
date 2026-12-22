@@ -84,6 +84,12 @@ export class DragHaptics {
     buzz(0)
   }
 
+  /** Un seul cran : lâcher maintenant décide. */
+  notch() {
+    buzz(16)
+    this.pulse()
+  }
+
   /** Le cœur est plein. */
   success() {
     this.stop()

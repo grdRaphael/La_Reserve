@@ -1310,6 +1310,21 @@ h1 {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* « Waouh » vers le haut : le cœur attend en haut, au milieu, et la photo monte vers lui. */
+.love-spot.up {
+  top: 118px;
+  right: 0;
+  left: 0;
+  width: max-content;
+  margin: 0 auto;
+  transform: translate(0, -78px) scale(0.5);
+}
+
+.love-spot.up.shown {
+  transform: translate(0, -48px);
+  transition-delay: 0s;
+}
+
 /*
  * « Waouh » validé : le cœur plein avale la photo au bord, saute au milieu, puis s'efface.
  */
@@ -1478,6 +1493,7 @@ h1 {
   }
 
   .love-spot,
+  .love-spot.up,
   .love-spot.shown {
     transform: translate(0, -48px);
   }
@@ -2110,20 +2126,304 @@ h1 {
   }
 }
 
-.category-sheet {
+/* ── Gardée sans tag (22/12) : un petit mot, jamais un barrage ─────── */
+
+.untagged-toast {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 6px 6px 8px;
+  border-radius: 999px;
+  background: rgb(24 16 40 / 0.9);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  transform: translateX(-50%);
+  animation: untagged-drop 420ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+@keyframes untagged-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -24px) scale(0.9);
+  }
+}
+
+.untagged-photo {
+  position: relative;
+  width: 38px;
+  height: 38px;
+}
+
+.untagged-photo img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* L'étiquette vide pend à la photo et se balance, puis se calme. */
+.untagged-photo > :last-child {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  font-size: 20px;
+  line-height: 1;
+  transform-origin: 20% 10%;
+  animation: untagged-swing 1400ms 300ms ease-out both;
+}
+
+@keyframes untagged-swing {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(32deg);
+  }
+  35% {
+    transform: rotate(-24deg);
+  }
+  55% {
+    transform: rotate(14deg);
+  }
+  75% {
+    transform: rotate(-7deg);
+  }
+}
+
+.untagged-toast button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffd45e;
+  color: #2a1c00;
+  font: inherit;
+  font-weight: 800;
+}
+
+.untagged-toast button:active {
+  transform: scale(0.96);
+}
+
+/* Photo rappelée pour être taguée : les cartes sautillent l'une après l'autre. */
+.hand.calling .hand-card {
+  animation: hand-call 520ms 420ms cubic-bezier(0.3, 0, 0.4, 1) 2;
+}
+
+.hand.calling .hand-card:nth-child(3n + 2) {
+  animation-delay: 500ms;
+}
+
+.hand.calling .hand-card:nth-child(3n) {
+  animation-delay: 580ms;
+}
+
+@keyframes hand-call {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -16px;
+  }
+}
+
+/* ── Après un « Waouh » vers le haut : Insta, Expo, ou les deux (22/12) ─ */
+
+.wow-picker {
   position: fixed;
   inset: 0;
   z-index: 22;
   display: grid;
-  align-items: end;
-  padding: 12px 12px max(env(safe-area-inset-bottom), 12px);
-  background: rgb(0 0 0 / 0.45);
+  place-items: center;
+  padding: max(env(safe-area-inset-top), 12px) 16px max(env(safe-area-inset-bottom), 12px);
+  color: #fff;
+  animation: wow-picker-in 200ms ease-out;
 }
 
-.category-sheet-panel {
-  padding: 16px 12px 6px;
-  border-radius: 26px;
-  background: rgb(30 22 60 / 0.75);
+.wow-picker-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: radial-gradient(circle at 50% 38%, rgb(150 30 98 / 0.72), rgb(18 8 30 / 0.86) 72%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.wow-picker-panel {
+  position: relative;
+  display: grid;
+  gap: 20px;
+  justify-items: center;
+  width: min(100%, 400px);
+  outline: none;
+  pointer-events: none;
+}
+
+.wow-picker-panel button {
+  pointer-events: auto;
+}
+
+.wow-picker-photo {
+  position: relative;
+  margin-bottom: 30px;
+  animation: wow-photo-in 460ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.wow-picker-photo img {
+  display: block;
+  width: auto;
+  max-width: min(72vw, 300px);
+  height: 26vh;
+  border: 5px solid #fff;
+  border-radius: 20px;
+  object-fit: cover;
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.45);
+}
+
+.wow-picker-photo .love-flask {
+  --halo: rgb(255 120 190 / 0.55);
+
+  position: absolute;
+  bottom: -46px;
+  left: calc(50% - 53px);
+  animation: wow-heart-in 520ms 120ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.wow-picker h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.wow-picker-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.wow-picker-choices button {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+  justify-items: center;
+  min-height: 132px;
+  padding: 14px 4px 12px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.14);
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  transition:
+    transform 180ms cubic-bezier(0.2, 1.5, 0.4, 1),
+    opacity 160ms ease,
+    background 160ms ease;
+  animation: wow-choice-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+.wow-picker-choices button:nth-child(1) {
+  animation-delay: 180ms;
+}
+
+.wow-picker-choices button:nth-child(2) {
+  animation-delay: 230ms;
+}
+
+.wow-picker-choices button:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+/* « Les deux » : les deux carrés se chevauchent, dans la même largeur. */
+.wow-picker-choices .both .usage-tile + .usage-tile {
+  margin-left: -40px;
+  transform: rotate(8deg);
+}
+
+.wow-picker-choices .both .usage-tile:first-child {
+  transform: rotate(-8deg);
+}
+
+.wow-picker-choices button:active {
+  transform: scale(0.95);
+}
+
+.wow-picker-skip {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: rgb(255 255 255 / 0.88);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* Le choix fait : la case retenue grandit, le reste s'efface. */
+.wow-picker.leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms 100ms ease-in;
+}
+
+.wow-picker.leaving .wow-picker-choices button:not(.chosen) {
+  opacity: 0;
+}
+
+.wow-picker.leaving .wow-picker-choices .chosen {
+  background: rgb(255 255 255 / 0.34);
+  transform: scale(1.12);
+}
+
+@keyframes wow-picker-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* La photo revient d'en haut, là où le cœur l'a avalée. */
+@keyframes wow-photo-in {
+  from {
+    opacity: 0;
+    transform: translateY(-90px) scale(0.3);
+  }
+}
+
+@keyframes wow-heart-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes wow-choice-in {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .untagged-toast,
+  .untagged-photo > :last-child,
+  .hand.calling .hand-card,
+  .wow-picker *,
+  .wow-picker {
+    animation: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

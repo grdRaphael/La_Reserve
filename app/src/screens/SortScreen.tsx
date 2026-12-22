@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { LibraryPhoto, Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { ASPECT_TOOLS, FOCUS_SHARPNESS, FOCUS_TOOL, stopIndex } from '../../shared/aspects'
-import { CATEGORIES, type CategoryId } from '../../shared/catalog'
+import { CATEGORIES } from '../../shared/catalog'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
 import { type Ambient, ambientCss, ambientEdgeCss, ambientOf, DEFAULT_AMBIENT } from '../lib/ambient'
 import { createTag, fetchSomeBurst, recyclePhotos } from '../lib/api'
@@ -23,13 +23,14 @@ import { takePendingReopen } from '../lib/library'
 import { heartHeight, LoveHold } from '../lib/loveHold'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
-import { digitOf, SHORTCUT_STRIP, sortCommand } from '../lib/shortcuts'
+import { SHORTCUT_STRIP, sortCommand } from '../lib/shortcuts'
 import {
   type ChosenSubject,
   categoryOf,
   type Draft,
   decide,
   gesturesForDraft,
+  isTagged,
   LOVE_LEVELS,
   newDraft,
   nextCheer,
@@ -63,6 +64,7 @@ import { useBubbleSize } from '../lib/useBubbleSize'
 import { useDesktop } from '../lib/useDesktop'
 import { useHistory } from '../lib/useHistory'
 import { useHoldTime } from '../lib/useHoldTime'
+import { useLoveGesture } from '../lib/useLoveGesture'
 import { usePageColor, useTopColor } from '../lib/usePageColor'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
@@ -93,7 +95,6 @@ import { GearIcon } from './settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from './settings/SettingsPage'
 import { ArcWheel } from './sort/ArcWheel'
 import { type BurstPicks, BurstSheet } from './sort/BurstSheet'
-import { CategorySheet } from './sort/CategorySheet'
 import { Celebration } from './sort/Celebration'
 import { DevMenu, type TestBurstChoice } from './sort/DevMenu'
 import { Fan } from './sort/Fan'
@@ -108,8 +109,10 @@ import { SessionEnd, SessionStart } from './sort/SessionDialogs'
 import { type Sticker, Stickers } from './sort/Stickers'
 import { SubjectSearch } from './sort/SubjectSearch'
 import { Tutorial, tutorialDone } from './sort/Tutorial'
+import { UntaggedToast } from './sort/UntaggedToast'
 import { UsageTiles } from './sort/UsageTiles'
 import { WheelEdit } from './sort/WheelEdit'
+import { type WowChoice, WowPicker } from './sort/WowPicker'
 import { ZoomView } from './sort/ZoomView'
 import { freeName } from './wheel/BubbleEditor'
 import { type BubbleFields, BubbleSheet } from './wheel/BubbleSheet'
@@ -176,12 +179,16 @@ type Gesture = {
   shown: Point
   /** Le glissement au dernier mouvement (px) : ce qui bouscule le liquide du cœur. */
   pulled: number
+  /** « Waouh » vers le haut : la photo est assez montée. */
+  reached: boolean
   /** Le cœur de « Waouh » : il se remplit tant que le doigt reste dans la zone. */
   hold: LoveHold
   /** Quand il sera plein, la photo part dans « Waouh » sans attendre le lâcher. */
   holdTimer: ReturnType<typeof setTimeout> | null
 }
 
+/** « Waouh » vers le haut : le cœur se remplit d'un coup, dès que la photo est assez montée (ms). */
+const LIFT_FILL_MS = 240
 /** Le grand cœur qui avale la photo, le temps de le voir (ms). */
 const WOW_MS = 1100
 
@@ -203,7 +210,8 @@ function moveWheelFocus(step: number) {
  * écran : on pose les sujets avec les cartes de la main (ou un appui long sur la photo),
  * puis on décide d'un glissement ou d'un bouton :
  *
- * ← écarter · → garder · → et tenir : Waouh · ↑ Expo · ↓ plus tard.
+ * ← écarter · → garder · ↑ Waouh, puis Insta ou Expo · ↓ plus tard. Ou, selon le réglage du
+ * « Waouh » : → et tenir pour Waouh, ↑ pour les usages.
  *
  * Rien n'est enregistré avant la décision ; tout part alors dans la boîte d'envoi, même
  * sans réseau. Les photos arrivent dans l'ordre tiré au hasard à l'import (ticket n°16).
@@ -286,8 +294,14 @@ export function SortScreen({
    * bulle que le doigt de l'appui long tient encore.
    */
   const [edit, setEdit] = useState<{ grabbed: string | null } | null>(null)
-  /** Décision en attente de la catégorie (photo gardée sans aucun sujet). */
-  const [awaitingCategory, setAwaitingCategory] = useState<Verdict | null>(null)
+  /** La photo qui vient d'être gardée sans tag, avec ce qui était déjà réglé dessus. */
+  const [untagged, setUntagged] = useState<{ photo: PhotoCard; draft: Draft } | null>(null)
+  /** Photo rappelée pour être taguée : les cartes se font remarquer. */
+  const [calling, setCalling] = useState<string | null>(null)
+  /** « Waouh » vers le haut : la photo dont on choisit la suite (Insta, Expo…). */
+  const [picking, setPicking] = useState<PhotoCard | null>(null)
+  /** Les étiquettes en vol : touchées, pas encore collées. */
+  const launched = useRef<{ photoId: string; subject: ChosenSubject }[]>([])
   /** Glissement en cours : décalage de la photo, en pixels. */
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
@@ -295,6 +309,8 @@ export function SortScreen({
   const [aim, setAim] = useState<{ reach: Reach; holding: boolean; heartY?: number } | null>(null)
   const flask = useRef<FlaskHandle>(null)
   const holdTime = useHoldTime()
+  /** Le geste du « Waouh » choisi dans les réglages : vers le haut, ou à droite en maintenant. */
+  const loveUp = useLoveGesture() === 'up'
   /** « Waouh » validé : le cœur plein avale la photo, à cet endroit de l'écran de tri. */
   const [wow, setWow] = useState<(Point & { home: number; key: number }) | null>(null)
   const [haptics] = useState(() => new DragHaptics())
@@ -370,7 +386,6 @@ export function SortScreen({
     setZooming(false)
     setOffset({ x: 0, y: 0 })
     setFlight(null)
-    setAwaitingCategory(null)
     flying.current = false
   }
 
@@ -642,29 +657,30 @@ export function SortScreen({
 
   /**
    * Une décision, par glissement, bouton ou clavier. La carte s'envole dans la direction
-   * du geste, puis la photo suivante prend sa place. Une photo gardée sans sujet demande
-   * d'abord sa catégorie.
+   * du geste, puis la photo suivante prend sa place. Sans tag, elle est gardée quand même : un
+   * petit mot propose de la rappeler (demande du 22/12).
    */
   const commit = useCallback(
-    (
-      action: SwipeAction,
-      chosenCategory: CategoryId | null = null,
-      release?: { offset: Point; velocity: Point },
-    ) => {
-      if (!draft || !queue.getState().current || flying.current) return
+    (action: SwipeAction, release?: { offset: Point; velocity: Point }) => {
+      const photo = queue.getState().current
+      if (!draft || !photo || flying.current) return
+      // Une étiquette encore en vol compte déjà.
+      const complete = launched.current
+        .filter(
+          ({ photoId, subject }) =>
+            photoId === draft.photoId && !draft.subjects.some((chosen) => chosen.id === subject.id),
+        )
+        .reduce((filled, { subject }) => toggleSubject(filled, subject), draft)
+      launched.current = []
       const verdict: Verdict | null = action === 'reject' || action === 'later' ? null : action
-      const decided = verdict ? decide(draft, verdict, chosenCategory ?? categoryOf(draft, subjects)) : null
-      if (verdict && !decided) {
-        setOffset({ x: 0, y: 0 })
-        setAwaitingCategory(verdict)
-        // Le cœur est plein : on le sent, même s'il reste à dire ce qu'on voit.
-        if (verdict === 'love') haptics.success()
-        return
-      }
+      const decided = verdict ? decide(complete, verdict, categoryOf(complete, subjects)) : null
+      setUntagged(null)
+      setCalling(null)
       flying.current = true
       setDragging(false)
-      const heart = action === 'love' ? heartSpot(stage.current, release?.offset ?? { x: 0, y: 0 }) : null
-      if (heart) setWow((previous) => ({ ...heart.at, key: (previous?.key ?? 0) + 1 }))
+      const heart =
+        action === 'love' ? heartSpot(stage.current, release?.offset ?? { x: 0, y: 0 }, loveUp) : null
+      if (heart && !loveUp) setWow((previous) => ({ ...heart.at, key: (previous?.key ?? 0) + 1 }))
       const away = heart
         ? flightIntoHeart(heart.fromCard)
         : flightOf(action, { width: window.innerWidth, height: window.innerHeight }, release)
@@ -674,11 +690,15 @@ export function SortScreen({
       setTimeout(() => {
         if (action === 'reject') reject()
         else if (action === 'later') putOff()
-        else if (decided) finish(decided)
+        else if (decided) {
+          finish(decided)
+          if (action === 'love' && loveUp) setPicking(photo)
+          if (!isTagged(decided)) setUntagged({ photo, draft: complete })
+        }
         if (action !== 'later') bumpCombo()
       }, away.ms)
     },
-    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo, haptics],
+    [draft, queue, subjects, celebrateDecision, reject, putOff, finish, bumpCombo, loveUp],
   )
   // Le cœur se remplit sans que l'écran change : à la fin, il lui faut la décision du moment.
   const commitRef = useRef(commit)
@@ -729,6 +749,23 @@ export function SortScreen({
     },
     [draft, cheer, subjects],
   )
+
+  const launch = (subject: SubjectOption, via: ChosenSubject['via'], at: Point) => {
+    if (draft && !flying.current)
+      launched.current.push({ photoId: draft.photoId, subject: { id: subject.id, via, at } })
+  }
+  /** L'étiquette se colle, sauf si sa photo est déjà partie (avec elle). */
+  const land = (subject: SubjectOption, via: ChosenSubject['via'], at: Point) => {
+    const index = launched.current.findIndex(
+      (token) => token.photoId === draft?.photoId && token.subject.id === subject.id,
+    )
+    if (index < 0) return
+    launched.current.splice(index, 1)
+    if (!draft?.subjects.some((chosen) => chosen.id === subject.id)) toggle(subject, via, null, at)
+  }
+  // Le vol dure plus longtemps qu'un affichage : à l'arrivée, il lui faut la fiche du moment.
+  const landRef = useRef(land)
+  landRef.current = land
 
   /** « Autre… » ne trouve pas le sujet : on le crée et on le pose. */
   const createSubject = useCallback(
@@ -785,6 +822,30 @@ export function SortScreen({
     },
     [queue, removeFromHistory, uncount],
   )
+
+  /** « Taguer » : la photo gardée sans tag revient, avec ce qui était déjà réglé dessus. */
+  const recallUntagged = () => {
+    const entry = untagged && history.find((item) => item.photo.id === untagged.photo.id)
+    setUntagged(null)
+    if (!entry) return
+    saveDraft({ draft: untagged.draft })
+    setCalling(entry.photo.id)
+    reopen(entry)
+  }
+
+  /** La suite d'un « Waouh » vers le haut : le choix remplace ce que proposaient les règles. */
+  const chooseUsages = (choice: WowChoice) => {
+    if (!picking) return
+    vibrate()
+    for (const usage of ['expo', 'insta'] as const)
+      record({
+        type: 'photo.usage',
+        photoId: picking.id,
+        usage,
+        enabled: choice === usage || choice === 'both',
+        forced: true,
+      })
+  }
 
   /**
    * Retrier une photo depuis la galerie : si elle est dans l'historique du téléphone, c'est
@@ -951,6 +1012,7 @@ export function SortScreen({
         reach: reachFrom(event.clientX, window.innerWidth),
         shown: { x: 0, y: 0 },
         pulled: 0,
+        reached: false,
         hold: new LoveHold(holdTime.ms),
         holdTimer: null,
       }
@@ -980,9 +1042,16 @@ export function SortScreen({
         setDragging(true)
       }
       if (started.mode === 'swipe') {
-        const shown = { x: notched(dx, started.reach), y: dy }
+        const shown = { x: loveUp ? dx : notched(dx, started.reach), y: dy }
         setOffset(shown)
-        const inside = inLoveZone(dx, dy, started.reach, started.hold.inside)
+        if (loveUp) {
+          // Un cran quand le cœur est atteint : lâcher maintenant, c'est « Waouh ».
+          const reading = readSwipe(dx, dy, started.reach, 'love')
+          const reached = reading.action === 'love' && reading.committed
+          if (reached && !started.reached) haptics.notch()
+          started.reached = reached
+        }
+        const inside = !loveUp && inLoveZone(dx, dy, started.reach, started.hold.inside)
         if (inside !== started.hold.inside) {
           const now = performance.now()
           const ms = inside ? started.hold.enter(now) : started.hold.leave(now)
@@ -1002,12 +1071,12 @@ export function SortScreen({
               if (gesture.current !== started) return
               gesture.current = null
               setDragging(false)
-              commitRef.current('love', null, { offset: started.shown, velocity: { x: 0, y: 0 } })
+              commitRef.current('love', { offset: started.shown, velocity: { x: 0, y: 0 } })
             }, ms)
           } else haptics.stopRamp()
         }
         // La photo qui bouge bouscule le liquide.
-        if (inside) flask.current?.push(dx - started.pulled)
+        if (inside || started.reached) flask.current?.push(dx - started.pulled)
         started.pulled = dx
         started.shown = shown
       }
@@ -1037,10 +1106,10 @@ export function SortScreen({
         ...started.samples,
         { x: event.clientX, y: event.clientY, t: event.timeStamp },
       ])
-      const reading = readSwipe(released.x, released.y, started.reach)
+      const reading = readSwipe(released.x, released.y, started.reach, loveUp ? 'love' : 'usages')
       if (reading.action && decides(reading, released, velocity))
-        commit(reading.action, null, {
-          offset: { x: notched(released.x, started.reach), y: released.y },
+        commit(reading.action, {
+          offset: { x: loveUp ? released.x : notched(released.x, started.reach), y: released.y },
           velocity,
         })
       else setOffset({ x: 0, y: 0 })
@@ -1085,6 +1154,7 @@ export function SortScreen({
     pileSheet !== null ||
     sessionDialog !== null ||
     celebrations.length > 0 ||
+    picking !== null ||
     (showTutorial && current !== null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1126,20 +1196,13 @@ export function SortScreen({
         }
         return
       }
-      if (awaitingCategory) {
-        const digit = digitOf(event)
-        const category = digit === null ? undefined : CATEGORIES[digit - 1]
-        if (category) commit(awaitingCategory, category.id)
-        else if (event.key === 'Escape') setAwaitingCategory(null)
-        return
-      }
       if (!command) return
       // Entrée et Espace trient même si une carte cliquée a gardé le focus : preventDefault
       // empêche alors le navigateur de « recliquer » la carte.
       if (command.type !== 'close') event.preventDefault()
       switch (command.type) {
         case 'swipe':
-          commit(command.action)
+          commit(loveUp && command.action === 'both' ? 'love' : command.action)
           break
         case 'card': {
           const card = hand[command.index]
@@ -1216,9 +1279,12 @@ export function SortScreen({
       recycling.current = false
     })()
   }, [done, endlessOff, queue])
-  const reading = dragging ? readSwipe(offset.x, offset.y, aim?.reach) : null
+  const reading = dragging ? readSwipe(offset.x, offset.y, aim?.reach, loveUp ? 'love' : 'usages') : null
   const holding = dragging && aim?.holding === true
   const look = reading?.action ? SWIPE_LOOK[reading.action] : null
+  /** Vers le haut : le cœur attend en haut, se remplit quand on y est, et avale la photo. */
+  const swallowing = loveUp && flight?.scale !== undefined
+  const lifting = swallowing || (loveUp && reading?.action === 'love')
   const stickers: Sticker[] = (draft?.subjects ?? []).flatMap((chosen, index) => {
     const subject = subjects.find((item) => item.id === chosen.id)
     if (!subject) return []
@@ -1303,7 +1369,7 @@ export function SortScreen({
       </header>
 
       <div className="sort-stage" ref={stage} {...stageHandlers}>
-        {look && reading?.action && (
+        {look && reading?.action && !lifting && (
           <p className={`swipe-hint ${reading.action}${holding ? ' holding' : ''}`} aria-hidden="true">
             {look.tiles ? (
               <UsageTiles tiles={look.tiles} />
@@ -1318,12 +1384,16 @@ export function SortScreen({
           bord droit quand on tient la photo dans la zone. Toujours monté : son liquide est prêt.
         */}
         <div
-          className={holding ? 'love-spot shown' : 'love-spot'}
-          style={{ top: aim?.heartY ?? '40%' }}
+          className={['love-spot', loveUp && 'up', (holding || lifting) && 'shown'].filter(Boolean).join(' ')}
+          style={loveUp ? undefined : { top: aim?.heartY ?? '40%' }}
           aria-hidden="true"
         >
-          <LoveFlask filling={holding} holdMs={holdTime.ms} handle={flask} />
-          <small className="love-hold-label">Maintiens…</small>
+          <LoveFlask
+            filling={loveUp ? swallowing || (lifting && reading?.committed === true) : holding}
+            holdMs={loveUp ? LIFT_FILL_MS : holdTime.ms}
+            handle={flask}
+          />
+          <small className="love-hold-label">{loveUp ? 'Waouh !' : 'Maintiens…'}</small>
         </div>
         {/* La règle photo juste sous la photo : le paquet lui garde sa place (retour du 07/12). */}
         <div
@@ -1518,6 +1588,14 @@ export function SortScreen({
             ⏳ Elle reviendra plus tard
           </p>
         )}
+        {untagged && !picking && !celebrations[0] && (
+          <UntaggedToast
+            key={untagged.photo.id}
+            photo={untagged.photo}
+            onTag={recallUntagged}
+            onClose={() => setUntagged(null)}
+          />
+        )}
         {feedback && (
           <p
             key={feedback.key}
@@ -1561,6 +1639,9 @@ export function SortScreen({
             aiMode === 'auto' && current && ai?.confident ? { id: ai.confident, key: current.id } : null
           }
           layout={desktop ? 'grid' : 'fan'}
+          calling={calling !== null && calling === current?.id && draft !== null && !isTagged(draft)}
+          onLaunch={launch}
+          onLand={(subject, via, at) => landRef.current(subject, via, at)}
           onToggle={toggle}
         />
       </footer>
@@ -1618,15 +1699,12 @@ export function SortScreen({
           onClose={() => setSearching(false)}
         />
       )}
-      {awaitingCategory && (
-        <CategorySheet
-          loved={awaitingCategory === 'love'}
-          onPick={(category) => {
-            const verdict = awaitingCategory
-            setAwaitingCategory(null)
-            commit(verdict, category)
-          }}
-          onClose={() => setAwaitingCategory(null)}
+      {picking && (
+        <WowPicker
+          key={picking.id}
+          photo={picking}
+          onChoose={chooseUsages}
+          onClose={() => setPicking(null)}
         />
       )}
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}
@@ -1667,7 +1745,7 @@ export function SortScreen({
         />
       )}
       {showTutorial && current && sessionDialog === null && !celebrations[0] && (
-        <Tutorial onClose={() => setShowTutorial(false)} />
+        <Tutorial loveUp={loveUp} onClose={() => setShowTutorial(false)} />
       )}
       {sessionDialog === 'start' && !celebrations[0] && (
         <SessionStart
@@ -1680,7 +1758,7 @@ export function SortScreen({
           onClose={onClose}
         />
       )}
-      {sessionDialog === 'end' && session && !celebrations[0] && (
+      {sessionDialog === 'end' && session && !celebrations[0] && !picking && (
         <SessionEnd
           session={session}
           tokens={tokens}
@@ -1689,7 +1767,7 @@ export function SortScreen({
           onHome={onClose}
         />
       )}
-      {celebrations[0] && (
+      {celebrations[0] && !picking && (
         <Celebration
           key={celebrations.length}
           milestone={celebrations[0]}
@@ -1773,13 +1851,14 @@ function SortCard({
 function heartSpot(
   stage: HTMLElement | null,
   shown: Point,
+  up: boolean,
 ): { at: Point & { home: number }; fromCard: Point } | null {
   const card = stage?.querySelector('.sort-card.on-top')?.getBoundingClientRect()
   if (!stage || !card) return null
   const area = stage.getBoundingClientRect()
   const rest = { x: card.left + card.width / 2 - shown.x, y: card.top + card.height / 2 - shown.y }
   // La place du cœur dans la mise en page, pas à l'écran : il peut être encore en train de surgir.
-  const spot = stage.querySelector<HTMLElement>('.love-spot.shown')
+  const spot = stage.querySelector<HTMLElement>(up ? '.love-spot' : '.love-spot.shown')
   const heart = spot
     ? { x: area.left + spot.offsetLeft + spot.offsetWidth / 2, y: area.top + spot.offsetTop }
     : rest

@@ -243,6 +243,9 @@ export type ProgressResponse = {
 export const LIBRARY_GROUPS = ['subject', 'outing', 'tag', 'usage', 'love'] as const
 export type LibraryGroup = (typeof LIBRARY_GROUPS)[number]
 
+/** Le dossier des photos gardées dont rien ne dit ce qu'on y voit, parmi les sujets (22/12). */
+export const UNTAGGED_KEY = 'sans-tag'
+
 /** Filtres rapides d'un dossier (puces), cumulables. */
 export const LIBRARY_CHIPS = ['wow', 'expo', 'insta', 'sharp'] as const
 export type LibraryChip = (typeof LIBRARY_CHIPS)[number]

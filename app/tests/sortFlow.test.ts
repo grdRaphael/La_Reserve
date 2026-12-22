@@ -6,6 +6,7 @@ import {
   type Draft,
   decide,
   gesturesForDraft,
+  isTagged,
   LOVE_LEVELS,
   newDraft,
   nextCheer,
@@ -35,8 +36,21 @@ describe('le tri d’une photo', () => {
     expect(decide({ ...draft, sharpness: 1 }, 'keep', 'animals')?.sharpness).toBe(1)
   })
 
-  it('sans sujet ni catégorie, la décision attend la catégorie', () => {
-    expect(decide(newDraft('p1'), 'keep', null)).toBeNull()
+  it('sans tag, la photo est gardée quand même, sans thème', () => {
+    const decided = decide(newDraft('p1'), 'keep', null)
+    expect(decided).toMatchObject({ category: null, love: 3 })
+    expect(isTagged(decided)).toBe(false)
+    const types = gesturesForDraft(decided).map((gesture) => gesture.type)
+    expect(types).not.toContain('photo.categorize')
+    expect(types.at(-1)).toBe('photo.complete')
+  })
+
+  it('un sujet, un thème ou un tag libre suffit à dire ce qu’on voit ; un défaut, non', () => {
+    const draft = newDraft('p1')
+    expect(isTagged({ ...draft, category: 'details' })).toBe(true)
+    expect(isTagged(toggleSubject(draft, { id: 'lion', via: 'suggestion' }))).toBe(true)
+    expect(isTagged({ ...draft, quickTags: [{ id: 'a', kind: 'free' }] })).toBe(true)
+    expect(isTagged({ ...draft, quickTags: [{ id: 'b', kind: 'defect' }] })).toBe(false)
   })
 
   it('vers le haut : Expo, Insta ou les deux, quel que soit ce que diraient les règles', () => {

@@ -1,6 +1,6 @@
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { Milestone } from '../../../shared/api'
-import { CATEGORIES, type CategoryId } from '../../../shared/catalog'
+import { CATEGORIES } from '../../../shared/catalog'
 import { aiFor, requestAi, useAiStore } from '../../lib/aiStore'
 import { createTag } from '../../lib/api'
 import { REFUGE_LILAC, useExperiment } from '../../lib/experiments'
@@ -24,7 +24,6 @@ import { useSubjects } from '../../lib/useSubjects'
 import { Emoji } from '../../ui/Emoji'
 import { GearIcon } from '../settings/SettingsIcons'
 import { SettingsPage, type SettingsTarget } from '../settings/SettingsPage'
-import { CategorySheet } from '../sort/CategorySheet'
 import { Celebration } from '../sort/Celebration'
 import { SubjectSearch } from '../sort/SubjectSearch'
 import { ZoomView } from '../sort/ZoomView'
@@ -73,7 +72,6 @@ export default function SimpleSortScreen({
   const [drag, setDrag] = useState(0)
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
-  const [awaitingCategory, setAwaitingCategory] = useState<string | null>(null)
   const [zooming, setZooming] = useState(false)
   const [settings, setSettings] = useState(false)
   const [notice, setNotice] = useState('')
@@ -135,20 +133,16 @@ export default function SimpleSortScreen({
     setNotice('Photo écartée')
   }, [queue, addToHistory, countInSession])
 
-  /** Range la photo gardée dans un dossier (la catégorie vient du dossier, sinon on la demande). */
+  /** Range la photo gardée dans un dossier (le thème vient du dossier). */
   const file = useCallback(
-    (subjectId: string, chosenCategory?: CategoryId) => {
+    (subjectId: string) => {
       const photo = queue.getState().current
       if (!photo) return
       const draft = {
         ...newDraft(photo.id, photo),
         subjects: [{ id: subjectId, via: 'suggestion' as const }],
       }
-      const decided = decide(draft, loved ? 'love' : 'keep', chosenCategory ?? categoryOf(draft, subjects))
-      if (!decided) {
-        setAwaitingCategory(subjectId)
-        return
-      }
+      const decided = decide(draft, loved ? 'love' : 'keep', categoryOf(draft, subjects))
       for (const item of gesturesForDraft(decided)) record(item)
       remember([subjectId], photo.burstId)
       const subject = subjects.find((s) => s.id === subjectId)
@@ -228,7 +222,7 @@ export default function SimpleSortScreen({
   // Clavier (ordinateur) : ← écarter, → garder, Échap revient en arrière.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (searching || awaitingCategory || zooming || settings || celebrations[0]) return
+      if (searching || zooming || settings || celebrations[0]) return
       if (event.key === 'ArrowLeft') void slide(-1)
       else if (event.key === 'ArrowRight') void slide(1)
       else if (event.key === 'Escape') {
@@ -238,7 +232,7 @@ export default function SimpleSortScreen({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searching, awaitingCategory, zooming, settings, celebrations, keeping, slide, undo, onClose])
+  }, [searching, zooming, settings, celebrations, keeping, slide, undo, onClose])
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (keeping || busy || !event.isPrimary) return
@@ -441,16 +435,6 @@ export default function SimpleSortScreen({
           }}
           onCreate={createSubject}
           onClose={() => setSearching(false)}
-        />
-      )}
-      {awaitingCategory && (
-        <CategorySheet
-          onPick={(category) => {
-            const subjectId = awaitingCategory
-            setAwaitingCategory(null)
-            file(subjectId, category)
-          }}
-          onClose={() => setAwaitingCategory(null)}
         />
       )}
       {zooming && current && <ZoomView photo={current} onClose={() => setZooming(false)} />}

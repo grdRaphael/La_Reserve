@@ -3,6 +3,7 @@
  *
  * ← écarter (corbeille réversible) · → garder (« Belle ») · → et tenir : coup de cœur
  * (« Waouh », voir loveHold) · ↓ plus tard (la photo reviendra).
+ * Selon le réglage, le coup de cœur est plutôt vers le haut (`up`), et les usages se choisissent après.
  *
  * Vers le haut (retour du 03/12) : la photo part dans les usages. Tout droit = Expo et
  * Insta ; en penchant vers la gauche (↖) = Insta seulement ; vers la droite (↗) = Expo
@@ -74,13 +75,19 @@ export const UP_LEAN_DEGREES = 20
 /** Vers le haut, on reste dans la famille « usages » jusqu'à cet angle (au-delà : gauche ou droite). */
 const UP_FAMILY_DEGREES = 55
 
-export function readSwipe(dx: number, dy: number, reach: Reach = FULL_REACH): SwipeReading {
+export function readSwipe(
+  dx: number,
+  dy: number,
+  reach: Reach = FULL_REACH,
+  up: 'usages' | 'love' = 'usages',
+): SwipeReading {
   if (Math.hypot(dx, dy) < TAP_DISTANCE) return { action: null, progress: 0, committed: false }
   // Vers le haut : on regarde l'inclinaison par rapport à la verticale.
   const lean = (Math.atan2(dx, -dy) * 180) / Math.PI
   if (dy < 0 && Math.abs(lean) <= UP_FAMILY_DEGREES) {
     const distance = Math.hypot(dx, dy)
-    const action: SwipeAction = lean <= -UP_LEAN_DEGREES ? 'insta' : lean >= UP_LEAN_DEGREES ? 'expo' : 'both'
+    const usage = lean <= -UP_LEAN_DEGREES ? 'insta' : lean >= UP_LEAN_DEGREES ? 'expo' : 'both'
+    const action: SwipeAction = up === 'love' ? 'love' : usage
     return {
       action,
       progress: Math.min(1, distance / COMMIT_DISTANCE),

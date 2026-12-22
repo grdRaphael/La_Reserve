@@ -109,6 +109,9 @@ export function Hand({
   shinyId = null,
   autoPlay = null,
   layout = 'fan',
+  calling = false,
+  onLaunch,
+  onLand,
   onToggle,
 }: {
   cards: SubjectOption[]
@@ -126,6 +129,12 @@ export function Hand({
    * grille droite dans la colonne de droite, chaque carte avec son numéro de touche.
    */
   layout?: 'fan' | 'grid'
+  /** Une photo revient pour être taguée : les cartes sautillent pour se faire voir. */
+  calling?: boolean
+  /** L'étiquette s'envole : elle compte déjà, même si la photo part avant qu'elle ne se colle. */
+  onLaunch: (subject: SubjectOption, via: ChosenSubject['via'], at: Point) => void
+  /** Elle se colle. */
+  onLand: (subject: SubjectOption, via: ChosenSubject['via'], at: Point) => void
   onToggle: (
     subject: SubjectOption,
     via: ChosenSubject['via'],
@@ -233,7 +242,8 @@ export function Hand({
       .timeline()
       .to(element, { scaleY: 0.9, scaleX: 1.06, duration: seconds(0.08), ease: 'power2.out' })
       .to(element, { scaleY: 1, scaleX: 1, duration: seconds(0.5), ease: 'elastic.out(1.2, 0.4)' })
-    launchToken(subject, from, target, () => onToggle(subject, via, null, at))
+    onLaunch(subject, via, at)
+    launchToken(subject, from, target, () => onLand(subject, via, at))
   }
 
   /** Touchée : l'étiquette part se coller à la prochaine place libre ; déjà jouée : on la reprend. */
@@ -353,14 +363,15 @@ export function Hand({
       release.y <= photo.bottom
     if (onPhoto) {
       // Lâchée sur la photo : l'étiquette se colle exactement là.
-      launchToken(subject, release, release, () =>
-        onToggle(subject, 'suggestion', null, toPercent(release, photo)),
-      )
+      const at = toPercent(release, photo)
+      onLaunch(subject, 'suggestion', at)
+      launchToken(subject, release, release, () => onLand(subject, 'suggestion', at))
       return
     }
     const velocity = velocityOf(current.samples)
     if (!isThrow(current.startY - release.y, velocity)) return
     const at = landing(release, velocity, photo)
+    onLaunch(subject, 'suggestion', at)
     launchToken(
       subject,
       release,
@@ -373,7 +384,9 @@ export function Hand({
     // Les gestes sur les cartes ne doivent jamais faire glisser la photo.
     <div
       ref={container}
-      className={['hand', floating && 'floating', grid && 'grid'].filter(Boolean).join(' ')}
+      className={['hand', floating && 'floating', grid && 'grid', calling && 'calling']
+        .filter(Boolean)
+        .join(' ')}
       style={
         {
           '--card-w': `${size.width}px`,

@@ -8,7 +8,7 @@ import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson, lastFullDownload } from '../../lib/backupClient'
 import { setExperiment, useExperiments } from '../../lib/experiments'
 import { offsiteDue } from '../../lib/exportData'
-import { HOLD_TIMES } from '../../lib/loveHold'
+import { HOLD_TIMES, LOVE_GESTURES } from '../../lib/loveHold'
 import { createInvite, createResetLink, fetchAccounts, signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
@@ -16,6 +16,7 @@ import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
 import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
 import { setFolderStyle, useFolderStyle } from '../../lib/useFolderStyle'
 import { setHoldTime, useHoldTime } from '../../lib/useHoldTime'
+import { setLoveGesture, useLoveGesture } from '../../lib/useLoveGesture'
 import { useTopColor } from '../../lib/usePageColor'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
@@ -70,7 +71,7 @@ const PAGE_TITLES: Record<Page, string> = {
   'ball-style': 'Aspect des bulles',
   'folder-style': 'Aspect des dossiers',
   'bubble-size': 'Taille des bulles',
-  'love-hold': 'Maintien du Waouh',
+  'love-hold': 'Geste du Waouh',
 }
 
 /**
@@ -149,7 +150,7 @@ export function SettingsPage({
         ) : page === 'bubble-size' ? (
           <BubbleSizePage />
         ) : (
-          <LoveHoldPage />
+          <LoveGesturePage />
         )}
       </div>
     </div>
@@ -175,7 +176,7 @@ function RootPage({
   const { quota } = useAiStore()
   const { tools, sound } = usePhotoTools()
   const floating = useFloatingIcons()
-  const holdTime = useHoldTime()
+  const loveGesture = useLoveGesture()
   const [replayed, setReplayed] = useState(false)
   const styleLabel = WHEEL_STYLES.find((entry) => entry.id === style)?.label ?? ''
   const paused = quota?.state === 'paused'
@@ -225,12 +226,12 @@ function RootPage({
         />
       </Group>
 
-      <Group title="Waouh" footer="Glisse la photo à droite et maintiens-la : le cœur se remplit.">
+      <Group title="Waouh" footer="Vers le haut, ou à droite en maintenant la photo.">
         <Row
           icon={<HeartIcon />}
           tone="red"
-          label="Temps à maintenir"
-          value={holdTime.label}
+          label="Geste"
+          value={loveGesture === 'up' ? 'Vers le haut' : 'En maintenant'}
           chevron
           onClick={() => onPage('love-hold')}
         />
@@ -449,8 +450,38 @@ function BubbleSizePage() {
   )
 }
 
-/** Le temps à tenir pour « Waouh » (demande du 22/12), avec un cœur pour l'essayer sur place. */
-function LoveHoldPage() {
+/** Le geste du « Waouh » (demande du 22/12) et, s'il faut maintenir, le temps à tenir. */
+function LoveGesturePage() {
+  const gesture = useLoveGesture()
+  return (
+    <>
+      <Group
+        footer={
+          gesture === 'up'
+            ? 'Glisse la photo vers le haut : elle part dans Waouh, puis tu choisis où la montrer.'
+            : 'Glisse la photo à droite et maintiens-la : le cœur se remplit. Vers le haut, elle part dans Expo et Insta ; en biais, dans Insta (à gauche) ou Expo (à droite) seulement.'
+        }
+        radio="Geste du Waouh"
+      >
+        {LOVE_GESTURES.map((entry) => (
+          <Row
+            key={entry.id}
+            icon={<HeartIcon />}
+            tone="red"
+            label={entry.label}
+            detail={entry.hint}
+            checked={entry.id === gesture}
+            onClick={() => setLoveGesture(entry.id)}
+          />
+        ))}
+      </Group>
+      {gesture === 'hold' && <HoldTimeChoice />}
+    </>
+  )
+}
+
+/** Le temps à tenir (demande du 22/12), avec un cœur pour l'essayer sur place. */
+function HoldTimeChoice() {
   const time = useHoldTime()
   const [state, setState] = useState<'idle' | 'holding' | 'done'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

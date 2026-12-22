@@ -175,8 +175,7 @@ export class Phone {
       ...newDraft(photo.id, photo),
       subjects: subjectIds.map((id) => ({ id, via: 'search' as const })),
     }
-    const decided = decide(draft, loved ? 'love' : 'keep', categoryOf(draft, [...SUBJECTS]) ?? 'landscapes')
-    if (!decided) return
+    const decided = decide(draft, loved ? 'love' : 'keep', categoryOf(draft, [...SUBJECTS]))
     for (const gesture of gesturesForDraft(decided)) this.record(gesture)
     this.finish(photo, { rejected: false, love: decided.love, subjectIds }, mates)
   }

@@ -58,7 +58,7 @@
 [data-theme="refuge"]
   :is(
     .subject-search,
-    .category-sheet,
+    .wow-picker,
     .create-sheet,
     .history-sheet,
     .burst-sheet,
@@ -79,7 +79,7 @@
   .glass-round:not(
     :is(
         .subject-search,
-        .category-sheet,
+        .wow-picker,
         .create-sheet,
         .history-sheet,
         .burst-sheet,
@@ -98,7 +98,7 @@
   .glass:not(
     :is(
         .subject-search,
-        .category-sheet,
+        .wow-picker,
         .create-sheet,
         .history-sheet,
         .burst-sheet,
@@ -126,7 +126,7 @@
     :disabled,
     :is(
         .subject-search,
-        .category-sheet,
+        .wow-picker,
         .create-sheet,
         .history-sheet,
         .burst-sheet,

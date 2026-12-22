@@ -145,16 +145,21 @@ export function categoryOf(
   return null
 }
 
+/** La photo dit-elle ce qu'on y voit : un thème, un sujet ou un tag libre ? */
+export function isTagged(draft: Draft): boolean {
+  return (
+    draft.category !== null || draft.subjects.length > 0 || draft.quickTags.some((tag) => tag.kind === 'free')
+  )
+}
+
 /**
- * La photo telle qu'elle sera enregistrée, ou null s'il manque la catégorie (aucun sujet :
- * on la demande alors d'un tap).
+ * La photo telle qu'elle sera enregistrée. Sans tag, elle est gardée quand même (22/12) : elle
+ * ira dans le dossier « Sans tag » de la galerie, à compléter plus tard.
  */
-export function decide(draft: Draft, verdict: Verdict, category: CategoryId | null): Draft | null {
-  const chosen = draft.category ?? category
-  if (!chosen) return null
+export function decide(draft: Draft, verdict: Verdict, category: CategoryId | null): Draft {
   return {
     ...draft,
-    category: chosen,
+    category: draft.category ?? category,
     love: VERDICT_LOVE[verdict],
     sharpness: draft.sharpness ?? DEFAULT_SHARPNESS,
     usageOverrides: { ...draft.usageOverrides, ...VERDICT_USAGES[verdict] },

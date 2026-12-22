@@ -39,7 +39,7 @@ export function markTutorialDone(key: string = TUTORIAL_KEY) {
  * disparaît pour de bon. Il remplace la ligne d'aide qui restait sous la photo.
  * Un seul écran plutôt qu'une suite de bulles : https://www.nngroup.com/articles/mobile-instructional-overlay/
  */
-export function Tutorial({ onClose }: { onClose: () => void }) {
+export function Tutorial({ loveUp, onClose }: { loveUp: boolean; onClose: () => void }) {
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => button.current?.focus(), [])
   // Le voile de .tutorial : rgb(14 8 36 / 0.82).
@@ -67,7 +67,15 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       </h2>
       <div className="tutorial-stage" aria-hidden="true">
         <span className="tutorial-dir up">
-          <Emoji char="🖼️" /> Expo / Insta
+          {loveUp ? (
+            <>
+              <Emoji char="😍" /> Waouh
+            </>
+          ) : (
+            <>
+              <Emoji char="🖼️" /> Expo / Insta
+            </>
+          )}
         </span>
         <span className="tutorial-dir left">
           <Emoji char="🗑️" /> Écarter
@@ -86,7 +94,10 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       </div>
       <ul className="tutorial-tips">
         <li>
-          <Emoji char="😍" /> Un coup de cœur ? Glisse à droite et maintiens : le cœur se remplit.
+          <Emoji char="😍" />{' '}
+          {loveUp
+            ? 'Un coup de cœur ? Glisse vers le haut, puis choisis Insta, Expo ou les deux.'
+            : 'Un coup de cœur ? Glisse à droite et maintiens : le cœur se remplit.'}
         </li>
         <li>
           <Emoji char="🃏" /> Touche une carte : son tag se colle sur la photo.
@@ -99,8 +110,9 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
         </li>
       </ul>
       <p className="sr-only">
-        Glisse la photo à droite pour la garder, à gauche pour l'écarter, vers le haut pour Expo ou Insta,
-        vers le bas pour plus tard. À droite, maintiens la photo pour la mettre dans Waouh.
+        {loveUp
+          ? "Glisse la photo à droite pour la garder, à gauche pour l'écarter, vers le haut pour la mettre dans Waouh, vers le bas pour plus tard."
+          : "Glisse la photo à droite pour la garder, à gauche pour l'écarter, vers le haut pour Expo ou Insta, vers le bas pour plus tard. À droite, maintiens la photo pour la mettre dans Waouh."}
       </p>
       <button ref={button} type="button" className="tutorial-go" onClick={close}>
         C'est parti !
