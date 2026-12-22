@@ -7,16 +7,20 @@ import { Emoji } from '../../ui/Emoji'
 
 /** Le temps de le lire et de le toucher (ms). */
 const STAY = 6000
-/** La bulle ouverte, la marge que Sileo laisse autour, et l'air à garder avec ses voisins (px). */
+/** La bulle ouverte, et la marge que Sileo laisse autour (px). */
 const BUBBLE = 98
 const MARGIN = 12
-const AIR = 6
+/** Le moins d'air entre les blocs (px) : Apple conseille environ 12 autour d'un élément à fond. */
+const AIR = 16
+/** L'air déjà là entre le bas du paquet et les cartes (px, voir --gap dans styles.css). */
+const ABOVE_HAND = 12
 
 /**
  * Photo gardée sans tag (demandes du 22/12) : la bulle de Sileo prend la place des compteurs, qui
- * s'effacent le temps du message (styles.css) ; la barre du haut ne bouge pas. Si la place manque,
- * la photo se fait un peu plus petite plutôt que d'être recouverte. Une autre photo sans tag met à
- * jour la même bulle.
+ * s'effacent le temps du message (styles.css) ; la barre du haut ne bouge pas. Plus haute qu'eux,
+ * elle pousse la photo et la règle vers le bas, pour garder le même écart partout : barre et bulle,
+ * bulle et photo, règle et cartes. Si la place manque, la photo se fait un peu plus petite. Une
+ * autre photo sans tag met à jour la même bulle.
  */
 export default function UntaggedToast({
   photo,
@@ -40,17 +44,23 @@ export default function UntaggedToast({
     const measure = () => {
       const bar = document.querySelector('.sort-top > *')?.getBoundingClientRect()
       const deck = document.querySelector('.sort-deck')?.getBoundingClientRect()
-      const stats = document.querySelector('.sort-stats')?.getBoundingClientRect()
       const card = document.querySelector<HTMLElement>('.sort-card.on-top')
-      if (!bar || !deck || !stats) return
-      // Dans la mise en page : la photo peut être déjà rapetissée.
-      const cardTop = card ? deck.top + card.offsetTop : Number.POSITIVE_INFINITY
-      const centred = stats.top + stats.height / 2 - BUBBLE / 2
-      const top = Math.max(bar.bottom + AIR, Math.min(centred, cardTop - AIR - BUBBLE))
-      const missing = Math.max(0, top + BUBBLE + AIR - cardTop)
+      if (!bar || !deck || !card) return
+      // Dans la mise en page, sans les déplacements en cours. Sous la photo : la règle et son air.
+      const cardTop = deck.top + card.offsetTop
+      const height = card.offsetHeight
+      const dial = Number.parseFloat(getComputedStyle(card).getPropertyValue('--dial-body')) || 0
+      const free = deck.bottom + ABOVE_HAND - bar.bottom - BUBBLE - height - dial
+      const gap = Math.max(AIR, free / 3)
+      const missing = Math.max(0, 3 * gap - free)
+      const top = bar.bottom + gap
+      const down = top + BUBBLE + gap - cardTop
       const page = document.documentElement.style
-      page.setProperty('--toast-room', `${missing / 2}px`)
-      page.setProperty('--toast-shrink', String(card ? 1 - missing / card.offsetHeight : 1))
+      page.setProperty('--toast-photo-top', `${down}px`)
+      page.setProperty('--toast-photo-middle', `${down - missing / 2}px`)
+      page.setProperty('--toast-photo-bottom', `${down - missing}px`)
+      page.setProperty('--toast-photo-side', `${((missing / height) * card.offsetWidth) / 2}px`)
+      page.setProperty('--toast-shrink', String(1 - missing / height))
       setSpot({ top: top - MARGIN, middle: deck.left + deck.width / 2 })
     }
     measure()
