@@ -1,37 +1,110 @@
-import { type CSSProperties, useId } from 'react'
+import { memo, type Ref, useEffect, useId, useImperativeHandle, useRef } from 'react'
+import { DRAIN_MS } from '../lib/loveHold'
+import SloshGauge, { type SloshHandle } from '../vendor/react-bits/SloshGauge'
 
-/** Un cœur de 48 × 44 : le flacon que le liquide remplit. */
+/** Le cœur, dessiné sur 48 × 44. */
 const HEART =
   'M24 42C9 31 2 23 2 13.5 2 6.5 7.5 2 13.5 2 18 2 21.5 4.5 24 8.5 26.5 4.5 30 2 34.5 2 40.5 2 46 6.5 46 13.5 46 23 39 31 24 42Z'
+const SCALE = 2.2
+const WIDTH = Math.round(48 * SCALE)
+const HEIGHT = Math.round(44 * SCALE)
+/** Le même, à sa taille à l'écran : la forme du flacon de liquide. */
+const SHAPE = `path("${HEART.replace(/[\d.]+/g, (value) => (Number(value) * SCALE).toFixed(1))}")`
 
-/** Deux vagues de 48 de large, côte à côte : en glissant de 48, la boucle ne se voit pas. */
-const WAVE = 'M0 0Q12 -3 24 0T48 0T72 0T96 0V60H0Z'
+/** Le liquide a de l'élan, donc un léger retard : on vise un peu plus haut pour finir plein à l'heure. */
+const LEAD_MS = 70
+
+export type FlaskHandle = {
+  /** La photo bouge (px, positif vers la droite) : le liquide penche de l'autre côté. */
+  push: (dx: number) => void
+}
 
 /**
- * Le cœur en verre de « Waouh » (retours des 18 et 22/12). Presque vide tant qu'on glisse, il se
- * remplit pendant qu'on tient la photo dans la zone, et se vide si on en sort. Le niveau est une
- * transition CSS : elle repart d'elle-même de l'endroit où le liquide se trouve.
+ * Le cœur en verre de « Waouh » (retours des 18 et 22/12). Il se remplit pendant qu'on tient la
+ * photo dans la zone, aux mêmes vitesses que `LoveHold`, et se vide si on en sort. Le liquide est
+ * la « Slosh Gauge » de React Bits : il ballotte quand il monte et quand la photo bouge.
  */
-export function LoveFlask({ state, ms = 0 }: { state: 'idle' | 'filling' | 'full'; ms?: number }) {
-  const clip = useId()
+export const LoveFlask = memo(function LoveFlask({
+  filling,
+  holdMs,
+  handle,
+}: {
+  filling: boolean
+  /** Le temps de le remplir en entier. */
+  holdMs: number
+  handle?: Ref<FlaskHandle>
+}) {
+  const liquid = useRef<SloshHandle>(null)
+  const level = useRef(0)
+
+  useImperativeHandle(handle, () => ({
+    push: (dx) => liquid.current?.nudge(Math.max(-9, Math.min(9, dx * 0.4))),
+  }))
+
+  useEffect(() => {
+    let frame = 0
+    let last = performance.now()
+    const step = (now: number) => {
+      const elapsed = Math.max(0, now - last)
+      last = now
+      level.current += filling ? elapsed / holdMs : -elapsed / DRAIN_MS
+      level.current = Math.min(1, Math.max(0, level.current))
+      const lead = filling ? LEAD_MS / holdMs : 0
+      liquid.current?.level(100 * Math.min(1, level.current + lead))
+      if (filling ? level.current < 1 : level.current > 0) frame = requestAnimationFrame(step)
+    }
+    if (filling || level.current > 0) frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [filling, holdMs])
+
   return (
-    <span className={`love-flask ${state}`} style={{ '--pour': `${Math.round(ms)}ms` } as CSSProperties}>
-      <svg viewBox="0 0 48 44" width="48" height="44" aria-hidden="true">
+    <HeartGlass>
+      <SloshGauge
+        handle={liquid}
+        defaultValue={0}
+        width={WIDTH}
+        height={HEIGHT}
+        radius={0}
+        ticks={0}
+        showValue={false}
+        glassColor="transparent"
+        liquidColor="#ff78be"
+        tilt={0.5}
+        viscosity={0.3}
+      />
+    </HeartGlass>
+  )
+})
+
+/** Le cœur plein qui avale la photo, une fois « Waouh » validé. */
+export function FullHeart() {
+  return (
+    <HeartGlass full>
+      <span className="love-flask-full" />
+    </HeartGlass>
+  )
+}
+
+function HeartGlass({ full, children }: { full?: boolean; children: React.ReactNode }) {
+  const shade = useId()
+  return (
+    <span
+      className={full ? 'love-flask full' : 'love-flask'}
+      style={{ width: WIDTH, height: HEIGHT }}
+      aria-hidden="true"
+    >
+      <span className="love-flask-liquid" style={{ clipPath: SHAPE }}>
+        {children}
+      </span>
+      <svg viewBox="0 0 48 44" width={WIDTH} height={HEIGHT} aria-hidden="true">
         <defs>
-          <clipPath id={clip}>
-            <path d={HEART} />
-          </clipPath>
+          <linearGradient id={shade} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.28" />
+            <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
+            <stop offset="1" stopColor="#8e1d5c" stopOpacity="0.35" />
+          </linearGradient>
         </defs>
-        <path d={HEART} className="love-flask-glass" />
-        <g clipPath={`url(#${clip})`}>
-          <g className="love-flask-level">
-            <path d={WAVE} className="love-flask-wave back" />
-            <path d={WAVE} className="love-flask-wave front" />
-            <circle className="love-flask-bubble" cx="15" cy="16" r="1.6" />
-            <circle className="love-flask-bubble" cx="29" cy="22" r="1.2" />
-            <circle className="love-flask-bubble" cx="22" cy="12" r="1" />
-          </g>
-        </g>
+        <path d={HEART} fill={`url(#${shade})`} />
         <path d="M9 9.5C10.5 7 13 6 15.5 6.4" className="love-flask-shine" />
         <path d={HEART} className="love-flask-rim" />
       </svg>

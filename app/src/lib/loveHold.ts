@@ -5,8 +5,16 @@
  * lâcher avant la fin garde la photo, sans « Waouh ».
  */
 
-/** Le temps de remplir le cœur (ms) : assez pour le vouloir, trop peu pour attendre. */
-export const HOLD_MS = 450
+/** Le temps de remplir le cœur, au choix dans les réglages (demande du 22/12). */
+export const HOLD_TIMES = [
+  { id: 'quick', label: 'Rapide', ms: 450, hint: 'Un peu moins d’une demi-seconde' },
+  { id: 'normal', label: 'Normal', ms: 700, hint: 'Un peu plus d’une demi-seconde' },
+  { id: 'slow', label: 'Lent', ms: 1100, hint: 'Environ une seconde' },
+] as const
+
+export type HoldTimeId = (typeof HOLD_TIMES)[number]['id']
+export const DEFAULT_HOLD_TIME: HoldTimeId = 'normal'
+
 /** Il se vide plus vite qu'il ne se remplit. */
 export const DRAIN_MS = 220
 
@@ -26,22 +34,40 @@ export function rampPattern(ms: number): number[] {
   return pattern
 }
 
+/** L'écart entre le doigt et le centre du cœur (px), pour que le pouce ne le cache jamais. */
+const THUMB_GAP = 130
+/** Au plus haut, le cœur entier reste sous l'en-tête. */
+const HEART_TOP = 80
+
+/**
+ * À quelle hauteur apparaît le cœur, au bord droit : un peu au-dessus du milieu, ou plus haut si
+ * le doigt est là, ou en dessous si le doigt est tout en haut.
+ */
+export function heartHeight(fingerY: number, height: number): number {
+  const rest = height * 0.4
+  if (Math.abs(rest - fingerY) >= THUMB_GAP) return rest
+  const above = fingerY - THUMB_GAP
+  return above >= HEART_TOP ? above : fingerY + THUMB_GAP
+}
+
 export class LoveHold {
   private level = 0
   private at = 0
   inside = false
 
+  constructor(private readonly holdMs: number) {}
+
   /** Le niveau du cœur, de 0 à 1. */
   levelAt(now: number): number {
     const elapsed = now - this.at
-    const level = this.level + (this.inside ? elapsed / HOLD_MS : -elapsed / DRAIN_MS)
+    const level = this.level + (this.inside ? elapsed / this.holdMs : -elapsed / DRAIN_MS)
     return Math.min(1, Math.max(0, level))
   }
 
   /** Le doigt entre dans la zone : renvoie le temps qu'il reste à tenir (ms). */
   enter(now: number): number {
     this.settle(now, true)
-    return (1 - this.level) * HOLD_MS
+    return (1 - this.level) * this.holdMs
   }
 
   /** Le doigt en sort : renvoie le temps que le cœur met à se vider (ms). */

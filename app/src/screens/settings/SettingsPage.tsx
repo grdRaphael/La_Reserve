@@ -8,17 +8,20 @@ import { apiGet } from '../../lib/api'
 import { exportCsv, exportJson, lastFullDownload } from '../../lib/backupClient'
 import { setExperiment, useExperiments } from '../../lib/experiments'
 import { offsiteDue } from '../../lib/exportData'
+import { HOLD_TIMES } from '../../lib/loveHold'
 import { createInvite, createResetLink, fetchAccounts, signOut } from '../../lib/signIn'
 import { setAiMode, useAiMode } from '../../lib/useAiMode'
 import { setBallStyle, useBallStyle } from '../../lib/useBallStyle'
 import { setBubbleSize, useBubbleSize } from '../../lib/useBubbleSize'
 import { setFloatingIcons, useFloatingIcons } from '../../lib/useFloatingIcons'
 import { setFolderStyle, useFolderStyle } from '../../lib/useFolderStyle'
+import { setHoldTime, useHoldTime } from '../../lib/useHoldTime'
 import { useTopColor } from '../../lib/usePageColor'
 import { setDialSound, togglePhotoTool, usePhotoTools } from '../../lib/usePhotoTools'
 import { setWheelStyle, useWheelStyle } from '../../lib/useWheelStyle'
 import { BALL_STYLES, BUBBLE_SIZES, FOLDER_STYLES, WHEEL_STYLES } from '../../lib/wheelStyles'
 import { Emoji } from '../../ui/Emoji'
+import { LoveFlask } from '../../ui/LoveFlask'
 import { FolderDeco } from '../sort/FolderDeco'
 import { TOOL_ICONS } from '../sort/PhotoDial'
 import { resetTutorial } from '../sort/Tutorial'
@@ -38,6 +41,7 @@ import {
   DownloadIcon,
   FolderIcon,
   HandIcon,
+  HeartIcon,
   HelpIcon,
   LogoutIcon,
   PaletteIcon,
@@ -58,7 +62,7 @@ export type SettingsTarget = 'wheel' | 'gallery' | 'trash' | 'import' | 'lightro
 /** Les couleurs des pastilles d'icônes, une par famille de réglages, comme dans Réglages. */
 export type Tone = 'amber' | 'blue' | 'violet' | 'green' | 'red' | 'teal' | 'gray'
 
-type Page = 'root' | 'wheel-style' | 'ball-style' | 'folder-style' | 'bubble-size'
+type Page = 'root' | 'wheel-style' | 'ball-style' | 'folder-style' | 'bubble-size' | 'love-hold'
 
 const PAGE_TITLES: Record<Page, string> = {
   root: 'Réglages',
@@ -66,6 +70,7 @@ const PAGE_TITLES: Record<Page, string> = {
   'ball-style': 'Aspect des bulles',
   'folder-style': 'Aspect des dossiers',
   'bubble-size': 'Taille des bulles',
+  'love-hold': 'Maintien du Waouh',
 }
 
 /**
@@ -141,8 +146,10 @@ export function SettingsPage({
           <BallStylePage />
         ) : page === 'folder-style' ? (
           <FolderStylePage />
-        ) : (
+        ) : page === 'bubble-size' ? (
           <BubbleSizePage />
+        ) : (
+          <LoveHoldPage />
         )}
       </div>
     </div>
@@ -168,6 +175,7 @@ function RootPage({
   const { quota } = useAiStore()
   const { tools, sound } = usePhotoTools()
   const floating = useFloatingIcons()
+  const holdTime = useHoldTime()
   const [replayed, setReplayed] = useState(false)
   const styleLabel = WHEEL_STYLES.find((entry) => entry.id === style)?.label ?? ''
   const paused = quota?.state === 'paused'
@@ -214,6 +222,17 @@ function RootPage({
           label="Dossiers et tags"
           chevron
           onClick={() => onOpen('wheel')}
+        />
+      </Group>
+
+      <Group title="Waouh" footer="Glisse la photo à droite et maintiens-la : le cœur se remplit.">
+        <Row
+          icon={<HeartIcon />}
+          tone="red"
+          label="Temps à maintenir"
+          value={holdTime.label}
+          chevron
+          onClick={() => onPage('love-hold')}
         />
       </Group>
 
@@ -427,6 +446,69 @@ function BubbleSizePage() {
         />
       ))}
     </Group>
+  )
+}
+
+/** Le temps à tenir pour « Waouh » (demande du 22/12), avec un cœur pour l'essayer sur place. */
+function LoveHoldPage() {
+  const time = useHoldTime()
+  const [state, setState] = useState<'idle' | 'holding' | 'done'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const press = () => {
+    clearTimeout(timer.current)
+    setState('holding')
+    timer.current = setTimeout(() => setState('done'), time.ms)
+  }
+  const release = () => {
+    clearTimeout(timer.current)
+    setState('idle')
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`hold-try is-${state}`}
+        onPointerDown={press}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onPointerLeave={release}
+        onKeyDown={(event) => {
+          if (event.key === ' ' && !event.repeat) press()
+        }}
+        onKeyUp={release}
+        onBlur={release}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <LoveFlask filling={state !== 'idle'} holdMs={time.ms} />
+        <span role="status">
+          {state === 'done'
+            ? 'Waouh !'
+            : state === 'holding'
+              ? 'Maintiens…'
+              : 'Maintiens le cœur pour essayer'}
+        </span>
+      </button>
+      <Group
+        footer="Si tu lâches avant que le cœur soit plein, la photo est gardée, sans Waouh."
+        radio="Temps à maintenir pour un Waouh"
+      >
+        {HOLD_TIMES.map((entry) => (
+          <Row
+            key={entry.id}
+            icon={<HeartIcon />}
+            tone="red"
+            label={entry.label}
+            detail={entry.hint}
+            checked={entry.id === time.id}
+            onClick={() => setHoldTime(entry.id)}
+          />
+        ))}
+      </Group>
+    </>
   )
 }
 

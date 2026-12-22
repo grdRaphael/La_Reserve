@@ -20,7 +20,7 @@ import { REFUGE_LILAC, useExperiment } from '../lib/experiments'
 import { burstFrom, mixedColors, spring } from '../lib/fireworks'
 import type { HistoryEntry } from '../lib/history'
 import { takePendingReopen } from '../lib/library'
-import { LoveHold } from '../lib/loveHold'
+import { heartHeight, LoveHold } from '../lib/loveHold'
 import { rankQuickTags } from '../lib/quickTags'
 import { isActive, isFinished } from '../lib/session'
 import { digitOf, SHORTCUT_STRIP, sortCommand } from '../lib/shortcuts'
@@ -62,6 +62,7 @@ import { useAiMode } from '../lib/useAiMode'
 import { useBubbleSize } from '../lib/useBubbleSize'
 import { useDesktop } from '../lib/useDesktop'
 import { useHistory } from '../lib/useHistory'
+import { useHoldTime } from '../lib/useHoldTime'
 import { usePageColor, useTopColor } from '../lib/usePageColor'
 import { usePhotoQueue } from '../lib/usePhotoQueue'
 import { usePhotoTools } from '../lib/usePhotoTools'
@@ -85,7 +86,7 @@ import {
 import { caseKey } from '../lib/wheelEdit'
 import { ringLayout, type WheelStyleId } from '../lib/wheelStyles'
 import { Emoji } from '../ui/Emoji'
-import { LoveFlask } from '../ui/LoveFlask'
+import { type FlaskHandle, FullHeart, LoveFlask } from '../ui/LoveFlask'
 import { VersionTag } from '../ui/VersionTag'
 import { GalleryScreen } from './gallery/GalleryScreen'
 import { GearIcon } from './settings/SettingsIcons'
@@ -173,6 +174,8 @@ type Gesture = {
   reach: Reach
   /** Où la photo est dessinée : elle accroche au cran, le doigt non. */
   shown: Point
+  /** Le glissement au dernier mouvement (px) : ce qui bouscule le liquide du cœur. */
+  pulled: number
   /** Le cœur de « Waouh » : il se remplit tant que le doigt reste dans la zone. */
   hold: LoveHold
   /** Quand il sera plein, la photo part dans « Waouh » sans attendre le lâcher. */
@@ -288,10 +291,12 @@ export function SortScreen({
   /** Glissement en cours : décalage de la photo, en pixels. */
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
-  /** Pendant un glissement : les distances, si on tient la photo dans la zone, et le temps qu'il reste. */
-  const [aim, setAim] = useState<{ reach: Reach; holding: boolean; ms: number } | null>(null)
+  /** Pendant un glissement : les distances, si on tient la photo dans la zone, et où montrer le cœur. */
+  const [aim, setAim] = useState<{ reach: Reach; holding: boolean; heartY?: number } | null>(null)
+  const flask = useRef<FlaskHandle>(null)
+  const holdTime = useHoldTime()
   /** « Waouh » validé : le cœur plein avale la photo, à cet endroit de l'écran de tri. */
-  const [wow, setWow] = useState<(Point & { key: number }) | null>(null)
+  const [wow, setWow] = useState<(Point & { home: number; key: number }) | null>(null)
   const [haptics] = useState(() => new DragHaptics())
   /** L'envol de la photo décidée, jusqu'à la suivante. */
   const [flight, setFlight] = useState<Flight | null>(null)
@@ -622,7 +627,7 @@ export function SortScreen({
         )
         const category = CATEGORIES.find((c) => c.id === decided.category)
         const card = document.querySelector('.sort-card.on-top') as HTMLElement | null
-        const heart = document.querySelector<HTMLElement>('.swipe-hint .love-flask')
+        const heart = document.querySelector<HTMLElement>('.love-spot.shown .love-flask')
         burstFrom(
           verdict === 'love' ? (heart ?? card) : card,
           colors.length > 0 ? colors : [category?.color ?? '#FF8FAB', '#FF8FAB'],
@@ -945,11 +950,12 @@ export function SortScreen({
         samples: [{ x: event.clientX, y: event.clientY, t: event.timeStamp }],
         reach: reachFrom(event.clientX, window.innerWidth),
         shown: { x: 0, y: 0 },
-        hold: new LoveHold(),
+        pulled: 0,
+        hold: new LoveHold(holdTime.ms),
         holdTimer: null,
       }
       haptics.down(event.clientX)
-      setAim({ reach: started.reach, holding: false, ms: 0 })
+      setAim({ reach: started.reach, holding: false })
       started.timer = setTimeout(() => {
         if (gesture.current !== started || started.mode !== 'pending') return
         started.mode = 'loupe'
@@ -980,7 +986,14 @@ export function SortScreen({
         if (inside !== started.hold.inside) {
           const now = performance.now()
           const ms = inside ? started.hold.enter(now) : started.hold.leave(now)
-          setAim({ reach: started.reach, holding: inside, ms })
+          const area = event.currentTarget.getBoundingClientRect()
+          const heartY = heartHeight(event.clientY - area.top, area.height)
+          // En sortant, le cœur se vide là où il est.
+          setAim((aim) => ({
+            reach: started.reach,
+            holding: inside,
+            heartY: inside ? heartY : aim?.heartY,
+          }))
           if (started.holdTimer) clearTimeout(started.holdTimer)
           started.holdTimer = null
           if (inside) {
@@ -993,6 +1006,9 @@ export function SortScreen({
             }, ms)
           } else haptics.stopRamp()
         }
+        // La photo qui bouge bouscule le liquide.
+        if (inside) flask.current?.push(dx - started.pulled)
+        started.pulled = dx
         started.shown = shown
       }
       // La loupe suit le doigt : on explore la photo en le déplaçant.
@@ -1201,6 +1217,7 @@ export function SortScreen({
     })()
   }, [done, endlessOff, queue])
   const reading = dragging ? readSwipe(offset.x, offset.y, aim?.reach) : null
+  const holding = dragging && aim?.holding === true
   const look = reading?.action ? SWIPE_LOOK[reading.action] : null
   const stickers: Sticker[] = (draft?.subjects ?? []).flatMap((chosen, index) => {
     const subject = subjects.find((item) => item.id === chosen.id)
@@ -1287,25 +1304,27 @@ export function SortScreen({
 
       <div className="sort-stage" ref={stage} {...stageHandlers}>
         {look && reading?.action && (
-          <p
-            className={`swipe-hint ${reading.action}${reading.action === 'keep' && aim?.holding ? ' holding' : ''}`}
-            aria-hidden="true"
-          >
+          <p className={`swipe-hint ${reading.action}${holding ? ' holding' : ''}`} aria-hidden="true">
             {look.tiles ? (
               <UsageTiles tiles={look.tiles} />
             ) : (
               <Emoji char={look.emoji} className="swipe-hint-emoji" />
             )}
             <span>{look.label}</span>
-            {/* « Waouh » : le cœur ne se remplit que si on tient la photo dans la zone. */}
-            {reading.action === 'keep' && aim && (
-              <>
-                <LoveFlask state={aim.holding ? 'filling' : 'idle'} ms={aim.ms} />
-                <small className="love-hold-label">{aim.holding ? 'Maintiens…' : ''}</small>
-              </>
-            )}
           </p>
         )}
+        {/*
+          Le cœur de « Waouh » (retour du 22/12) : rien tant qu'on ne fait que garder. Il apparaît au
+          bord droit quand on tient la photo dans la zone. Toujours monté : son liquide est prêt.
+        */}
+        <div
+          className={holding ? 'love-spot shown' : 'love-spot'}
+          style={{ top: aim?.heartY ?? '40%' }}
+          aria-hidden="true"
+        >
+          <LoveFlask filling={holding} holdMs={holdTime.ms} handle={flask} />
+          <small className="love-hold-label">Maintiens…</small>
+        </div>
         {/* La règle photo juste sous la photo : le paquet lui garde sa place (retour du 07/12). */}
         <div
           className={current && draft ? 'sort-deck with-dial' : 'sort-deck'}
@@ -1474,8 +1493,13 @@ export function SortScreen({
           />
         )}
         {wow && (
-          <p key={wow.key} className="wow-sent" style={{ left: wow.x, top: wow.y }} role="status">
-            <LoveFlask state="full" />
+          <p
+            key={wow.key}
+            className="wow-sent"
+            style={{ left: wow.x, top: wow.y, '--home': `${wow.home}px` } as CSSProperties}
+            role="status"
+          >
+            <FullHeart />
             <span>WAOUH</span>
           </p>
         )}
@@ -1744,17 +1768,27 @@ function SortCard({
 /**
  * Le cœur qui avale la photo : là où il se remplissait pendant le geste, sinon (clavier, ou
  * catégorie choisie après coup) au milieu de la photo. `at` se compte dans l'écran de tri,
- * `fromCard` depuis la place de la photo au repos.
+ * et `home` est le chemin jusqu'au milieu de l'écran, `fromCard` depuis la place de la photo au repos.
  */
-function heartSpot(stage: HTMLElement | null, shown: Point): { at: Point; fromCard: Point } | null {
+function heartSpot(
+  stage: HTMLElement | null,
+  shown: Point,
+): { at: Point & { home: number }; fromCard: Point } | null {
   const card = stage?.querySelector('.sort-card.on-top')?.getBoundingClientRect()
   if (!stage || !card) return null
   const area = stage.getBoundingClientRect()
   const rest = { x: card.left + card.width / 2 - shown.x, y: card.top + card.height / 2 - shown.y }
-  const flask = stage.querySelector('.swipe-hint .love-flask')?.getBoundingClientRect()
-  const heart = flask ? { x: flask.left + flask.width / 2, y: flask.top + flask.height / 2 } : rest
+  // La place du cœur dans la mise en page, pas à l'écran : il peut être encore en train de surgir.
+  const spot = stage.querySelector<HTMLElement>('.love-spot.shown')
+  const heart = spot
+    ? { x: area.left + spot.offsetLeft + spot.offsetWidth / 2, y: area.top + spot.offsetTop }
+    : rest
   return {
-    at: { x: heart.x - area.left, y: heart.y - area.top },
+    at: {
+      x: heart.x - area.left,
+      y: heart.y - area.top,
+      home: area.left + area.width / 2 - heart.x,
+    },
     fromCard: { x: heart.x - rest.x, y: heart.y - rest.y },
   }
 }

@@ -398,3 +398,11 @@ export function CopyIcon(props: IconProps) {
     </Svg>
   )
 }
+
+export function HeartIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 20.5C5.5 15.8 3 12.3 3 8.8A4.8 4.8 0 0 1 7.8 4c1.8 0 3.3.9 4.2 2.5C12.9 4.9 14.4 4 16.2 4A4.8 4.8 0 0 1 21 8.8c0 3.5-2.5 7-9 11.7Z" />
+    </Svg>
+  )
+}

@@ -1206,30 +1206,78 @@ h1 {
 }
 
 /*
- * Le cœur en verre de « Waouh » (retours des 16, 18 et 22/12). Sous « GARDER », presque vide : une
- * invitation. Dans la zone, il grandit et se remplit tant qu'on tient la photo.
+ * Le cœur en verre de « Waouh » (retours des 18 et 22/12). Invisible tant qu'on ne fait que garder :
+ * il surgit au bord droit quand on tient la photo dans la zone, et se remplit.
  */
+.love-spot {
+  position: absolute;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  /* Le centre du cœur (97 px de haut) à la hauteur choisie. */
+  transform: translate(26px, -48px) scale(0.5);
+  transform-origin: 50% 48px;
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease-in,
+    visibility 0s 200ms;
+}
+
+/* Un doigt qui ne fait que passer (moins de 90 ms) ne le montre pas. */
+.love-spot.shown {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(0, -48px);
+  transition:
+    opacity 120ms 90ms ease,
+    transform 320ms 90ms cubic-bezier(0.2, 1.5, 0.4, 1),
+    visibility 0s 90ms;
+}
+
+.love-hold-label {
+  margin-top: 8px;
+  padding: 4px 11px 5px;
+  border-radius: 99px;
+  background: rgb(20 12 24 / 0.62);
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .love-flask {
   position: relative;
   display: block;
-  width: 48px;
-  height: 44px;
-  margin-top: 2px;
+}
+
+/* Un halo derrière le cœur, sombre pour le détacher de la photo. Un dégradé plutôt qu'une ombre
+   par filtre : elle serait recalculée à chaque image, sur un liquide qui bouge sans arrêt. */
+.love-flask::before {
+  position: absolute;
+  inset: -26%;
+  background: radial-gradient(closest-side, var(--halo, rgb(0 0 0 / 0.5)) 40%, transparent);
+  content: "";
 }
 
 .love-flask svg {
-  display: block;
+  position: absolute;
+  inset: 0;
   overflow: visible;
 }
 
-.love-flask-level {
-  transform: translateY(35px);
-  transition: transform var(--pour, 0ms) linear;
+.love-flask-liquid {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / 0.18);
 }
 
-.love-flask.filling .love-flask-level,
-.love-flask.full .love-flask-level {
-  transform: translateY(-5px);
+.love-flask-full {
+  position: absolute;
+  inset: 0;
+  background: #ff78be;
 }
 
 .swipe-hint > * {
@@ -1239,24 +1287,9 @@ h1 {
 }
 
 /* Lâcher maintenant garde la photo : le mot reste, mais laisse la vedette au cœur. */
-.swipe-hint.holding > :not(.love-flask, .love-hold-label) {
+.swipe-hint.holding > * {
   opacity: 0.4;
   transform: scale(0.8);
-}
-
-.swipe-hint.holding .love-flask {
-  transform: translateY(26px) scale(2.1);
-}
-
-.love-hold-label {
-  height: 1.2em;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-.swipe-hint.holding .love-hold-label {
-  transform: translateY(50px);
 }
 
 /* L'interrupteur qui fait vibrer l'iPhone : sous les cartes, invisible, plus large que l'écran. */
@@ -1277,62 +1310,72 @@ h1 {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* « Waouh » validé : le cœur plein avale la photo, sursaute, puis s'efface. */
+/*
+ * « Waouh » validé : le cœur plein avale la photo au bord, saute au milieu, puis s'efface.
+ */
 .wow-sent {
   position: absolute;
   z-index: 6;
   display: grid;
   justify-items: center;
-  width: 0;
-  height: 0;
-  margin: 0;
+  width: 200px;
+  height: 180px;
+  margin: -48px 0 0 -100px;
   color: #fff;
   font-size: 34px;
   font-weight: 800;
   letter-spacing: 0.02em;
   text-shadow: 0 4px 18px rgb(0 0 0 / 0.55);
   pointer-events: none;
-  animation: wow-leave 1100ms ease-in both;
+  will-change: transform, opacity;
+  animation:
+    wow-leave 1100ms ease-in both,
+    wow-home 380ms 330ms cubic-bezier(0.3, 1.35, 0.5, 1) both;
 }
 
-.wow-sent .love-flask {
-  position: absolute;
-  top: -22px;
-  left: -24px;
-  margin: 0;
-  scale: 2.1;
+.wow-sent > .love-flask {
+  will-change: transform;
   animation: wow-gulp 900ms cubic-bezier(0.3, 0, 0.3, 1) both;
 }
 
-.wow-sent span:last-child {
+.wow-sent > span:last-child {
   position: absolute;
-  top: 74px;
+  top: 122px;
   white-space: nowrap;
   animation: wow-word 420ms 300ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 
 @keyframes wow-gulp {
   0% {
-    scale: 2.1;
+    transform: scale(1);
   }
   34% {
-    scale: 1.9;
+    transform: scale(0.88);
   }
   52% {
-    scale: 3.3;
+    transform: scale(1.55);
   }
   72% {
-    scale: 2.6;
+    transform: scale(1.22);
   }
   100% {
-    scale: 2.8;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes wow-home {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--home, 0));
   }
 }
 
 @keyframes wow-word {
   from {
     opacity: 0;
-    scale: 0.5;
+    transform: scale(0.5);
   }
 }
 
@@ -1344,10 +1387,6 @@ h1 {
   100% {
     opacity: 0;
   }
-}
-
-.love-flask-glass {
-  fill: rgb(255 255 255 / 0.16);
 }
 
 .love-flask-rim {
@@ -1364,56 +1403,9 @@ h1 {
   stroke-linecap: round;
 }
 
-.love-flask-wave {
-  animation: flask-wave 1.4s linear infinite;
-}
-
-.love-flask-wave.front {
-  fill: #ff78be;
-}
-
-.love-flask-wave.back {
-  fill: #c93f86;
-  animation-duration: 2.2s;
-  animation-direction: reverse;
-}
-
-@keyframes flask-wave {
-  to {
-    transform: translateX(-48px);
-  }
-}
-
-.love-flask-bubble {
-  fill: rgb(255 255 255 / 0.7);
-  animation: flask-bubble 1.6s ease-in infinite;
-}
-
-.love-flask-bubble:nth-of-type(2) {
-  animation-delay: 0.55s;
-}
-
-.love-flask-bubble:nth-of-type(3) {
-  animation-delay: 1.1s;
-}
-
-@keyframes flask-bubble {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  30% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
 /* « Waouh » validé : le cœur plein brille et lâche un éclat rose, une fois la photo avalée. */
 .love-flask.full {
-  filter: drop-shadow(0 0 10px rgb(255 120 190 / 0.9));
+  --halo: rgb(255 120 190 / 0.75);
 }
 
 .love-flask.full::after {
@@ -1426,28 +1418,68 @@ h1 {
   animation: flask-burst 480ms 320ms ease-out;
 }
 
+/* Réglages : le cœur à maintenir, pour choisir sa durée sans trier de photo. */
+.hold-try {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 28px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.hold-try .love-flask {
+  --halo: transparent;
+
+  transition: transform 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.hold-try.is-holding .love-flask {
+  transform: scale(1.08);
+}
+
+.hold-try.is-done .love-flask {
+  --halo: rgb(255 120 190 / 0.6);
+
+  transform: scale(1.22);
+}
+
 @keyframes flask-burst {
   from {
     opacity: 1;
-    scale: 0.6;
+    transform: scale(0.6);
   }
   to {
     opacity: 0;
-    scale: 1.7;
+    transform: scale(1.7);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .love-flask-wave,
-  .love-flask-bubble,
   .love-flask.full::after,
-  .wow-sent .love-flask,
-  .wow-sent span:last-child {
+  .wow-sent > .love-flask,
+  .wow-sent > span:last-child {
     animation: none;
   }
 
-  .love-flask-bubble {
-    opacity: 0;
+  .wow-sent {
+    animation: wow-leave 1100ms ease-in both;
+    transform: translateX(var(--home, 0));
+  }
+
+  .love-spot,
+  .love-spot.shown {
+    transform: translate(0, -48px);
   }
 }
 
