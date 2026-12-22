@@ -363,6 +363,13 @@
   opacity: 0;
 }
 
+.simple-message {
+  max-width: 280px;
+  margin: 0;
+  text-align: center;
+  line-height: 1.4;
+}
+
 .simple-end {
   flex: 1;
   display: grid;

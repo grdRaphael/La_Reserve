@@ -65,16 +65,24 @@ export class Outbox {
 
   getState = (): OutboxState => this.state
 
-  /** Gestes en attente concernant cette photo ? */
-  hasPhoto = (photoId: string): boolean => this.events.some((event) => event.photoId === photoId)
+  /** Nombre de gestes que le serveur n'a pas encore confirmés. */
+  pendingCount = (): number => this.events.length
 
-  /** Photos traitées (gardées ou écartées) dont le geste n'est pas encore arrivé. */
-  pendingPhotoCount = (): number =>
-    new Set(
-      this.events
-        .filter((event) => event.type === 'photo.complete' || event.type === 'photo.reject')
-        .map((event) => event.photoId),
-    ).size
+  /**
+   * Photos gardées ou écartées dont le geste n'est pas encore confirmé. Une photo annulée
+   * depuis n'en fait plus partie : elle est de nouveau à trier.
+   */
+  treatedPhotos = (): Set<string> => {
+    const states = new Map<string, { sorted: boolean; rejected: boolean }>()
+    for (const { type, photoId } of this.events) {
+      const state = states.get(photoId) ?? { sorted: false, rejected: false }
+      if (type === 'photo.complete') states.set(photoId, { ...state, sorted: true })
+      else if (type === 'photo.reject') states.set(photoId, { ...state, rejected: true })
+      else if (type === 'photo.restore') states.set(photoId, { ...state, rejected: false })
+      else if (type === 'photo.reset') states.set(photoId, { sorted: false, rejected: false })
+    }
+    return new Set([...states].filter(([, state]) => state.sorted || state.rejected).map(([id]) => id))
+  }
 
   /** Range un geste et l'envoie dès que possible. */
   add(event: SortEvent): void {

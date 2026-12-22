@@ -62,12 +62,15 @@ const SHARPNESS: Record<number, string> = { 1: 'Floue', 2: 'Légèrement floue',
 export function GalleryScreen({
   onClose,
   onReopen,
+  onRestore,
   initialTab = 'folders',
   initialSubject,
 }: {
   onClose: () => void
   /** Retrier une photo : elle repasse en tête du tri. */
   onReopen: (photo: LibraryPhoto) => void
+  /** Une photo vient de sortir de la corbeille (l'écran de tri ouvert derrière la reprend). */
+  onRestore?: (photo: LibraryPhoto) => void
   initialTab?: GalleryTab
   /** Ouvrir directement le dossier de ce sujet (un animal touché sur l'accueil des îles). */
   initialSubject?: Subject
@@ -408,6 +411,7 @@ export function GalleryScreen({
       run: (photo) => {
         record({ type: 'photo.restore', photoId: photo.id })
         removeFromHistory(photo.id)
+        onRestore?.(photo)
         changed()
       },
     },

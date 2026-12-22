@@ -125,17 +125,21 @@ export class Phone {
       send: (events) => this.whileOpen(network.call(() => server.events(structuredClone(events)))),
       storage: this.storage(),
       schedule: (callback) => void this.retries.push(callback),
+      onResponse: () => void this.queue?.sync(),
     })
     this.queue = new PhotoQueue({
       fetchBatch: (options) => this.whileOpen(network.call(() => server.next(options))),
       preload: async () => {},
-      isPending: this.outbox.hasPhoto,
-      pendingCount: this.outbox.pendingPhotoCount,
+      treated: this.outbox.treatedPhotos,
+      pendingCount: this.outbox.pendingCount,
+      schedule: (callback) => void this.retries.push(callback),
       // Petits lots : la file se recharge souvent, comme sur 4 700 photos.
       batchSize: 4,
       refillBelow: 2,
       preloadAhead: 2,
     })
+    // L'écran de tri écoute la file tant qu'il est ouvert.
+    this.queue.subscribe(() => {})
     this.history = this.storedHistory()
     const session = memory.get(SESSION_KEY)
     this.session = session ? (JSON.parse(session) as SortSession) : startSession(null, 0, 0)
@@ -148,7 +152,13 @@ export class Phone {
     this.open = false
   }
 
-  /** Les nouvelles tentatives prévues par la boîte d'envoi ont lieu. */
+  /** L'iPhone annonce que la connexion est revenue (usePhotoQueue.ts et sortSession.ts). */
+  online(): void {
+    void this.outbox.flush()
+    void this.queue.sync()
+  }
+
+  /** Les nouvelles tentatives prévues par la boîte d'envoi et la file ont lieu. */
   retry(): void {
     for (const callback of this.retries.splice(0)) callback()
   }
@@ -197,11 +207,13 @@ export class Phone {
   }
 
   /** Corbeille : remettre une photo dans le tri. */
-  restoreFromTrash(photoId: string): void {
-    this.record({ type: 'photo.restore', photoId })
-    // La galerie a sa propre copie de l'historique : elle change celle du téléphone,
-    // pas celle que l'écran de tri garde en mémoire.
-    this.memory.set(HISTORY_KEY, JSON.stringify(removeFromHistory(this.storedHistory(), photoId)))
+  restoreFromTrash(photo: PhotoCard, alreadyFiled: boolean): void {
+    this.record({ type: 'photo.restore', photoId: photo.id })
+    const entry = this.history.find((item) => item.photo.id === photo.id)
+    this.saveHistory(removeFromHistory(this.history, photo.id))
+    if (alreadyFiled) return
+    if (entry?.session) this.saveSession(uncountPhoto(this.session, entry.session, 0))
+    this.queue.putBack(photo)
   }
 
   private finish(photo: PhotoCard, session: NonNullable<HistoryEntry['session']>, mates: string[]): void {

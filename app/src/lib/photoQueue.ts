@@ -16,11 +16,16 @@ export type QueueOptions = {
   batchSize?: number
   /** Marge avant l'expiration d'un lien signé : en dessous, on redemande des liens neufs. */
   renewMarginMs?: number
-  /** Photos déjà traitées dont le geste n'est pas encore arrivé au serveur (boîte d'envoi). */
-  isPending?: (photoId: string) => boolean
-  /** Nombre de ces gestes en attente : le compteur « reste X photos » en tient compte. */
+  /** Photos déjà traitées dont le geste n'est pas encore confirmé (boîte d'envoi). */
+  treated?: () => ReadonlySet<string>
+  /** Nombre de gestes pas encore confirmés : tant qu'il y en a, le serveur compte en retard. */
   pendingCount?: () => number
+  /** Planification des nouvelles tentatives (remplacée dans les tests). */
+  schedule?: (callback: () => void, delayMs: number) => void
 }
+
+const FIRST_RETRY_MS = 2000
+const MAX_RETRY_MS = 30_000
 
 export type QueueState = {
   current: PhotoCard | null
@@ -51,8 +56,9 @@ export class PhotoQueue {
   private readonly refillBelow: number
   private readonly batchSize: number
   private readonly renewMarginMs: number
-  private readonly isPending: (photoId: string) => boolean
+  private readonly treated: () => ReadonlySet<string>
   private readonly pendingCount: () => number
+  private readonly schedule: (callback: () => void, delayMs: number) => void
 
   private buffer: PhotoCard[] = []
   private shown = new Set<string>()
@@ -66,6 +72,15 @@ export class PhotoQueue {
   private refilling: Promise<void> | null = null
   private renewing = false
   private starting: Promise<void> | null = null
+  private retryDelay = FIRST_RETRY_MS
+  private retryScheduled = false
+  /** Le serveur a-t-il déjà donné le nombre de photos restantes ? */
+  private counted = false
+  /** Le compte a été demandé pendant que des gestes voyageaient : à revérifier au calme. */
+  private countDoubtful = false
+  private recounting = false
+  /** Monte à chaque changement du compte, pour repérer une réponse déjà dépassée. */
+  private changes = 0
   private listeners = new Set<() => void>()
   private state: QueueState = { current: null, next: null, remaining: 0, loading: true, error: null }
 
@@ -77,8 +92,9 @@ export class PhotoQueue {
     this.refillBelow = options.refillBelow ?? 10
     this.batchSize = options.batchSize ?? 20
     this.renewMarginMs = options.renewMarginMs ?? 60 * 60 * 1000
-    this.isPending = options.isPending ?? (() => false)
+    this.treated = options.treated ?? (() => new Set())
     this.pendingCount = options.pendingCount ?? (() => 0)
+    this.schedule = options.schedule ?? ((callback, delay) => setTimeout(callback, delay))
   }
 
   /** Pour React (useSyncExternalStore). */
@@ -96,7 +112,10 @@ export class PhotoQueue {
 
   /** Démarre la file (une seule fois, même si l'écran est monté deux fois). */
   start(): Promise<void> {
-    this.starting ??= this.refill().then(() => this.promote())
+    this.starting ??= this.refill().then(() => {
+      this.promote()
+      this.recheck()
+    })
     return this.starting
   }
 
@@ -109,6 +128,7 @@ export class PhotoQueue {
     this.shown = new Set()
     this.handled = new Set()
     this.cursor = undefined
+    this.counted = false
     this.update({ current: null, next: null, loading: true, error: null })
     this.starting = this.refill().then(() => this.promote())
     return this.starting
@@ -128,6 +148,7 @@ export class PhotoQueue {
     const current = this.state.current
     if (current) {
       this.handled.add(current.id)
+      this.changes += 1
       this.update({ remaining: Math.max(0, this.state.remaining - 1) })
     }
     return this.advance()
@@ -139,6 +160,7 @@ export class PhotoQueue {
    */
   reopen(photo: PhotoCard): void {
     this.handled.delete(photo.id)
+    this.changes += 1
     this.shown.add(photo.id)
     const current = this.state.current
     this.buffer = this.buffer.filter((queued) => queued.id !== photo.id)
@@ -186,6 +208,7 @@ export class PhotoQueue {
   discard(ids: string[]): void {
     const fresh = ids.filter((id) => !this.handled.has(id) && id !== this.state.current?.id)
     if (fresh.length === 0) return
+    this.changes += 1
     for (const id of fresh) this.handled.add(id)
     const gone = new Set(fresh)
     this.buffer = this.buffer.filter((queued) => !gone.has(queued.id))
@@ -200,7 +223,35 @@ export class PhotoQueue {
       this.handled.delete(id)
       this.shown.delete(id)
     }
+    this.changes += 1
+    // Certaines ont pu être triées entre-temps, ou écartées avant que l'app soit rouverte :
+    // le serveur donnera le compte exact.
+    this.countDoubtful = true
     if (back.length > 0) this.update({ remaining: this.state.remaining + back.length })
+  }
+
+  /** Une photo sort de la corbeille pour être triée : elle passe après la réserve. */
+  putBack(photo: PhotoCard): void {
+    if (photo.id === this.state.current?.id || this.buffer.some((queued) => queued.id === photo.id)) return
+    this.handled.delete(photo.id)
+    this.changes += 1
+    this.countDoubtful = true
+    this.buffer.push(photo)
+    this.update({ next: this.buffer[0] ?? null, remaining: this.state.remaining + 1 })
+    if (this.state.current) this.preloadAheadOfTime()
+    else this.promote()
+  }
+
+  /**
+   * À appeler quand la connexion revient, que l'app repasse au premier plan ou que le serveur
+   * a confirmé des gestes : recharge les photos si un chargement avait échoué ou si l'écran
+   * est vide alors qu'il en reste, et remet le compteur d'accord avec le serveur.
+   */
+  async sync(): Promise<void> {
+    if (this.state.error || (!this.state.current && this.state.remaining > 0)) {
+      await this.refill()
+      this.afterBackgroundRefill()
+    } else this.recheck()
   }
 
   /** À appeler quand l'app revient au premier plan : renouvelle les liens bientôt expirés. */
@@ -248,11 +299,61 @@ export class PhotoQueue {
     this.arrange(this.state.current)
     this.update({ next: this.buffer[0] ?? null })
     this.preloadAheadOfTime()
+    this.recheck()
+  }
+
+  /** Les gestes sont tous confirmés : on lève le doute laissé par une réponse dépassée. */
+  private recheck() {
+    if (!this.countDoubtful || this.state.error || this.pendingCount() > 0) return
+    if (!this.state.current && this.state.remaining > 0) void this.sync()
+    else void this.recount()
+  }
+
+  private async recount(): Promise<void> {
+    if (this.recounting) return
+    this.recounting = true
+    const isCalm = this.watchCalm()
+    try {
+      const { remaining } = await this.fetchBatch({ limit: 1 })
+      if (isCalm()) {
+        this.countDoubtful = false
+        this.update({ remaining })
+        // L'écran est vide alors qu'il reste des photos : on va les chercher.
+        if (!this.state.current && remaining > 0) void this.sync()
+      }
+    } catch {
+      // Sans réseau, le compte tenu par le téléphone suffit : on revérifiera plus tard.
+    } finally {
+      this.recounting = false
+    }
+  }
+
+  /** Dit, une fois la réponse arrivée, si aucun geste n'a voyagé en même temps qu'elle. */
+  private watchCalm(): () => boolean {
+    const pending = this.pendingCount()
+    const changes = this.changes
+    return () => pending === 0 && this.pendingCount() === 0 && this.changes === changes
+  }
+
+  /** Nouvelle tentative de plus en plus tard, tant que l'écran de tri est ouvert. */
+  private retryLater() {
+    if (this.retryScheduled || this.listeners.size === 0) return
+    this.retryScheduled = true
+    const delay = this.retryDelay
+    this.retryDelay = Math.min(delay * 2, MAX_RETRY_MS)
+    this.schedule(() => {
+      this.retryScheduled = false
+      if (this.state.error && this.listeners.size > 0) void this.sync()
+    }, delay)
   }
 
   private refill(): Promise<void> {
     if (this.refilling) return this.refilling
     this.update({ loading: true })
+    // Un geste peut être confirmé pendant que la liste voyage : elle contient alors encore la
+    // photo, que la boîte d'envoi ne signale plus. On retient donc ce qui était traité au départ.
+    const treatedBefore = this.treated()
+    const isCalm = this.watchCalm()
     this.refilling = (async () => {
       try {
         let batch = await this.fetchBatch({ after: this.cursor, limit: this.batchSize })
@@ -263,17 +364,26 @@ export class PhotoQueue {
           wrapped = true
           batch = await this.fetchBatch({ limit: this.batchSize })
         }
-        let fresh = this.newPhotos(batch.photos)
+        const treated = new Set([...treatedBefore, ...this.treated()])
+        let fresh = this.newPhotos(batch.photos, treated)
         if (wrapped && fresh.length === 0 && batch.photos.length > 0) {
           // Toutes déjà vues pendant cette session : on commence un nouveau tour.
           this.shown = new Set(this.state.current ? [this.state.current.id] : [])
-          fresh = this.newPhotos(batch.photos)
+          fresh = this.newPhotos(batch.photos, treated)
         }
         if (batch.photos.length > 0) this.cursor = Math.max(...batch.photos.map((photo) => photo.rank))
         this.buffer.push(...fresh)
-        this.update({ remaining: Math.max(0, batch.remaining - this.pendingCount()), error: null })
+        this.countDoubtful = !isCalm()
+        // Dans le doute, le compte tenu par le téléphone est le bon ; au tout premier
+        // chargement, il n'y en a pas encore : on l'estime.
+        if (!this.countDoubtful) this.update({ remaining: batch.remaining })
+        else if (!this.counted) this.update({ remaining: Math.max(0, batch.remaining - treated.size) })
+        this.counted = true
+        this.retryDelay = FIRST_RETRY_MS
+        this.update({ error: null })
       } catch (err) {
         this.update({ error: err instanceof Error ? err.message : String(err) })
+        this.retryLater()
       } finally {
         this.refilling = null
         this.update({ loading: false })
@@ -283,14 +393,14 @@ export class PhotoQueue {
   }
 
   /** Photos du lot ni déjà en réserve, ni déjà montrées, ni déjà traitées. */
-  private newPhotos(photos: PhotoCard[]): PhotoCard[] {
+  private newPhotos(photos: PhotoCard[], treated: ReadonlySet<string>): PhotoCard[] {
     const queued = new Set(this.buffer.map((photo) => photo.id))
     return photos.filter(
       (photo) =>
         !queued.has(photo.id) &&
         !this.shown.has(photo.id) &&
         !this.handled.has(photo.id) &&
-        !this.isPending(photo.id),
+        !treated.has(photo.id),
     )
   }
 

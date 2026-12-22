@@ -83,10 +83,27 @@ describe('boîte d’envoi des gestes', () => {
     const { send, received } = okServer()
     const after = new Outbox({ send, storage })
     expect(after.getState().pending).toBe(1)
-    expect(after.hasPhoto('p7')).toBe(true)
-    expect(after.pendingPhotoCount()).toBe(1)
+    expect(after.treatedPhotos()).toEqual(new Set(['p7']))
+    expect(after.pendingCount()).toBe(1)
     await after.flush()
     expect(received.flat().map((e) => e.photoId)).toEqual(['p7'])
+  })
+
+  it('sait quelles photos sont traitées, même quand un geste est annulé ensuite', () => {
+    const outbox = new Outbox({ send: () => new Promise(() => {}), storage: memoryStorage() })
+    for (const [type, photoId] of [
+      ['photo.complete', 'gardée'],
+      ['photo.reject', 'écartée'],
+      ['photo.complete', 'annulée'],
+      ['photo.reset', 'annulée'],
+      ['photo.reject', 'restaurée'],
+      ['photo.restore', 'restaurée'],
+      ['photo.complete', 'écartée puis restaurée'],
+      ['photo.reject', 'écartée puis restaurée'],
+      ['photo.restore', 'écartée puis restaurée'],
+    ] as const)
+      outbox.add(gesture(type, photoId))
+    expect(outbox.treatedPhotos()).toEqual(new Set(['gardée', 'écartée', 'écartée puis restaurée']))
   })
 
   it('retire aussi les gestes refusés ou déjà reçus : le serveur a tranché', async () => {

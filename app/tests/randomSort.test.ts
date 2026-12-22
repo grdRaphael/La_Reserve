@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
-import type { EventsResponse, ImportPhoto, NextPhotosResponse } from '../shared/api'
+import type { EventsResponse, ImportPhoto, NextPhotosResponse, PhotoCard } from '../shared/api'
 import { createTestApi } from './fake-cloudflare'
 import { Network, type NetworkMode, Phone, type Server } from './fake-phone'
 
@@ -99,6 +99,8 @@ class Game {
   readonly network = new Network()
   readonly expected = new Map<string, Expected>()
   readonly recorded: string[] = []
+  /** Les cartes des photos déjà vues, comme la galerie les donne. */
+  private readonly cards = new Map<string, PhotoCard>()
   /** Photos comptées dans la partie en cours. */
   counted = 0
   phone!: Phone
@@ -109,7 +111,9 @@ class Game {
       const query = after === undefined ? `limit=${limit}` : `limit=${limit}&after=${after}`
       const res = await this.api.request(`/api/photos/next?${query}`)
       expect(res.status).toBe(200)
-      return (await res.json()) as NextPhotosResponse
+      const body = (await res.json()) as NextPhotosResponse
+      for (const card of body.photos) this.cards.set(card.id, card)
+      return body
     },
     events: async (events) => {
       const res = await this.api.json('POST', '/api/events', { events })
@@ -163,10 +167,7 @@ class Game {
 
   async play(step: Action): Promise<void> {
     const { phone, network } = this
-    // Défaut connu (voir plus bas) : une photo déjà traitée peut revenir quand l'app est
-    // rouverte. On ne la trie pas une deuxième fois, pour continuer à vérifier le reste.
-    const shown = phone.current?.id
-    const current = shown && this.expected.get(shown)?.status === 'to_sort' ? shown : undefined
+    const current = phone.current?.id
     switch (step.do) {
       case 'garder': {
         if (!current) break
@@ -205,7 +206,13 @@ class Game {
         const rejected = this.idsWith('rejected')
         const id = rejected[step.n % rejected.length]
         if (!id) break
-        phone.restoreFromTrash(id)
+        const card = this.cards.get(id)
+        if (!card) break
+        // La galerie sait si la photo avait déjà été rangée avant d'être écartée.
+        const alreadyFiled = this.expected.get(id)?.love !== null
+        // Remise à trier, elle ne compte plus dans la partie (sauf une photo partie avec sa rafale).
+        if (!alreadyFiled && phone.history.some((entry) => entry.photo.id === id)) this.counted -= 1
+        phone.restoreFromTrash(card, alreadyFiled)
         this.restore(id)
         break
       }
@@ -213,7 +220,7 @@ class Game {
         if (step.mode === 'coupé') network.cut()
         else network.mode = step.mode
         // Le téléphone prévient l'app quand la connexion revient.
-        if (step.mode !== 'coupé') void phone.outbox.flush()
+        if (step.mode !== 'coupé') phone.online()
         break
       case 'livrer':
         await network.deliver(step.n)
@@ -233,14 +240,9 @@ class Game {
   async calm(): Promise<void> {
     this.network.mode = 'ok'
     await this.network.deliverAll()
+    this.phone.online()
     this.phone.retry()
     await this.phone.outbox.flush()
-    await this.network.settle()
-  }
-
-  async reopenApp(): Promise<void> {
-    this.phone.kill()
-    this.openApp()
     await this.network.settle()
   }
 
@@ -340,10 +342,6 @@ async function playAll(actions: Action[], afterEach?: (game: Game) => void): Pro
   return game
 }
 
-/** Les mêmes suites, sans certains gestes. */
-const stepsWithout = (...names: Action['do'][]) =>
-  steps.map((actions) => actions.filter((step) => !names.includes(step.do)))
-
 describe('tri joué au hasard', { timeout: TIMEOUT_MS }, () => {
   it('le serveur finit toujours d’accord avec ce qui a été fait, sans geste perdu ni doublé', async () => {
     await fc.assert(
@@ -371,19 +369,20 @@ describe('tri joué au hasard', { timeout: TIMEOUT_MS }, () => {
     )
   })
 
-  it('une photo déjà triée ne revient pas à l’écran tant que l’app reste ouverte', async () => {
+  it('une photo déjà triée ne revient jamais à l’écran', async () => {
     await fc.assert(
-      fc.property(stepsWithout('fermer et rouvrir'), async (actions) => {
+      fc.property(steps, async (actions) => {
         await playAll(actions, (game) => game.checkScreen())
       }),
       options,
     )
   })
 
-  it('aucune photo n’est oubliée pendant une partie', async () => {
+  it('aucune photo n’est oubliée, même sans rouvrir l’app', async () => {
     await fc.assert(
-      fc.property(stepsWithout('réseau', 'fermer et rouvrir', 'sortir de la corbeille'), async (actions) => {
+      fc.property(steps, async (actions) => {
         const game = await playAll(actions)
+        await game.calm()
         await game.sortEverything()
         expect(game.leftToSort()).toEqual([])
       }),
@@ -391,39 +390,39 @@ describe('tri joué au hasard', { timeout: TIMEOUT_MS }, () => {
     )
   })
 
-  it('aucune photo n’est oubliée une fois l’app rouverte, même après des coupures', async () => {
+  it('une fois le calme revenu, le compteur dit le bon nombre de photos', async () => {
     await fc.assert(
       fc.property(steps, async (actions) => {
         const game = await playAll(actions)
         await game.calm()
-        await game.reopenApp()
-        await game.sortEverything()
-        expect(game.leftToSort()).toEqual([])
+        expect(game.phone.queue.getState().remaining).toBe(game.leftToSort().length)
       }),
       options,
     )
   })
 })
 
-/**
- * Trouvés par ces tests le 22/12, pas encore corrigés. `it.fails` réussit tant que le défaut
- * est là : une fois corrigé, le test échoue et doit devenir un `it` normal (et la règle au
- * hasard correspondante ci-dessus peut reprendre les gestes qu'elle évite).
- */
-describe('défauts connus', () => {
+/** Trouvés par ces tests le 22/12, puis corrigés : les suites les plus courtes, une par une. */
+describe('défauts corrigés', () => {
   const keep: Action = { do: 'garder', sujets: [], waouh: false, rafale: false }
 
-  it.fails('app ouverte sans réseau : les photos arrivent quand la connexion revient', async () => {
+  it('app ouverte sans réseau : les photos arrivent quand la connexion revient', async () => {
     const game = await playAll([
       { do: 'réseau', mode: 'coupé' },
       { do: 'fermer et rouvrir' },
       { do: 'réseau', mode: 'ok' },
     ])
-    await game.calm()
     expect(game.phone.current).not.toBeNull()
   })
 
-  it.fails('une photo sortie de la corbeille revient pendant la partie', async () => {
+  it('app ouverte sans réseau : elle réessaie aussi toute seule', async () => {
+    const game = await playAll([{ do: 'réseau', mode: 'coupé' }, { do: 'fermer et rouvrir' }])
+    game.network.mode = 'ok'
+    await game.play({ do: 'réessayer' })
+    expect(game.phone.current).not.toBeNull()
+  })
+
+  it('une photo sortie de la corbeille revient pendant la partie', async () => {
     const game = await playAll([
       { ...keep, rafale: true },
       { do: 'sortir de la corbeille', n: 0 },
@@ -432,7 +431,7 @@ describe('défauts connus', () => {
     expect(game.leftToSort()).toEqual([])
   })
 
-  it.fails('app rouverte avec un geste en attente : la photo déjà triée ne revient pas', async () => {
+  it('app rouverte avec un geste en attente : la photo déjà triée ne revient pas', async () => {
     const game = await playAll([
       { do: 'réseau', mode: 'lent' },
       keep,

@@ -187,7 +187,7 @@ describe('file des photos', () => {
     const queue = new PhotoQueue({
       fetchBatch,
       preload: async () => {},
-      isPending: (id) => outbox.has(id),
+      treated: () => outbox,
       pendingCount: () => outbox.size,
     })
     await queue.start()
@@ -214,7 +214,7 @@ describe('file des photos', () => {
     const queue = new PhotoQueue({
       fetchBatch,
       preload: async () => {},
-      isPending: (id) => pending.has(id),
+      treated: () => pending,
       pendingCount: () => pending.size,
     })
     await queue.start()

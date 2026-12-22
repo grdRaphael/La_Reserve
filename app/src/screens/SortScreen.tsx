@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { Milestone, PhotoCard, TagDto } from '../../shared/api'
+import type { LibraryPhoto, Milestone, PhotoCard, TagDto } from '../../shared/api'
 import { ASPECT_TOOLS, FOCUS_SHARPNESS, FOCUS_TOOL, stopIndex } from '../../shared/aspects'
 import { CATEGORIES, type CategoryId } from '../../shared/catalog'
 import { aiFor, requestAi, useAiStore } from '../lib/aiStore'
@@ -759,6 +759,18 @@ export function SortScreen({
       setShowHistory(false)
     },
     [history, reopen, queue],
+  )
+  /** Sortie de la corbeille depuis la galerie ouverte pendant le tri : elle revient dans la file. */
+  const restorePhoto = useCallback(
+    (photo: LibraryPhoto) => {
+      const entry = history.find((item) => item.photo.id === photo.id)
+      removeFromHistory(photo.id)
+      // Déjà rangée avant d'être écartée, elle retrouve son dossier : rien à trier.
+      if (photo.category !== null) return
+      if (entry?.session) uncount(entry.session)
+      queue.putBack(photo)
+    },
+    [queue, history, removeFromHistory, uncount],
   )
   const reopenPhotoRef = useRef(reopenPhoto)
   reopenPhotoRef.current = reopenPhoto
@@ -1530,7 +1542,13 @@ export function SortScreen({
         />
       )}
       {loupe && current && <Loupe photo={current} finger={loupe} />}
-      {showHistory && <GalleryScreen onReopen={reopenPhoto} onClose={() => setShowHistory(false)} />}
+      {showHistory && (
+        <GalleryScreen
+          onReopen={reopenPhoto}
+          onRestore={restorePhoto}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
       {pileSheet && session && (
         <PileSheet
           side={pileSheet}

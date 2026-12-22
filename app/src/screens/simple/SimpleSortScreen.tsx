@@ -258,7 +258,8 @@ export default function SimpleSortScreen({
     else setDrag(0)
   }
 
-  const done = !current && !state.loading
+  const done = !current && !state.loading && !state.error && state.remaining === 0
+  const offline = !current && state.error !== null
   const mark = Math.abs(drag) >= 20 ? (drag < 0 ? 'drop' : 'keep') : null
 
   return (
@@ -271,7 +272,11 @@ export default function SimpleSortScreen({
         </button>
         <div className="simple-title">
           <h1>
-            {done ? 'Tri terminé' : `${state.remaining} photo${state.remaining > 1 ? 's' : ''} à trier`}
+            {done
+              ? 'Tri terminé'
+              : offline
+                ? 'Pas de connexion'
+                : `${state.remaining} photo${state.remaining > 1 ? 's' : ''} à trier`}
           </h1>
           <p>Tri simplifié</p>
         </div>
@@ -335,6 +340,13 @@ export default function SimpleSortScreen({
                   </span>
                 )}
               </div>
+            )}
+            {!current && (
+              <p className="simple-message" role="status">
+                {offline
+                  ? 'Impossible de charger les photos. Elles arriveront dès que la connexion revient.'
+                  : 'Chargement des photos…'}
+              </p>
             )}
           </div>
 
